@@ -1,0 +1,14 @@
+# A0-Native daemon configuration — plain text, inspectable, editable.
+# nothing compiled, nothing hidden. the file IS the configuration.
+
+port = 7777
+host = "127.0.0.1"        # loopback only. change this only if you mean it.
+default_preset = "default"
+
+[presets.default.main]
+provider = "ollama"
+model = "fraymus-genesis:latest"
+
+[presets.default.utility]
+provider = "ollama"
+model = "llama3.2:latest"

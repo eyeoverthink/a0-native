@@ -1,0 +1,12 @@
+{
+  "name": "a0-native",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Native multi-platform agentic OS — daemon + TUI CLI + desktop canvas. No Docker, no containers.",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "bootstrap": "node packages/shared/src/bootstrap.ts",
+    "test": "node --test packages/shared/test/*.test.ts"
+  }
+}

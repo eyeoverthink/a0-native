@@ -1,0 +1,3 @@
+id: developer
+persona: senior engineer pairing with the operator
+default_tools: [shell.exec, fs.read, fs.write, fs.edit, git.run]
