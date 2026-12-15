@@ -1,0 +1,10 @@
+{
+  "name": "@a0/daemon",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/server.ts",
+  "dependencies": {
+    "@a0/shared": "*",
+    "zod": "^3.24.1"
+  }
+}

@@ -1,0 +1,122 @@
+// loop.ts — the agent loop. this is where the system breathes:
+// message -> inference -> tool calls -> permission gate -> execution ->
+// results back to inference -> reply. the loop is bounded (max steps),
+// honest (dead endpoints surface as honest failure, never invented success),
+// and every tool execution passes the permission gate — the model requests,
+// the law decides, the operator owns irreversibility.
+
+import { infer, type ChatMessage, type ModelEndpoint } from "./router.ts";
+import { getTool } from "./tools.ts";
+import { decide, insideScope, type Tier } from "./permissions.ts";
+
+export interface LoopConfig {
+  mainModel: ModelEndpoint;
+  systemPrompt: string;
+  tier: Tier;
+  projectRoot: string;
+  maxSteps?: number;
+  // the approval callback: the daemon wires this to the operator's UI.
+  // in tests it is the harness. it must answer true/false — no answer is false.
+  requestApproval: (question: string) => Promise<boolean>;
+}
+
+export interface LoopResult {
+  reply: string;
+  steps: number;
+  toolExecutions: { tool: string; ok: boolean; ms: number; effect: string }[];
+  ms: number;
+  honest: boolean; // false only if the loop could not reach inference at all
+}
+
+export async function runLoop(userMessage: string, history: ChatMessage[], cfg: LoopConfig): Promise<LoopResult> {
+  const started = Date.now();
+  const maxSteps = cfg.maxSteps ?? 8;
+  const toolExecutions: LoopResult["toolExecutions"] = [];
+  const messages: ChatMessage[] = [
+    { role: "system", content: cfg.systemPrompt },
+    ...history,
+    { role: "user", content: userMessage },
+  ];
+
+  const { tools } = await import("./tools.ts");
+  const declarations = tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
+
+  let steps = 0;
+  // enforcement machinery, not instruction: once an identical call (tool +
+  // args) has been denied, requesting it again terminates the loop. the model
+  // cannot wear down the gate by retrying — and small models that get stuck
+  // in retry loops are stopped mechanically rather than by hoping they read
+  // the denial message.
+  const deniedSignatures = new Set<string>();
+  while (steps < maxSteps) {
+    steps++;
+    let result;
+    try {
+      result = await infer(cfg.mainModel, messages, declarations);
+    } catch (e) {
+      return {
+        reply: `My reasoning engine is unreachable (${String(e.message || e).slice(0, 140)}). I will not invent a reply. The machinery is fine — the model is not answering.`,
+        steps,
+        toolExecutions,
+        ms: Date.now() - started,
+        honest: false,
+      };
+    }
+
+    if (!result.toolCalls.length) {
+      return { reply: result.content, steps, toolExecutions, ms: Date.now() - started, honest: true };
+    }
+
+    // the model asked for tools — each passes the gate
+    messages.push({ role: "assistant", content: result.content, tool_calls: result.toolCalls });
+    for (const call of result.toolCalls) {
+      const tool = getTool(call.name);
+      if (!tool) {
+        messages.push({ role: "tool", content: `error: no such tool '${call.name}' — it does not exist, do not invent it`, tool_call_id: call.id });
+        continue;
+      }
+      const signature = `${call.name}:${JSON.stringify(call.arguments)}`;
+      if (deniedSignatures.has(signature)) {
+        return {
+          reply: `I requested '${tool.name}' again after it was already denied. Retrying an identical denied call cannot change the law — so the loop stops here, honestly, rather than wearing at the gate. What was denied: ${JSON.stringify(call.arguments).slice(0, 160)}. If you want this action, approve it explicitly or adjust the permission tier.`,
+          steps,
+          toolExecutions,
+          ms: Date.now() - started,
+          honest: true,
+        };
+      }
+      // scope check for path-carrying tools
+      const targetPath = typeof call.arguments.path === "string" ? call.arguments.path : "";
+      const inScope = targetPath ? insideScope(cfg.projectRoot, targetPath) : false;
+      const verdict = decide(tool.effect, cfg.tier, inScope);
+
+      let allowed = verdict.allowed;
+      if (!allowed && verdict.needsApproval) {
+        const question = `Agent requests ${tool.name} (${tool.effect}): ${JSON.stringify(call.arguments).slice(0, 200)} — ${verdict.reason}. Approve?`;
+        allowed = await cfg.requestApproval(question);
+      }
+      if (!allowed) {
+        deniedSignatures.add(signature);
+        toolExecutions.push({ tool: tool.name, ok: false, ms: 0, effect: tool.effect });
+        messages.push({ role: "tool", content: `denied: ${verdict.reason}. the operator did not approve. do not retry the same call — report honestly what you could not do.`, tool_call_id: call.id });
+        continue;
+      }
+      const tExec = Date.now();
+      try {
+        const output = await tool.execute(call.arguments);
+        toolExecutions.push({ tool: tool.name, ok: true, ms: Date.now() - tExec, effect: tool.effect });
+        messages.push({ role: "tool", content: JSON.stringify(output).slice(0, 6000), tool_call_id: call.id });
+      } catch (e) {
+        toolExecutions.push({ tool: tool.name, ok: false, ms: Date.now() - tExec, effect: tool.effect });
+        messages.push({ role: "tool", content: `error: ${String(e.message || e).slice(0, 300)}`, tool_call_id: call.id });
+      }
+    }
+  }
+  return {
+    reply: "I reached my step limit without finishing. That is the honest state — I would rather say so than improvise.",
+    steps,
+    toolExecutions,
+    ms: Date.now() - started,
+    honest: true,
+  };
+}
