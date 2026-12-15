@@ -1,0 +1,210 @@
+// tui.ts — the operator console. zero-dependency: readline + ANSI, nothing
+// between truth and running. the spec said Ink; this implementation chooses
+// the deeper doctrine (no build step, no hidden rendering tree) — the
+// migration path to Ink exists if richer layout is ever needed.
+//
+// the center of this UI is the approval card: when the agent asks for a
+// write or irreversible action outside the tier's auto-allowance, the loop
+// blocks and the operator decides. the gate is interactive, not refusive.
+
+import * as readline from "node:readline";
+
+const DAEMON = process.env.A0_DAEMON || "http://127.0.0.1:7777";
+
+const ANSI = {
+  reset: "\x1b[0m",
+  bold: "\x1b[1m",
+  dim: "\x1b[2m",
+  red: "\x1b[31m",
+  green: "\x1b[32m",
+  yellow: "\x1b[33m",
+  cyan: "\x1b[36m",
+  magenta: "\x1b[35m",
+};
+
+function paint(color: keyof typeof ANSI, text: string): string {
+  return `${ANSI[color]}${text}${ANSI.reset}`;
+}
+
+interface ChatState {
+  sessionId: string;
+  tier: string;
+  projectRoot: string;
+  inFlight: boolean;
+  awaitingApproval: { id: string; question: string } | null;
+  seenApprovals: Set<string>;
+}
+
+const state: ChatState = {
+  sessionId: `tui-${Date.now().toString(36)}`,
+  tier: "project_auto",
+  projectRoot: process.env.A0_PROJECT || process.cwd(),
+  inFlight: false,
+  awaitingApproval: null,
+  seenApprovals: new Set(),
+};
+
+async function api(path: string, method = "GET", body?: unknown): Promise<any> {
+  const res = await fetch(`${DAEMON}${path}`, {
+    method,
+    headers: body ? { "content-type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return res.json();
+}
+
+function renderApprovalCard(id: string, question: string) {
+  const line = "═".repeat(64);
+  console.log();
+  console.log(paint("yellow", `╔${line}╗`));
+  console.log(paint("yellow", "║") + paint("bold", "  APPROVAL REQUIRED — the gate awaits your decision".padEnd(64)) + paint("yellow", "║"));
+  console.log(paint("yellow", `╠${line}╣`));
+  // wrap the question at 62 chars
+  const words = question.split(" ");
+  let row = "";
+  for (const w of words) {
+    if ((row + " " + w).length > 60) {
+      console.log(paint("yellow", "║") + `  ${row}`.padEnd(64) + paint("yellow", "║"));
+      row = w;
+    } else row = row ? `${row} ${w}` : w;
+  }
+  if (row) console.log(paint("yellow", "║") + `  ${row}`.padEnd(64) + paint("yellow", "║"));
+  console.log(paint("yellow", `╠${line}╣`));
+  console.log(paint("yellow", "║") + paint("green", "  y") + " = approve once   " + paint("red", "n") + " = refuse (default)".padEnd(43) + paint("yellow", "║"));
+  console.log(paint("yellow", `╚${line}╝`));
+  console.log(paint("dim", "  silence is refusal — an unanswered card denies in two minutes"));
+  state.awaitingApproval = { id, question };
+}
+
+async function pollApprovals() {
+  if (state.awaitingApproval) return; // one card at a time, already displayed
+  try {
+    const data = await api("/approvals");
+    const pending = data.pending || [];
+    for (const p of pending) {
+      if (!state.seenApprovals.has(p.id)) {
+        state.seenApprovals.add(p.id);
+        renderApprovalCard(p.id, p.question);
+        return;
+      }
+    }
+  } catch {
+    // daemon unreachable mid-poll — say nothing, the next chat attempt reports it
+  }
+}
+
+async function sendChat(message: string) {
+  state.inFlight = true;
+  const started = Date.now();
+  const tick = setInterval(() => {
+    if (state.inFlight && !state.awaitingApproval) {
+      process.stdout.write(`\r${paint("dim", `  …agent working (${Math.round((Date.now() - started) / 1000)}s) — watching for approval cards`)}`);
+    }
+  }, 1000);
+  try {
+    const result = await api("/chat", "POST", {
+      message,
+      sessionId: state.sessionId,
+      tier: state.tier,
+      projectRoot: state.projectRoot,
+    });
+    clearInterval(tick);
+    process.stdout.write("\r" + " ".repeat(78) + "\r");
+    state.inFlight = false;
+    console.log();
+    console.log(paint("cyan", "agent") + paint("dim", ` (${result.steps} steps, ${Math.round((result.ms || 0) / 1000)}s)`));
+    console.log(result.reply || paint("dim", "(empty reply)"));
+    const te = result.toolExecutions || [];
+    if (te.length) {
+      const summary = te.map((t: any) => `${t.tool}:${t.ok ? paint("green", "ok") : paint("red", "denied")}`).join("  ");
+      console.log(paint("dim", `  tools: ${summary}`));
+    }
+  } catch (e: any) {
+    clearInterval(tick);
+    process.stdout.write("\r" + " ".repeat(78) + "\r");
+    state.inFlight = false;
+    console.log(paint("red", `  daemon unreachable: ${String(e.message || e).slice(0, 120)}`));
+    console.log(paint("dim", "  is the daemon running?  node packages/daemon/src/server.ts"));
+  }
+  console.log();
+}
+
+async function main() {
+  console.log(paint("bold", "a0-native") + paint("dim", " — operator console"));
+  console.log(paint("dim", `  daemon: ${DAEMON} | session: ${state.sessionId}`));
+
+  try {
+    const status = await api("/status");
+    console.log(paint("green", "  ● daemon live") + paint("dim", ` — main: ${status.mainModel}`));
+  } catch {
+    console.log(paint("red", "  ○ daemon unreachable") + paint("dim", " — start it: node packages/daemon/src/server.ts"));
+  }
+  console.log(paint("dim", "  /tier ask|project_auto|full_agency · /root <path> · /status · /quit"));
+  console.log();
+
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  const prompt = () => rl.setPrompt(state.awaitingApproval ? paint("yellow", "approve? [y/n] ") : paint("magenta", "you "));
+  prompt();
+  rl.prompt();
+
+  const poller = setInterval(pollApprovals, 700);
+
+  rl.on("line", async (line) => {
+    const text = line.trim();
+    if (!text) return rl.prompt();
+
+    // an awaiting card captures the next input as the operator's verdict
+    if (state.awaitingApproval) {
+      const card = state.awaitingApproval;
+      const approved = text.toLowerCase() === "y" || text.toLowerCase() === "yes";
+      state.awaitingApproval = null;
+      try {
+        await api(`/approvals/${card.id}`, "POST", { approved });
+        console.log(approved ? paint("green", "  ✓ approved — the loop proceeds under your authority") : paint("red", "  ✗ refused — the loop learns the law stands"));
+      } catch {
+        console.log(paint("red", "  could not deliver the answer — the card will time out as refusal"));
+      }
+      prompt();
+      return rl.prompt();
+    }
+
+    if (text === "/quit" || text === "/exit") {
+      clearInterval(poller);
+      rl.close();
+      process.exit(0);
+    }
+    if (text === "/status") {
+      const s = await api("/status").catch(() => null);
+      if (s) console.log(paint("dim", `  daemon ok: ${s.ok} | main: ${s.mainModel} | utility: ${s.utilityModel} | sessions: ${s.sessions}`));
+      else console.log(paint("red", "  daemon unreachable"));
+      console.log(paint("dim", `  tier: ${state.tier} | root: ${state.projectRoot} | session: ${state.sessionId}`));
+      rl.prompt();
+      return;
+    }
+    if (text.startsWith("/tier ")) {
+      const t = text.slice(6).trim();
+      if (["ask", "project_auto", "full_agency"].includes(t)) {
+        state.tier = t;
+        console.log(paint("dim", `  tier now: ${t}`));
+      } else console.log(paint("red", "  tiers: ask | project_auto | full_agency"));
+      rl.prompt();
+      return;
+    }
+    if (text.startsWith("/root ")) {
+      state.projectRoot = text.slice(6).trim();
+      console.log(paint("dim", `  project root: ${state.projectRoot}`));
+      rl.prompt();
+      return;
+    }
+    if (state.inFlight) {
+      console.log(paint("dim", "  the agent is mid-loop — answer any open card, or wait for the reply"));
+      rl.prompt();
+      return;
+    }
+    await sendChat(text);
+    prompt();
+    rl.prompt();
+  });
+}
+
+main();

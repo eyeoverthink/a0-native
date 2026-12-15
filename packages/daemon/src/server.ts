@@ -40,6 +40,40 @@ function loadSystemPrompt(): string {
 const sessions = new Map<string, ChatMessage[]>();
 const cfg = loadConfig();
 
+// the approval broker: irreversible and write actions the tier does not
+// auto-allow become pending cards here. the loop awaits the operator's answer;
+// silence is refusal. this is the executable form of "irreversible writes are
+// human-owned" — the gate is interactive, not merely refusive.
+interface PendingApproval {
+  id: string;
+  question: string;
+  createdAt: number;
+  resolve: (approved: boolean) => void;
+}
+const pendingApprovals = new Map<string, PendingApproval>();
+let approvalCounter = 0;
+
+function brokerApproval(question: string): Promise<boolean> {
+  const id = `ap-${Date.now().toString(36)}-${++approvalCounter}`;
+  return new Promise<boolean>((resolve) => {
+    const entry: PendingApproval = { id, question, createdAt: Date.now(), resolve };
+    pendingApprovals.set(id, entry);
+    // no answer is false — fail closed. two minutes is generous; the operator
+    // may be reading the diff carefully. timeout entries clean themselves.
+    setTimeout(() => {
+      if (pendingApprovals.delete(id)) resolve(false);
+    }, 120_000);
+  });
+}
+
+function answerApproval(id: string, approved: boolean): boolean {
+  const entry = pendingApprovals.get(id);
+  if (!entry) return false;
+  pendingApprovals.delete(id);
+  entry.resolve(approved);
+  return true;
+}
+
 function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Promise<boolean>): LoopConfig {
   return {
     mainModel: { provider: "ollama", model: cfg.mainModel },
@@ -47,7 +81,7 @@ function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Pr
     tier,
     projectRoot,
     maxSteps: 8,
-    requestApproval: approve || (async () => false), // no approval channel = refuse. fail closed, always.
+    requestApproval: approve || brokerApproval,
   };
 }
 
@@ -85,14 +119,29 @@ export function createDaemon() {
         const tier = (["ask", "project_auto", "full_agency"].includes(body.tier) ? body.tier : "ask") as Tier;
         const projectRoot = String(body.projectRoot || process.cwd());
         const history = sessions.get(sessionId) || [];
-        // HTTP is request/response: approvals auto-refuse here. the WebSocket
-        // path (arriving with the CLI) carries real approval cards. honest
-        // degradation: irreversible tools are simply unavailable over plain HTTP.
-        const result = await runLoop(message, history, loopConfig(tier, projectRoot, body.autoApprove ? async () => true : undefined));
+        // the approval broker is live for every request — the operator answers
+        // cards through /approvals while the loop awaits. fail closed on silence.
+        const result = await runLoop(message, history, loopConfig(tier, projectRoot));
         history.push({ role: "user", content: message }, { role: "assistant", content: result.reply });
         if (history.length > 30) history.splice(0, history.length - 30);
         sessions.set(sessionId, history);
         return sendJson(res, 200, { ok: true, ...result, sessionId });
+      }
+      if (url.pathname === "/approvals" && req.method === "GET") {
+        return sendJson(res, 200, {
+          ok: true,
+          pending: [...pendingApprovals.values()].map((p) => ({
+            id: p.id,
+            question: p.question,
+            ageMs: Date.now() - p.createdAt,
+          })),
+        });
+      }
+      const approvalMatch = url.pathname.match(/^\/approvals\/(ap-[\w-]+)$/);
+      if (approvalMatch && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        const answered = answerApproval(approvalMatch[1], body.approved === true);
+        return sendJson(res, answered ? 200 : 404, { ok: answered, id: approvalMatch[1] });
       }
       if (url.pathname === "/subagent" && req.method === "POST") {
         const body = JSON.parse(await readBody(req) || "{}");
