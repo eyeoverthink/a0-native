@@ -5,6 +5,8 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { execSync } from "node:child_process";
 import type { EffectClass } from "./permissions.ts";
+import { snapshot, listSnapshots, diff as timeDiff, rollback } from "./timetravel.ts";
+import { remember, recall, memoryStats } from "./memory.ts";
 
 export interface Tool {
   name: string;
@@ -53,6 +55,59 @@ export const tools: Tool[] = [
         stdio: ["pipe", "pipe", "pipe"],
       });
       return { command, output: out.slice(0, 6000) };
+    },
+  },
+  {
+    name: "time.list",
+    description: "List Time Travel snapshots of the project — commit, timestamp, label. Effect: read.",
+    effect: "read",
+    inputSchema: { type: "object", properties: { projectRoot: { type: "string" }, limit: { type: "number" } } },
+    execute: async (input) => {
+      const root = String(input.projectRoot || process.cwd());
+      return { snapshots: listSnapshots(root, Number(input.limit) || 20) };
+    },
+  },
+  {
+    name: "time.diff",
+    description: "Diff between two Time Travel snapshots (or one snapshot and current state). Effect: read.",
+    effect: "read",
+    inputSchema: { type: "object", properties: { projectRoot: { type: "string" }, fromRef: { type: "string" }, toRef: { type: "string" } }, required: ["fromRef"] },
+    execute: async (input) => {
+      const root = String(input.projectRoot || process.cwd());
+      return { diff: timeDiff(root, String(input.fromRef), input.toRef ? String(input.toRef) : undefined) };
+    },
+  },
+  {
+    name: "time.rollback",
+    description: "Restore the project to a past snapshot. A safety snapshot of the present is taken first — nothing is ever lost. Effect: irreversible — it rewrites files wholesale, so the operator confirms.",
+    effect: "irreversible",
+    inputSchema: { type: "object", properties: { projectRoot: { type: "string" }, ref: { type: "string" } }, required: ["ref"] },
+    execute: async (input) => {
+      const root = String(input.projectRoot || process.cwd());
+      return rollback(root, String(input.ref));
+    },
+  },
+  {
+    name: "memory.remember",
+    description: "Write a memory entry — append-only, file-first, on disk in the operator's home. Effect: write.",
+    effect: "write",
+    inputSchema: { type: "object", properties: { projectRoot: { type: "string" }, content: { type: "string" }, tag: { type: "string" } }, required: ["content"] },
+    execute: async (input) => {
+      const root = String(input.projectRoot || process.cwd());
+      return remember(root, String(input.content), input.tag ? String(input.tag) : "note");
+    },
+  },
+  {
+    name: "memory.recall",
+    description: "Recall memory entries, most recent first, optionally filtered by terms. Effect: read.",
+    effect: "read",
+    inputSchema: { type: "object", properties: { projectRoot: { type: "string" }, query: { type: "string" }, limit: { type: "number" } } },
+    execute: async (input) => {
+      const root = String(input.projectRoot || process.cwd());
+      return {
+        entries: recall(root, input.query ? String(input.query) : undefined, Number(input.limit) || 10),
+        stats: memoryStats(root),
+      };
     },
   },
 ];

@@ -103,6 +103,19 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
       }
       const tExec = Date.now();
       try {
+        // the mutation→snapshot doctrine, automatic: before any effect beyond
+        // read touches the world, the present is witnessed. time travel is
+        // not a feature the model chooses — it is the law the loop enforces.
+        if (tool.effect !== "read") {
+          try {
+            const { snapshot } = await import("./timetravel.ts");
+            snapshot(cfg.projectRoot, `pre-${tool.name} ${new Date().toISOString()}`);
+          } catch {
+            // a snapshot failure must never silently block the action, but it
+            // is witnessed in the tool result stream
+            messages.push({ role: "tool", content: `witness: pre-mutation snapshot failed — the mutation proceeds without a safety net`, tool_call_id: call.id });
+          }
+        }
         const output = await tool.execute(call.arguments);
         toolExecutions.push({ tool: tool.name, ok: true, ms: Date.now() - tExec, effect: tool.effect });
         messages.push({ role: "tool", content: JSON.stringify(output).slice(0, 6000), tool_call_id: call.id });

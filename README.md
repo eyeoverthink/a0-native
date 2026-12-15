@@ -15,6 +15,8 @@ packages/
     src/kernel/permissions.ts the law: tiers × effect classes × path confinement
     src/kernel/loop.ts        the agent loop — inference → gate → execution → truth
     src/kernel/subagent.ts    bounded subagent spawning
+    src/kernel/timetravel.ts  shadow-git — automatic mutation witnesses, safety-net rollback
+    src/kernel/memory.ts      file-first append-only memory
     src/server.ts             HTTP API + the approval broker
   cli/src/tui.ts              operator console — zero-dependency readline + ANSI
 apps/desktop/                 (reserved — Tauri canvas, Step 5+)
@@ -40,6 +42,8 @@ Node ≥ 24 runs the TypeScript directly (type-stripping). **No build step anywh
 | adversarial: identical retry after denial | loop terminated mechanically at step 4, 2.3s |
 | approval flow: operator answers yes | irreversible action executed under explicit authority, 15ms execution |
 | kernel + protocol suites | 10/10 |
+| time travel: mutate → rollback restores the past byte-exact | 5/5 law tests, incl. safety-net — rolling back never destroys the present |
+| rollback to a nonexistent snapshot | refused before touching anything — *abort rather than half-apply* |
 
 `packages/daemon/test/approval-live.mjs` is the repeatable end-to-end integration harness for the approval gate — it fires a real chat, polls the broker, approves the card, and verifies real execution.
 
@@ -57,8 +61,8 @@ In the console: type naturally. `/tier ask|project_auto|full_agency` changes the
 
 ## Honest status
 
-**Working now:** agent loop with tool use, permission gate with three tiers, interactive approval cards, repeat-denial enforcement, subagent spawning, the zero-dep TUI, the shared protocol, the `~/.agent` bootstrap.
+**Working now:** agent loop with tool use, permission gate with three tiers, interactive approval cards, repeat-denial enforcement, subagent spawning, the zero-dep TUI, the shared protocol, the `~/.agent` bootstrap, **Time Travel** (automatic pre-mutation shadow-git snapshots, diff, safety-net rollback — the project tree never gets a `.git` folder), and **file-first memory** (append-only JSONL in the operator's home, most-recent-first recall).
 
-**Not yet:** Time Travel shadow-git snapshots and memory (Step 3 — next), CDP browser control, native GUI control, Yjs cowork, the Tauri canvas. The approval card is once-per-action (no "approve always" yet — deliberate: standing permission for irreversibles is a contradiction). The TUI is line-oriented; richer rendering is deferred until the interaction model is proven.
+**Not yet:** CDP browser control, native GUI control, Yjs cowork, the Tauri canvas. The approval card is once-per-action (no "approve always" yet — deliberate: standing permission for irreversibles is a contradiction). The TUI is line-oriented; richer rendering is deferred until the interaction model is proven.
 
 **Known model-behavior note:** small local models sometimes re-request a tool after it already succeeded, or hallucinate paths from other operating systems. The gate does not care — the law holds regardless of what the model believes. That is the point of the architecture.
