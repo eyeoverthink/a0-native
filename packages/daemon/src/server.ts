@@ -271,6 +271,30 @@ export function createDaemon() {
         const result = await runFoundry(executor);
         return sendJson(res, 200, { ok: true, ...result });
       }
+      // goals: keep-this-true objectives, person-set autonomy
+      if (url.pathname === "/factory/goals" && req.method === "GET") {
+        const { listGoals } = await import("./kernel/goals.ts");
+        return sendJson(res, 200, { ok: true, goals: listGoals() });
+      }
+      if (url.pathname === "/factory/goals" && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        if (!body.title || !body.checkKind || !body.checkSpec || !body.workspace) return sendJson(res, 400, { ok: false, error: "title, checkKind, checkSpec, workspace required" });
+        const { createGoal } = await import("./kernel/goals.ts");
+        const goal = createGoal({ title: String(body.title), checkKind: String(body.checkKind), checkSpec: body.checkSpec, workspace: String(body.workspace), mode: body.mode, intervalMinutes: body.intervalMinutes });
+        return sendJson(res, 200, { ok: true, ...goal });
+      }
+      const goalModeMatch = url.pathname.match(/^\/factory\/goals\/([\w-]+)\/mode$/);
+      if (goalModeMatch && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        const { setMode } = await import("./kernel/goals.ts");
+        const result = setMode(goalModeMatch[1], body.mode, "person");
+        return sendJson(res, result.ok ? 200 : 409, { ...result });
+      }
+      const goalTimelineMatch = url.pathname.match(/^\/factory\/goals\/([\w-]+)\/timeline$/);
+      if (goalTimelineMatch && req.method === "GET") {
+        const { goalTimeline } = await import("./kernel/goals.ts");
+        return sendJson(res, 200, { ok: true, timeline: goalTimeline(goalTimelineMatch[1]) });
+      }
       // autofix: failure is data — classification and retry planning are read-only truth
       const taskFailuresMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)\/failures$/);
       if (taskFailuresMatch && req.method === "GET") {
@@ -502,6 +526,43 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
     const executeJob = async (job: CronJob) => {
       return runLoop(job.task, [], loopConfig(job.tier || "ask", job.projectRoot || process.cwd(), undefined, job.profile));
     };
+    // the goal heartbeat: keep-this-true objectives re-verify on schedule.
+    // file-based checks execute through the same lawed machinery as everything
+    // else — a goal is a check that never stops mattering
+    const goalTick = async () => {
+      try {
+        const { listGoals, evaluateGoal } = await import("./kernel/goals.ts");
+        const { existsSync, readFileSync } = await import("node:fs");
+        const { join } = await import("node:path");
+        for (const goal of listGoals()) {
+          if (goal.state === "needs_you") continue;
+          const due = !goal.last_checked_at || Date.now() - new Date(goal.last_checked_at + "Z").getTime() > goal.interval_minutes * 60_000;
+          if (!due) continue;
+          const checkFn = (kind: string, spec: any, workspace: string) => {
+            if (kind === "file_exists") {
+              const exists = existsSync(join(workspace, spec.path));
+              return { passed: exists, output: exists ? "file present" : "file missing" };
+            }
+            if (kind === "file_contains") {
+              const full = join(workspace, spec.path);
+              if (!existsSync(full)) return { passed: false, output: "file missing" };
+              const has = readFileSync(full, "utf8").includes(spec.text);
+              return { passed: has, output: has ? "text present" : "text missing" };
+            }
+            return { passed: false, output: `check kind '${kind}' not wired in the heartbeat yet — honestly unevaluated` };
+          };
+          const result = evaluateGoal(goal.id, checkFn);
+          if (result.transition === "broken") console.log(`  goal: BROKEN "${goal.title}" — ${result.remediation || "recorded"}`);
+          if (result.transition === "recovered") console.log(`  goal: recovered "${goal.title}"`);
+        }
+      } catch (e) {
+        console.log(`  goal tick errored honestly: ${String((e as Error).message).slice(0, 120)}`);
+      }
+    };
+    setInterval(() => {
+      goalTick();
+    }, 60_000);
+    goalTick();
     setInterval(() => {
       cronTick(executeJob).then(({ fired, errors }) => {
         for (const id of fired) console.log(`  cron: fired ${id} — evidence in ~/.agent/cron-runs/`);

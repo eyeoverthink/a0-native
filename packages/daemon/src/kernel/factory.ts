@@ -250,6 +250,29 @@ CREATE TABLE IF NOT EXISTS component_runs (
 CREATE TRIGGER IF NOT EXISTS component_runs_no_update BEFORE UPDATE ON component_runs BEGIN SELECT RAISE(ABORT, 'component_runs is append-only — execution evidence cannot be rewritten'); END;
 CREATE TRIGGER IF NOT EXISTS component_runs_no_delete BEFORE DELETE ON component_runs BEGIN SELECT RAISE(ABORT, 'component_runs is append-only — execution evidence cannot be erased'); END;
 
+-- goals: keep-this-true objectives, mode-gated remediation, honest incidents
+CREATE TABLE IF NOT EXISTS goals (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  check_kind TEXT NOT NULL,
+  check_spec TEXT NOT NULL,
+  workspace TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('watch','suggest','fix')),
+  state TEXT NOT NULL CHECK (state IN ('met','not_met','needs_you','unknown')),
+  interval_minutes INTEGER NOT NULL DEFAULT 60,
+  last_checked_at TEXT,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS goal_events (
+  id TEXT PRIMARY KEY,
+  goal_id TEXT NOT NULL REFERENCES goals(id),
+  kind TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS goal_events_no_delete BEFORE DELETE ON goal_events BEGIN SELECT RAISE(ABORT, 'goal_events is append-only — the incident record cannot be erased'); END;
+
 -- failures: deterministic classification, bounded retry — autofix memory
 CREATE TABLE IF NOT EXISTS failures (
   id TEXT PRIMARY KEY,
