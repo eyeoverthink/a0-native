@@ -406,7 +406,31 @@ export function createDaemon() {
         return sendJson(res, 200, { ok: true, ...performanceReport() });
       }
       // the truth ledger: facts carry provenance, acceptance is the person's
-            const replayMatch = url.pathname.match(/^\/factory\/skills\/([\w-]+)\/replay$/);
+            // automation discovery — the miner offers, the person decides
+      if (url.pathname === "/factory/automation/scan" && req.method === "POST") {
+        const { scanHabits, ledgerOffers } = await import("./kernel/discovery.ts");
+        const result = scanHabits();
+        ledgerOffers(result.offers);
+        return sendJson(res, 200, { ok: true, ...result });
+      }
+      if (url.pathname === "/factory/automation/offers" && req.method === "GET") {
+        const { listOffers } = await import("./kernel/discovery.ts");
+        return sendJson(res, 200, { ok: true, offers: listOffers() });
+      }
+      const offerMatch = url.pathname.match(/^\/factory\/automation\/offers\/([\w-]+)\/(accept|dismiss)$/);
+      if (offerMatch && req.method === "POST") {
+        const { decideOffer } = await import("./kernel/discovery.ts");
+        const result = decideOffer(offerMatch[1], offerMatch[2] as "accepted" | "dismissed", "person");
+        // acceptance materializes the cron job — the routine joins the schedule
+        if (result.ok && result.job) {
+          const { loadJobs, saveJobs } = await import("./kernel/cron.ts");
+          const jobs = loadJobs();
+          jobs.push(result.job as any);
+          saveJobs(jobs);
+        }
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, reason: result.reason, job: result.job });
+      }
+      const replayMatch = url.pathname.match(/^\/factory\/skills\/([\w-]+)\/replay$/);
       if (replayMatch && req.method === "POST") {
         try {
           const { replaySkillDraft } = await import("./kernel/replay.ts");
@@ -583,7 +607,20 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
     // the same loop, the same gate, the same laws — irreversibles will await an
     // operator who may not be watching, and time out refused. that is correct.
     const executeJob = async (job: CronJob) => {
-      return runLoop(job.task, [], loopConfig(job.tier || "ask", job.projectRoot || process.cwd(), undefined, job.profile));
+      const ws = job.projectRoot || process.cwd();
+      // routines with outcomes run ON the floor — board tasks, pre-approved
+      // checks, verification, trust earning. a routine without them runs as
+      // before, honestly unmeasured
+      const { jobIsFactoryWork, runJobAsFactoryWork } = await import("./kernel/cron.ts");
+      if (jobIsFactoryWork(job)) {
+        const { routineWorkerId } = await import("./kernel/cron.ts");
+        const executor = async (prompt: string, wsx: string) => {
+          const result = await runLoop(prompt, [], loopConfig(job.tier || "ask", wsx, undefined, job.profile, routineWorkerId(job)));
+          return { reply: result.reply, steps: result.steps, tokensUsed: result.tokensUsed };
+        };
+        return runJobAsFactoryWork(job, ws, executor);
+      }
+      return runLoop(job.task, [], loopConfig(job.tier || "ask", ws, undefined, job.profile));
     };
     // waiting rechecks: due not-ready-yet checks run again — costing nothing,
     // on schedule, one honest run at a time

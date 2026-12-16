@@ -312,6 +312,22 @@ CREATE TABLE IF NOT EXISTS audit_risks (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS automation_offers (
+  id TEXT PRIMARY KEY,
+  habit_key TEXT NOT NULL,
+  title TEXT NOT NULL,
+  instructions TEXT NOT NULL,
+  task_class TEXT NOT NULL DEFAULT 'general',
+  cadence TEXT,
+  checks TEXT NOT NULL DEFAULT '[]',
+  evidence_ids TEXT NOT NULL DEFAULT '[]',
+  worker TEXT,
+  status TEXT NOT NULL DEFAULT 'offered' CHECK (status IN ('offered','accepted','dismissed')),
+  decided_by TEXT,
+  decided_at TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS checkpoints (
   id TEXT PRIMARY KEY,
   task_id TEXT NOT NULL REFERENCES tasks(id),

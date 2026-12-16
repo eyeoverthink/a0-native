@@ -28,6 +28,17 @@ export interface CronJob {
   projectRoot?: string;
   enabled: boolean;
   lastRunAt?: string;
+  // — the person's outcome fields (kwant doctrine: class and checks are the
+  // person's; bots may change instructions but never these). when present,
+  // every run is factory work: a board task with pre-approved checks,
+  // verification, trust earning — never a shadow process off the floor
+  taskClass?: string;
+  acceptance?: string;
+  checks?: { kind: string; spec: object; required?: boolean }[];
+  // soft delete: undoable within 30 days. an undone delete brings back the
+  // class, the acceptance and the checks — they ride with the job
+  deletedAt?: string;
+  deleteReason?: string;
 }
 
 export function loadJobs(): CronJob[] {
@@ -53,7 +64,47 @@ export function isDue(job: CronJob, nowMs: number): boolean {
 }
 
 export function dueJobs(nowMs = Date.now()): CronJob[] {
-  return loadJobs().filter((j) => isDue(j, nowMs));
+  return loadJobs().filter((j) => isDue(j, nowMs) && !j.deletedAt);
+}
+
+// soft delete — nothing is destroyed, everything is undoable. the job stops
+// firing but its shape (class, acceptance, checks included) survives 30 days
+export function deleteJob(jobId: string, reason = ""): { ok: boolean; error?: string } {
+  const jobs = loadJobs();
+  const job = jobs.find((j) => j.id === jobId);
+  if (!job) return { ok: false, error: "no such job" };
+  if (job.deletedAt) return { ok: false, error: "already deleted — the trash is honest about what's in it" };
+  job.deletedAt = new Date().toISOString();
+  job.deleteReason = reason.slice(0, 200);
+  saveJobs(jobs);
+  return { ok: true };
+}
+
+const UNDO_WINDOW_DAYS = 30;
+
+export function restoreJob(jobId: string): { ok: boolean; error?: string } {
+  const jobs = loadJobs();
+  const job = jobs.find((j) => j.id === jobId);
+  if (!job) return { ok: false, error: "no such job" };
+  if (!job.deletedAt) return { ok: false, error: "not deleted — nothing to undo" };
+  const ageDays = (Date.now() - Date.parse(job.deletedAt)) / 86_400_000;
+  if (ageDays > UNDO_WINDOW_DAYS) {
+    return { ok: false, error: `deleted ${Math.floor(ageDays)} days ago — past the ${UNDO_WINDOW_DAYS}-day undo window, honestly gone` };
+  }
+  delete job.deletedAt;
+  delete job.deleteReason;
+  saveJobs(jobs);
+  return { ok: true };
+}
+
+// hard purge: only the truly expired — called by the daemon occasionally.
+// the ONLY permanent deletion anywhere in cron, and only after the window
+export function purgeExpiredDeletes(): string[] {
+  const jobs = loadJobs();
+  const keep = jobs.filter((j) => !j.deletedAt || (Date.now() - Date.parse(j.deletedAt)) / 86_400_000 <= UNDO_WINDOW_DAYS);
+  const purged = jobs.filter((j) => !keep.includes(j)).map((j) => j.id);
+  if (purged.length) saveJobs(keep);
+  return purged;
 }
 
 function runsDir(jobId: string): string {
@@ -107,4 +158,55 @@ export async function tick(
     }
   }
   return { fired, errors };
+}
+
+// ———————————————————————————— routines as factory work ————————————————————————————
+// kwant doctrine: a routine with outcomes runs ON the floor. the board task
+// gets the class, the acceptance, and a copy of each check pre-approved by
+// the person (the person approved them when they configured the routine).
+// the run verifies or fails honestly — scheduled work is never a shadow
+// process off the floor, never trusted because nobody watched.
+//
+// the worker identity is routine-<job>: it earns trust per class exactly
+// like any worker. autonomy does not exempt measurement.
+
+export interface FactoryRunResult {
+  taskId: string;
+  verdict: string;
+  reason: string;
+  factoryWork: true;
+}
+
+export function jobIsFactoryWork(job: CronJob): boolean {
+  return !!(job.acceptance || (job.checks && job.checks.length) || job.taskClass);
+}
+
+// ONE identity per job — the floor owner, the loop's agentId, the trust
+// earner. a question the routine asks is owned by the same identity that
+// works the task, or ownership enforcement rightly refuses it
+export function routineWorkerId(job: CronJob): string {
+  return `routine-${job.id.replace(/[^\w-]/g, "_").slice(0, 32)}`;
+}
+
+export async function runJobAsFactoryWork(
+  job: CronJob,
+  workspace: string,
+  execute: (prompt: string, ws: string) => Promise<{ reply: string; steps: number; tokensUsed?: number }>,
+): Promise<FactoryRunResult> {
+  const { createTask, addCheck, promoteIfReady, runTaskCycle } = await import("./factory.ts");
+  const workerId = routineWorkerId(job);
+  const task = createTask({
+    title: job.task.slice(0, 300),
+    acceptance: (job.acceptance || job.task).slice(0, 4000),
+    createdBy: "person", // the person configured the routine — the actor is honest
+    taskClass: job.taskClass || "general",
+    sourceKind: "routine",
+    sourceId: job.id,
+  } as any);
+  for (const check of job.checks || []) {
+    addCheck(task.id, { kind: check.kind, spec: check.spec, required: check.required !== false, requestedBy: "person" });
+  }
+  promoteIfReady(task.id);
+  const cycle = await runTaskCycle(task.id, workerId, workspace, execute as any);
+  return { taskId: task.id, verdict: cycle.verdict, reason: cycle.reason, factoryWork: true };
 }
