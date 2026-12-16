@@ -1,0 +1,184 @@
+// capabilities.ts — the capability registry. the user's master-index doctrine:
+//
+//   "Every component is an immutable data record with schema, lifecycle
+//    hooks, and deterministic tool bindings."
+//
+// a capability is a NAMED POWER the system owns — a piece of machinery that
+// exists, is law-tested, and provides tools. entities compose capabilities
+// into employees; companies compose employees. bare metal to C-level, every
+// layer the same shape.
+//
+// the laws:
+//
+// 1. THE REGISTRY CAN NEVER LIE ABOUT WHAT EXISTS — a capability providing a
+//    tool the inventory does not have is REFUSED at registration. phantom
+//    capability is how component systems become marketing
+// 2. IMMUTABLE RECORDS — a capability's binding never mutates in place.
+//    versions supersede; history is append-only
+// 3. WIRE, NEVER DUPLICATE — the registry BINDS existing machinery. a
+//    capability with no backing module is a placeholder, and placeholders
+//    are exactly the mistake the agency-layer doctrine corrects. registration
+//    requires the binding be real
+// 4. PLANNED IS NOT AVAILABLE — the registry may carry spec-only entries for
+//    the roadmap, honestly marked. they provide nothing, derive nothing,
+//    and the org map shows them as absence, never as power
+// 5. TRAITS ARE DATA — truth/safety/execution/reasoning/connectivity/
+//    efficiency/tracking/perception are queryable properties. the org can
+//    answer "what do we own that verifies?" structurally
+
+import { factoryDb } from "./factory.ts";
+import { tools } from "./tools.ts";
+
+function db() {
+  return factoryDb();
+}
+
+let migrated = false;
+export function ensureCapabilitySchema(): void {
+  if (migrated) return;
+  db().exec(`CREATE TABLE IF NOT EXISTS capabilities (
+    id TEXT NOT NULL,
+    version TEXT NOT NULL,
+    name TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    traits TEXT NOT NULL DEFAULT '[]',
+    provides TEXT NOT NULL DEFAULT '[]',
+    binds TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','planned')),
+    description TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (id, version)
+  )`);
+  db().exec(`CREATE TRIGGER IF NOT EXISTS capabilities_no_update BEFORE UPDATE ON capabilities BEGIN SELECT RAISE(ABORT, 'capabilities are immutable — versions supersede, records never mutate'); END`);
+  db().exec(`CREATE TRIGGER IF NOT EXISTS capabilities_no_delete BEFORE DELETE ON capabilities BEGIN SELECT RAISE(ABORT, 'capabilities are never erased — the registry is history'); END`);
+  migrated = true;
+}
+
+const VALID_TRAITS = new Set(["truth", "safety", "execution", "reasoning", "connectivity", "efficiency", "tracking", "perception", "governance", "privacy", "media", "spatial", "audio", "learning"]);
+
+export interface Capability {
+  id: string;
+  version: string;
+  name: string;
+  domain: string;
+  traits: string[];
+  provides: string[];
+  binds: string;
+  status: "available" | "planned";
+  description: string;
+}
+
+// registration is a LAW GATE, not a data write. every claim is checked
+// against reality before it persists
+export function registerCapability(input: {
+  id: string;
+  version?: string;
+  name: string;
+  domain: string;
+  traits?: string[];
+  provides?: string[];
+  binds: string;
+  status?: "available" | "planned";
+  description?: string;
+}): Capability {
+  ensureCapabilitySchema();
+  if (!/^[A-Za-z0-9_.:-]{1,100}$/.test(input.id || "")) throw Error("invalid capability id");
+  if (!input.name?.trim()) throw Error("capability name required");
+  if (!input.binds?.trim()) throw Error("a capability must bind real machinery — placeholders are the documented mistake");
+  const version = input.version || "1.0.0";
+  const status = input.status || "available";
+  const traits = (input.traits || []).map(String);
+  for (const t of traits) {
+    if (!VALID_TRAITS.has(t)) throw Error(`unknown trait ${t} — traits are a closed vocabulary, queryable because they are closed`);
+  }
+  const provides = (input.provides || []).map(String);
+  // LAW 1: every provided tool must EXIST in the real inventory
+  if (status === "available") {
+    const inventory = new Set(tools.map((t) => t.name));
+    for (const tool of provides) {
+      if (!inventory.has(tool)) throw Error(`capability claims to provide '${tool}' but the inventory does not have it — the registry never lies about what exists`);
+    }
+  } else if (provides.length) {
+    throw Error("planned capabilities provide nothing — they are absence, honestly marked");
+  }
+  db().prepare("INSERT INTO capabilities (id, version, name, domain, traits, provides, binds, status, description, created_at) VALUES (?,?,?,?,?,?,?,?,?, datetime('now'))").run(
+    input.id,
+    version,
+    input.name,
+    input.domain,
+    JSON.stringify(traits),
+    JSON.stringify(provides),
+    input.binds,
+    status,
+    input.description || "",
+  );
+  return { id: input.id, version, name: input.name, domain: input.domain, traits, provides, binds: input.binds, status, description: input.description || "" };
+}
+
+export function getCapability(id: string, version = ""): Capability | null {
+  ensureCapabilitySchema();
+  const row = (version
+    ? db().prepare("SELECT * FROM capabilities WHERE id = ? AND version = ?").get(id, version)
+    : db().prepare("SELECT * FROM capabilities WHERE id = ? ORDER BY created_at DESC LIMIT 1").get(id)) as any;
+  if (!row) return null;
+  return { ...row, traits: JSON.parse(row.traits), provides: JSON.parse(row.provides) };
+}
+
+export function listCapabilities(domain?: string): Capability[] {
+  ensureCapabilitySchema();
+  const rows = (domain
+    ? db().prepare("SELECT * FROM capabilities WHERE domain = ? ORDER BY id").all(domain)
+    : db().prepare("SELECT * FROM capabilities ORDER BY domain, id").all()) as any[];
+  return rows.map((r) => ({ ...r, traits: JSON.parse(r.traits), provides: JSON.parse(r.provides) }));
+}
+
+// structural query: what do we own with a given trait? the org answers
+// questions about itself from data, never narration
+export function capabilitiesWithTrait(trait: string): Capability[] {
+  return listCapabilities().filter((c) => c.status === "available" && c.traits.includes(trait));
+}
+
+// ———————————————————————————— the seed inventory ————————————————————————————
+// what a0-native ACTUALLY owns, bound to the real machinery. every entry
+// was built and law-tested in the extraction — the registry maps reality,
+// it does not invent it. seeds are idempotent: existing ids are left alone
+
+export function seedCapabilities(): { seeded: number } {
+  ensureCapabilitySchema();
+  const seeds: Parameters<typeof registerCapability>[0][] = [
+    // L0-L1 bare metal and kernel — the instruments
+    { id: "cap.fs-write", name: "FileWrite", domain: "kernel", traits: ["execution"], provides: ["fs.write"], binds: "kernel/tools.ts", description: "create and overwrite files, workspace-confined" },
+    { id: "cap.fs-read", name: "FileRead", domain: "kernel", traits: ["execution", "perception"], provides: ["fs.read"], binds: "kernel/tools.ts", description: "read files inside the workspace" },
+    { id: "cap.shell", name: "ShellExec", domain: "kernel", traits: ["execution", "safety"], provides: ["shell.exec"], binds: "kernel/shellrisk.ts", description: "risk-classified shell under the adversarial gate" },
+    // security — the membrane
+    { id: "cap.path-jail", name: "PathJail", domain: "security", traits: ["safety", "execution"], provides: [], binds: "kernel/tools.ts", description: "symlink-hardened workspace confinement" },
+    { id: "cap.redaction", name: "RedactionMask", domain: "security", traits: ["safety", "privacy"], provides: [], binds: "kernel/redact.ts", description: "deep secret redaction, idempotent by construction" },
+    { id: "cap.vault", name: "SecretVault", domain: "security", traits: ["safety", "privacy"], provides: [], binds: "kernel/vault.ts", description: "write-only secrets, AES-256-GCM at rest" },
+    { id: "cap.payment-floor", name: "PaymentFloor", domain: "security", traits: ["safety", "truth"], provides: [], binds: "kernel/paymentfloor.ts", description: "payments always ask — every tier, no exceptions" },
+    // cognition — the mind
+    { id: "cap.memory", name: "FileMemory", domain: "cognition", traits: ["learning", "tracking"], provides: ["memory.remember", "memory.recall"], binds: "kernel/memory.ts", description: "append-only file-first memory" },
+    { id: "cap.letters", name: "LetterReader", domain: "cognition", traits: ["perception", "privacy"], provides: [], binds: "kernel/letters.ts", description: "quote-backed document extraction, uncertainty as law" },
+    { id: "cap.cite", name: "QuoteVerifier", domain: "cognition", traits: ["truth"], provides: [], binds: "kernel/cite.ts", description: "word-for-word quote verification against sources" },
+    { id: "cap.web-fetch", name: "WebFetch", domain: "cognition", traits: ["perception", "connectivity", "safety"], provides: ["web.fetch"], binds: "kernel/citefetch.ts", description: "citation-grade web reading, SSRF-hardened" },
+    // execution — the floor
+    { id: "cap.floor", name: "FactoryFloor", domain: "execution", traits: ["execution", "truth"], provides: ["task.list", "task.attach_evidence", "task.ask"], binds: "kernel/factory.ts", description: "mission state machine, outcome checks, evidence" },
+    { id: "cap.lattice", name: "ComponentLattice", domain: "execution", traits: ["execution", "efficiency"], provides: ["component.list", "component.run", "component.compose"], binds: "kernel/components.ts", description: "typed components composed into verified workflows" },
+    { id: "cap.crystal", name: "CrystalEconomy", domain: "execution", traits: ["efficiency", "truth"], provides: [], binds: "kernel/crystal.ts", description: "inference crystallized into owned deterministic capability" },
+    { id: "cap.routines", name: "CronRoutines", domain: "execution", traits: ["execution", "tracking"], provides: [], binds: "kernel/cron.ts", description: "scheduled work on the floor, verified like everything" },
+    // governance — the law
+    { id: "cap.flight-school", name: "FlightSchool", domain: "governance", traits: ["governance", "truth"], provides: [], binds: "kernel/trust.ts", description: "measured trust progression, person-gated" },
+    { id: "cap.auditor", name: "SwarmAuditor", domain: "governance", traits: ["truth", "governance"], provides: [], binds: "kernel/auditor.ts", description: "adversarial peer review, evidence-mandatory" },
+    { id: "cap.truth-ledger", name: "TruthLedger", domain: "governance", traits: ["truth"], provides: [], binds: "kernel/truth.ts", description: "taint-tracked facts, person over evidence over bot" },
+    // connectivity — the reach
+    { id: "cap.mcp-bridge", name: "McpBridge", domain: "protocol", traits: ["connectivity", "safety"], provides: [], binds: "kernel/mcp.ts", description: "external capability under the same law, fail closed" },
+    { id: "cap.devmode", name: "DevMode", domain: "execution", traits: ["tracking", "execution"], provides: [], binds: "kernel/devmode.ts", description: "git watching, landed cards, release notes" },
+  ];
+  let count = 0;
+  for (const seed of seeds) {
+    if (!getCapability(seed.id)) {
+      registerCapability(seed);
+      count++;
+    }
+  }
+  return { seeded: count };
+}

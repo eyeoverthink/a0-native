@@ -267,6 +267,43 @@ export function createDaemon() {
           return sendJson(res, 409, { ok: false, error: String(e.message || e) });
         }
       }
+      // entities: the company is composition. capabilities seed honestly from
+      // real machinery; entities compose rosters person-owned; the org map
+      // answers from data — who exists, what they are made of, cost, verified
+      if (url.pathname === "/factory/capabilities" && req.method === "GET") {
+        const { listCapabilities, seedCapabilities } = await import("./kernel/capabilities.ts");
+        seedCapabilities();
+        return sendJson(res, 200, { ok: true, capabilities: listCapabilities() });
+      }
+      if (url.pathname === "/factory/entities" && req.method === "GET") {
+        const { orgMap } = await import("./kernel/entities.ts");
+        return sendJson(res, 200, { ok: true, ...orgMap() });
+      }
+      if (url.pathname === "/factory/entities" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        if (!body.name || !body.role) return sendJson(res, 400, { ok: false, error: "name and role required" });
+        try {
+          const { composeEntity } = await import("./kernel/entities.ts");
+          const entity = composeEntity({
+            name: String(body.name),
+            role: body.role,
+            roster: Array.isArray(body.roster) ? body.roster.map(String) : [],
+            profile: body.profile ? String(body.profile) : undefined,
+            model: body.model ? String(body.model) : undefined,
+            folder: body.folder ? String(body.folder) : undefined,
+            createdBy: "person",
+          });
+          return sendJson(res, 200, { ok: true, entity });
+        } catch (e: any) {
+          return sendJson(res, 409, { ok: false, error: String(e.message || e) });
+        }
+      }
+      const retireMatch = url.pathname.match(/^\/factory\/entities\/([\w.-]+)\/retire$/);
+      if (retireMatch && req.method === "POST") {
+        const { retireEntity } = await import("./kernel/entities.ts");
+        const retired = retireEntity(retireMatch[1], "person");
+        return sendJson(res, retired ? 200 : 404, { ok: retired });
+      }
       if (url.pathname === "/factory/crystal/cover-class" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}");
         if (!body.taskClass || !body.workflow) return sendJson(res, 400, { ok: false, error: "taskClass and workflow required" });
@@ -955,7 +992,22 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
         const executor = async (prompt: string, ws: string, workerId: string, taskId: string) => {
           // the loop carries the task identity system-side — a worker asks
           // about the task it is actually working, never one it invents
-          const result = await runLoop(prompt, [], loopConfig("project_auto", ws, undefined, undefined, workerId, taskId));
+          // the entity layer: when the worker is a composed entity, its roster
+          // derives the power — the tool set is the union of its capabilities,
+          // intersected with any profile ceiling (ceilings compose, never lift).
+          // the entity's own model carries the cascade: different employees at
+          // different levels run different models. no entity: unrestricted,
+          // the honest default until the person composes otherwise
+          const { resolveEntityTools } = await import("./kernel/entities.ts");
+          const resolved = resolveEntityTools(workerId);
+          const entity = resolved.entity;
+          const config = loopConfig("project_auto", ws, undefined, entity?.profile || undefined, workerId, taskId);
+          if (entity) {
+            const profileCeiling = config.allowedTools;
+            config.allowedTools = profileCeiling ? resolved.tools!.filter((t) => profileCeiling.includes(t)) : resolved.tools;
+            if (entity.model) config.mainModel = { provider: "ollama", model: entity.model };
+          }
+          const result = await runLoop(prompt, [], config);
           return { reply: result.reply, steps: result.steps, tokensUsed: result.tokensUsed };
         };
         const result = await runnerTick(executor, () => process.cwd());

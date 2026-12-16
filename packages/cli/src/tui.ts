@@ -377,7 +377,7 @@ async function main() {
   } catch {
     console.log(paint("red", "  ○ daemon unreachable") + paint("dim", " — start it: node packages/daemon/src/server.ts"));
   }
-  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /undo <id> · /crystal · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
+  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /undo <id> · /crystal · /company · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
   console.log();
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -514,6 +514,52 @@ async function main() {
       letterBuf = [];
       console.log(paint("dim", "  paste the letter — a line with just . finishes it"));
       rl.setPrompt(paint("dim", "… "));
+      rl.prompt();
+      return;
+    }
+    // the company: who exists, what they are made of, what they cost, what
+    // they verified. employees are compositions — the org answers from data
+    if (text === "/company") {
+      const r: any = await api("/factory/entities");
+      const caps: any = await api("/factory/capabilities");
+      if (!r?.ok) {
+        console.log(paint("red", "  the org map failed to answer"));
+      } else {
+        const t = r.totals;
+        console.log(paint("bold", "  the company") + paint("dim", ` — ${t.entities} composed entities: ${t.workers} workers, ${t.leads} leads, ${t.executives} executives`));
+        if (!r.entities.length) {
+          console.log(paint("dim", "  nobody composed yet — the floor runs on the default unrestricted worker."));
+          console.log(paint("dim", "  hire: /hire <name> <role> <cap-id,cap-id,...> — capabilities at /factory/capabilities"));
+        }
+        for (const e of r.entities) {
+          const roleMark = e.role === "executive" ? paint("magenta", "C") : e.role === "lead" ? paint("cyan", "L") : paint("green", "W");
+          console.log(`  ${roleMark} ${paint("bold", e.name)}${e.model ? paint("dim", ` · ${e.model}`) : ""}`);
+          console.log(paint("dim", `    made of: ${e.capabilities.join(", ") || "nothing — a shell of a worker"}`));
+          console.log(paint("dim", `    power: ${e.tools.length ? e.tools.join(" ") : "no tools — roster grants none"}`));
+          console.log(`    ${paint("green", `${e.verifiedTasks} verified`)} · ${e.spentTokens.toLocaleString()} tokens spent`);
+        }
+        if (caps?.capabilities?.length) {
+          const avail = caps.capabilities.filter((c: any) => c.status === "available");
+          console.log(paint("dim", `  the registry: ${avail.length} available capabilities across ${new Set(avail.map((c: any) => c.domain)).size} domains`));
+        }
+      }
+      rl.prompt();
+      return;
+    }
+    if (text.startsWith("/hire ")) {
+      const parts = text.slice(6).trim().split(/\s+/);
+      if (parts.length < 3) {
+        console.log(paint("dim", "  /hire <name> <worker|lead|executive> <cap-id,cap-id,...> — compose an employee from the registry"));
+      } else {
+        const [name, role, rosterText] = parts;
+        const roster = rosterText.split(",").map((s) => s.trim()).filter(Boolean);
+        const r: any = await api("/factory/entities", "POST", { name, role, roster });
+        if (r?.ok) {
+          console.log(paint("green", `  hired — ${name} composed as ${role} with ${r.entity.roster.length} capabilities. their roster IS their power`));
+        } else {
+          console.log(paint("red", `  refused: ${r?.error || "unknown"}`));
+        }
+      }
       rl.prompt();
       return;
     }
