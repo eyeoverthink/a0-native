@@ -233,7 +233,8 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 - **life-sources** — home-assistant et al; niche until an operator needs it
 - dry-run replay in scratch folders (kwant foundry §19's deepest machinery — the person's review is currently the gate, evidence-cited; replay would add machine-generated evidence)
 - cost attribution in the performance market (USD pricing per model observation)
-- per-tool effect inference for MCP (foreign tools are currently all irreversible-class — honest but coarse; richer classification needs evidence, not optimism)
+- ~~per-tool effect inference for MCP~~ **CLOSED — kwant's actual doctrine extracted**: foreign tools are the external class, tier-governed, never always-carded; the payment floor never lifts. richer per-tool inference remains possible depth, evidence-gated
+- **executive lane discipline** — doctrine observed in the user's own factory (agents/exec-ceo|cto|cio): each C-level owns exactly ONE lane of accountability, refusals are STRUCTURAL never verbal (schema-level, not instructed), disagreement is by design — 'expect real disagreement, not three voices of one opinion'. the kernel composition machinery already carries it (rosters ARE the structural lanes); what remains is content: lane templates and adversarial cross-examination evals. not force-fit — the archetype departments are divisional executives, a different shape than officers
 - payments floor depth — irreversibles already always-card; payment-specific detection would sharpen surfacing, not law
 - ~~the ask/answer live arc~~ **CLOSED — LIVE-PROVEN 6/6**: the investigation found machinery bugs, not model discretion — task.ask unreachable (model-supplied taskId the worker never knows), the resume deadlock (settlement→working, but the runner only scanned ready), crashes masquerading as submissions. all fixed, law-tested, live-proven: ask → answer → resume → verified, real model, unguessable token in the artifact
 

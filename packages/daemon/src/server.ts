@@ -264,7 +264,11 @@ export function createDaemon() {
         // is visible or it is not an economy. every number measured or
         // honestly null: tokens spent, tokens saved, deterministic share
         const { balanceSheet } = await import("./kernel/crystal.ts");
-        return sendJson(res, 200, { ok: true, ...board(), openRisks: openRisks(), openQuestions: openQuestions(), letterDeadlines: deadlineCounts(), crystal: balanceSheet() });
+        // permanence rides the board count-only, exactly as the letters'
+        // privacy shape: how much history is sealed, never the events themselves
+        const { chainStatus } = await import("./kernel/chainseal.ts");
+        const chain = chainStatus();
+        return sendJson(res, 200, { ok: true, ...board(), openRisks: openRisks(), openQuestions: openQuestions(), letterDeadlines: deadlineCounts(), crystal: balanceSheet(), chain: { sealedCount: chain.sealedCount, unsealedTail: chain.unsealedTail, verifying: chain.verdict.ok } });
       }
       // the crystallization economy: cover assignment is the person's,
       // the scan is evidence, the sheet is measured truth
@@ -1002,6 +1006,17 @@ export function createDaemon() {
       if (divisionReportMatch && req.method === "GET") {
         const { divisionReport } = await import("./kernel/executive.ts");
         return sendJson(res, 200, { ok: true, report: divisionReport(divisionReportMatch[1]) });
+      }
+      // the mission surface: what has been planned, what stands committed.
+      // task ids ride along — the draft's contents are the whole point
+      if (url.pathname === "/factory/missions" && req.method === "GET") {
+        const { factoryDb } = await import("./kernel/factory.ts");
+        const d = factoryDb();
+        const missions = (d.prepare("SELECT * FROM missions ORDER BY rowid").all() as any[]).map((m) => ({
+          ...m,
+          taskIds: (d.prepare("SELECT id FROM tasks WHERE mission_id = ? ORDER BY rowid").all(m.id) as any[]).map((t) => t.id),
+        }));
+        return sendJson(res, 200, { ok: true, missions });
       }
       const missionActivateMatch = url.pathname.match(/^\/factory\/missions\/([\w-]+)\/activate$/);
       if (missionActivateMatch && req.method === "POST") {

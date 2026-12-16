@@ -55,14 +55,26 @@ test("only the person answers — the workforce never settles its own questions"
   assert.match(r.reason, /only the person answers/);
 });
 
-test("choices are strict — a made-up answer is not an answer", () => {
+test("offered choices record as choices — and overrides settle honestly, never pretending", () => {
   const taskId = workingTask("asker-6");
   const q = askQuestion(taskId, "asker-6", "pick a format", ["json", "csv"]);
-  const bad = answerQuestion(q.id, "xml", "person");
-  assert.equal(bad.ok, false, "xml was never offered");
-  assert.match(bad.reason, /must be one of the offered choices/);
-  const good = answerQuestion(q.id, "json", "person");
+  // doctrine correction, learned from the live floor: small models sometimes
+  // offer choices that are themselves non-answers, and a pause the person
+  // cannot end is a floor failure. sovereignty overrides — RECORDED as an
+  // override, never pretending to be a choice
+  const override = answerQuestion(q.id, "neither — use yaml, and document why in evidence", "person");
+  assert.equal(override.ok, true, "the person is never trapped by inadequate choices");
+  const row = factoryDb().prepare("SELECT answer, answer_kind FROM questions WHERE id = ?").get(q.id) as any;
+  assert.equal(row.answer_kind, "override", "the record says what actually happened");
+  assert.notEqual(row.answer, "json", "the override never masquerades as an offered choice");
+  // and a genuine choice still records as a choice
+  const task2 = workingTask("asker-6b");
+  const q2 = askQuestion(task2, "asker-6b", "pick a format", ["json", "csv"]);
+  const good = answerQuestion(q2.id, "json", "person");
   assert.equal(good.ok, true, "an offered choice settles");
+  const row2 = factoryDb().prepare("SELECT answer, answer_kind FROM questions WHERE id = ?").get(q2.id) as any;
+  assert.equal(row2.answer_kind, "choice");
+  assert.equal(row2.answer, "json");
 });
 
 test("the answer resumes the work — settlement is automatic and systemic", () => {

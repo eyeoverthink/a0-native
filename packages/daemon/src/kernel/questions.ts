@@ -73,24 +73,37 @@ export function answerQuestion(questionId: string, answer: string, actor: string
   if (q.choices) {
     const choices = JSON.parse(q.choices) as string[];
     const matched = choices.find((c) => c.toLowerCase() === text.toLowerCase());
-    if (!matched) {
-      return { ok: false, reason: `answer must be one of the offered choices: ${choices.join(" | ")} — a made-up answer is not an answer` };
+    if (matched) {
+      db.prepare("UPDATE questions SET answer = ?, answer_kind = 'choice', answered_by = 'person', status = 'answered', answered_at = datetime('now') WHERE id = ?").run(matched, questionId);
+    } else {
+      // the sovereignty override: choice-strictness protects the asker's
+      // structure, but the person's sovereignty is the deeper law — a pause
+      // the person cannot end is a floor failure, and small models sometimes
+      // offer choices that are themselves non-answers. the override settles
+      // the question AND is recorded as an override, never pretending to be
+      // one of the choices: the record tells the truth about what happened,
+      // and the worker reads exactly what the person actually said
+      db.prepare("UPDATE questions SET answer = ?, answer_kind = 'override', answered_by = 'person', status = 'answered', answered_at = datetime('now') WHERE id = ?").run(text, questionId);
     }
-    db.prepare("UPDATE questions SET answer = ?, answered_by = 'person', status = 'answered', answered_at = datetime('now') WHERE id = ?").run(matched, questionId);
   } else {
-    db.prepare("UPDATE questions SET answer = ?, answered_by = 'person', status = 'answered', answered_at = datetime('now') WHERE id = ?").run(text, questionId);
+    db.prepare("UPDATE questions SET answer = ?, answer_kind = 'free', answered_by = 'person', status = 'answered', answered_at = datetime('now') WHERE id = ?").run(text, questionId);
   }
-  // the Q&A is evidence — the question and its settlement join the record
-  const finalQ = db.prepare("SELECT * FROM questions WHERE id = ?").get(questionId) as Question;
+  // the Q&A is evidence — the question and its settlement join the record,
+  // and the record says honestly whether the answer was an offered choice
+  // or the person's sovereignty overriding inadequate options
+  const finalQ = db.prepare("SELECT * FROM questions WHERE id = ?").get(questionId) as Question & { answer_kind?: string };
+  const kindNote = finalQ.answer_kind === "override" ? " [OVERRIDE — answered outside the offered choices]" : "";
   attachEvidence(q.task_id, {
     kind: "note",
     label: `question answered: ${q.question.slice(0, 80)}`,
-    text: `Q: ${q.question}\nA: ${finalQ.answer}\nasked by ${q.asked_by}, answered by the person`,
+    text: `Q: ${q.question}\nA: ${finalQ.answer}${kindNote}\nasked by ${q.asked_by}, answered by the person`,
     capturedBy: "person",
   });
   // settlement: if nothing else waits, the system returns the task to working
   const resumed = closeNeedsYou(q.task_id, { question: questionId, settled: "answered" });
-  return { ok: true, reason: resumed ? "answered — the task resumes working" : "answered — other items still wait on you", resumed: !!resumed };
+  const kind = finalQ.answer_kind || "free";
+  const overrideNote = kind === "override" ? " — recorded as an OVERRIDE, outside the offered choices" : "";
+  return { ok: true, reason: (resumed ? "answered — the task resumes working" : "answered — other items still wait on you") + overrideNote, resumed: !!resumed, answerKind: kind };
 }
 
 export function withdrawQuestion(questionId: string, actor: string): { ok: boolean; reason: string; resumed?: boolean } {

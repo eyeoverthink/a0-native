@@ -505,6 +505,13 @@ export function factoryDb(): DatabaseSync {
       const has = dbInstance.prepare("SELECT 1 FROM pragma_table_info('skills') WHERE name = 'meta'").get();
       if (!has) dbInstance.exec("ALTER TABLE skills ADD COLUMN meta TEXT");
     }
+    // answer kind on questions: choice | free | override — the record must
+    // say honestly whether the person picked an offered choice or answered
+    // outside them. sovereignty is never trapped, and never hidden either
+    {
+      const has = dbInstance.prepare("SELECT 1 FROM pragma_table_info('questions') WHERE name = 'answer_kind'").get();
+      if (!has) dbInstance.exec("ALTER TABLE questions ADD COLUMN answer_kind TEXT");
+    }
     // quote-verification columns on facts: a fact citing a source carries the
     // exact words and where they live — verified against the page itself,
     // never trusted from the writer. quote_status: unverified by default,

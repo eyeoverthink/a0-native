@@ -392,6 +392,14 @@ async function renderBoard() {
         paint("dim", ` — /crystal`),
     );
   }
+  // permanence on the board, count-only: sealed history is visible or it
+  // is not permanence. verification state rides beside it — the operator
+  // should never have to ask whether the record still tells the truth
+  const chain = board.chain;
+  if (chain && chain.sealedCount > 0) {
+    const vmark = chain.verifying ? paint("green", "verified") : paint("red", "BROKEN — /chain");
+    console.log(paint("dim", `  ⛓ chain: ${chain.sealedCount} event(s) sealed · ${vmark}`) + (chain.unsealedTail ? paint("dim", ` · ${chain.unsealedTail} pending`) : ""));
+  }
   console.log(paint("dim", `  ${line}`));
 }
 
@@ -864,6 +872,7 @@ async function main() {
         const r = await api(`/factory/questions/${q.id}/answer`, "POST", { answer });
         if (r.ok) {
           console.log(paint("green", `  ✓ answered — ${r.resumed ? "the task resumes working" : "other items still wait"}`));
+          if (r.answerKind === "override") console.log(paint("yellow", "  recorded as an override — outside the offered choices; the record tells the truth"));
         } else {
           console.log(paint("red", `  ✗ ${r.reason}`));
         }

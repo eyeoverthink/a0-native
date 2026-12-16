@@ -137,7 +137,28 @@ try {
     results.push(`    first plan refused format — honest machinery; one retry exactly as an operator would`);
     finalPlan = await api(`/factory/divisions/${division.id}/plan`, "POST", {});
   }
-  check("the draft mission exists — executives draft, never self-run", finalPlan.outcome === "draft_created" && finalPlan.missionId, finalPlan.reason?.slice(0, 150));
+  // transport honesty: CPU-bound planning can outlive the fetch layer while
+  // the server completes regardless. the ground truth is the mission list —
+  // the draft either exists or it does not, so LOOK before concluding
+  if (!finalPlan.missionId) {
+    results.push("    transport uncertainty — polling ground truth for the draft the server may have completed");
+    for (let i = 0; i < 40 && !finalPlan.missionId; i++) {
+      await sleep(8000);
+      try {
+        const ms = await api("/factory/missions");
+        const draft = (ms.missions || []).filter((m) => m.status === "draft").pop();
+        if (draft) {
+          finalPlan = { outcome: "draft_created", missionId: draft.id, taskIds: (ms.missions.find((m) => m.id === draft.id)?.taskIds) || draft.taskIds || [] };
+          if (!finalPlan.taskIds.length) {
+            const ts = await api("/factory/missions/" + draft.id);
+            finalPlan.taskIds = (ts.taskIds || ts.tasks || []).map((t) => t.id || t);
+          }
+          results.push("    the server HAD completed — the draft exists, the transport merely blinked");
+        }
+      } catch {}
+    }
+  }
+  check("the draft mission exists — executives draft, never self-run", finalPlan.outcome === "draft_created" && finalPlan.missionId, finalPlan.reason?.slice(0, 150) || "no mission materialized");
   check("the plan carries tasks with acceptance", (finalPlan.taskIds || []).length >= 1, `${finalPlan.taskIds?.length} tasks`);
 
   // ——— 6. nothing runs before the person commits ———
