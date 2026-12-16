@@ -448,6 +448,98 @@ export const tools: Tool[] = [
       };
     },
   },
+  // ——— bot actions: routines the workforce manages, applied-with-undo ———
+  // every change registers with before/after; the person undoes in stack
+  // order. the cap is ten changes per turn. secrets never actionable.
+  {
+    name: "routine.create",
+    description:
+      "Create a routine: work that runs on a schedule. APPLIED IMMEDIATELY and visible to the person, who can undo it. Ten changes per turn. Pass acceptance+task_class to make every run verified floor work. Effect: write (system state).",
+    effect: "write",
+    internal: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        instructions: { type: "string" },
+        interval_minutes: { type: "number" },
+        acceptance: { type: "string" },
+        task_class: { type: "string" },
+      },
+      required: ["name", "instructions", "interval_minutes"],
+    },
+    execute: async (input, ctx) => {
+      const { routineCreate } = await import("./botactions.ts");
+      const r = routineCreate(ctx?.agentId || "bot", ctx?.taskId ?? ctx?.agentId ?? "unknown-turn", {
+        name: String(input.name || ""), instructions: String(input.instructions || ""),
+        interval_minutes: Number(input.interval_minutes) || 60,
+        acceptance: input.acceptance ? String(input.acceptance) : undefined,
+        task_class: input.task_class ? String(input.task_class) : undefined,
+      });
+      if (!r.ok) throw Error(r.error);
+      return { action: r.action!.id, routine: r.action!.target_id, note: "applied — the person sees it and can undo. say so when you report" };
+    },
+  },
+  {
+    name: "routine.pause",
+    description: "Pause a routine. Applied immediately, person can undo. Effect: write (system state).",
+    effect: "write",
+    internal: true,
+    inputSchema: { type: "object", properties: { routine: { type: "string" } }, required: ["routine"] },
+    execute: async (input, ctx) => {
+      const { routinePause } = await import("./botactions.ts");
+      const r = routinePause(ctx?.agentId || "bot", ctx?.taskId ?? ctx?.agentId ?? "unknown-turn", String(input.routine || ""));
+      if (!r.ok) throw Error(r.error);
+      return { action: r.action!.id, note: "paused — the person sees it and can undo" };
+    },
+  },
+  {
+    name: "routine.resume",
+    description: "Resume a paused routine. Applied immediately, person can undo. Effect: write (system state).",
+    effect: "write",
+    internal: true,
+    inputSchema: { type: "object", properties: { routine: { type: "string" } }, required: ["routine"] },
+    execute: async (input, ctx) => {
+      const { routineResume } = await import("./botactions.ts");
+      const r = routineResume(ctx?.agentId || "bot", ctx?.taskId ?? ctx?.agentId ?? "unknown-turn", String(input.routine || ""));
+      if (!r.ok) throw Error(r.error);
+      return { action: r.action!.id, note: "resumed — the person sees it and can undo" };
+    },
+  },
+  {
+    name: "routine.update",
+    description:
+      "Update a routine's instructions or cadence. NEVER its acceptance or class — outcome fields are the person's; you cannot redefine what done means for your own work. Applied immediately, person can undo. Effect: write (system state).",
+    effect: "write",
+    internal: true,
+    inputSchema: {
+      type: "object",
+      properties: { routine: { type: "string" }, instructions: { type: "string" }, interval_minutes: { type: "number" } },
+      required: ["routine"],
+    },
+    execute: async (input, ctx) => {
+      const { routineUpdate } = await import("./botactions.ts");
+      const r = routineUpdate(ctx?.agentId || "bot", ctx?.taskId ?? ctx?.agentId ?? "unknown-turn", String(input.routine || ""), {
+        instructions: input.instructions !== undefined ? String(input.instructions) : undefined,
+        interval_minutes: input.interval_minutes !== undefined ? Number(input.interval_minutes) : undefined,
+      });
+      if (!r.ok) throw Error(r.error);
+      return { action: r.action!.id, note: "updated — undo restores only what you changed; the person's edits survive" };
+    },
+  },
+  {
+    name: "routine.delete",
+    description: "Delete a routine. Applied immediately; undo recreates it within the 30-day trash window. Effect: write (system state).",
+    effect: "write",
+    internal: true,
+    inputSchema: { type: "object", properties: { routine: { type: "string" } }, required: ["routine"] },
+    execute: async (input, ctx) => {
+      const { routineDelete } = await import("./botactions.ts");
+      const r = routineDelete(ctx?.agentId || "bot", ctx?.taskId ?? ctx?.agentId ?? "unknown-turn", String(input.routine || ""));
+      if (!r.ok) throw Error(r.error);
+      return { action: r.action!.id, note: "deleted — undo recreates it; the trash is honest" };
+    },
+  },
   {
     name: "workflow.propose",
     description:

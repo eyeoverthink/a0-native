@@ -308,6 +308,20 @@ async function renderBoard() {
     pendingDecisions.push({ kind: "question", id: q.id, label: `question from ${q.asked_by}: "${q.question.slice(0, 60)}"`, yesWord: "", noWord: "" });
   }
 
+  // the register: what the workforce changed in the system, newest first —
+  // applied means applied, undone means undone, and undo is a gesture away
+  const botActions: any = await api("/factory/bot-actions").catch(() => null);
+  const recentActions = (botActions?.actions || []).slice(0, 4);
+  if (recentActions.length) {
+    console.log();
+    console.log(paint("bold", "  THE WORKFORCE CHANGED THE SYSTEM:"));
+    for (const a of recentActions) {
+      const mark = a.status === "undone" ? paint("dim", "undone") : a.status === "applied" ? paint("cyan", "applied") : paint("yellow", a.status);
+      console.log(`    ${mark}  ${a.summary.slice(0, 56)}` + paint("dim", ` — ${a.bot}`));
+      if (a.status === "applied") console.log(paint("dim", `        /undo ${a.id.slice(0, 8)} reverses it — undo is a stack, newest first`));
+    }
+  }
+
   console.log();
   if (waiting.length || pendingDecisions.length) {
     console.log(paint("bold", "  WAITING ON YOU:"));
@@ -419,6 +433,25 @@ async function main() {
         pendingDecisions.splice(idx, 1); // settled leaves the inbox — renumbering is the next render's business
       } catch (e: any) {
         console.log(paint("red", `  the decision could not land — ${String(e?.message || e).slice(0, 120)}`));
+      }
+      rl.prompt();
+      return;
+    }
+    if (text.startsWith("/undo ")) {
+      // /undo <id-prefix> — reverse a workforce change, stack-ordered.
+      // undo is the person's: a bot never erases its own tracks
+      const prefix = text.slice(6).trim();
+      const list: any = await api("/factory/bot-actions");
+      const match = (list?.actions || []).find((a: any) => a.id.startsWith(prefix));
+      if (!match) {
+        console.log(paint("red", "  no action with that prefix — /board shows the register"));
+      } else {
+        const r: any = await api(`/factory/bot-actions/${match.id}/undo`, "POST", {});
+        console.log(
+          r.ok
+            ? paint("green", `  ✓ undone: ${match.summary.slice(0, 56)} — the record reads 'undone', honestly`)
+            : paint("red", `  refused: ${r.error}`),
+        );
       }
       rl.prompt();
       return;

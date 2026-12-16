@@ -552,6 +552,19 @@ export function createDaemon() {
         return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
       }
 
+      // bot actions — the register of workforce changes to the system.
+      // undo is person-only, stack-ordered, honest when impossible
+      if (url.pathname === "/factory/bot-actions" && req.method === "GET") {
+        const { listActions } = await import("./kernel/botactions.ts");
+        return sendJson(res, 200, { ok: true, actions: listActions() });
+      }
+      const botActionUndo = url.pathname.match(/^\/factory\/bot-actions\/([\w-]+)\/undo$/);
+      if (botActionUndo && req.method === "POST") {
+        const { undoAction } = await import("./kernel/botactions.ts");
+        const result = undoAction(botActionUndo[1], "person");
+        return sendJson(res, result.ok ? 200 : 409, result);
+      }
+
       // live activity — what workers are doing RIGHT NOW: thinking, each tool,
       // each wait. redacted at write time, honest endings, ephemeral truth
       if (url.pathname === "/factory/live" && req.method === "GET") {
