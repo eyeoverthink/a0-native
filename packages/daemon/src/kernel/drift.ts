@@ -14,35 +14,11 @@ import { factoryDb, getTask, listTasks } from "./factory.ts";
 import { readFileSync, existsSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 
-const DRIFT_SCHEMA = `
-CREATE TABLE IF NOT EXISTS task_flags (
-  id TEXT PRIMARY KEY,
-  task_id TEXT NOT NULL REFERENCES tasks(id),
-  kind TEXT NOT NULL CHECK (kind IN ('may_be_invalid')),
-  detail TEXT NOT NULL DEFAULT '{}',
-  raised_at TEXT NOT NULL DEFAULT (datetime('now')),
-  resolved_at TEXT,
-  resolved_by TEXT,
-  resolution TEXT
-);
-CREATE INDEX IF NOT EXISTS task_flags_task ON task_flags(task_id);
-CREATE TRIGGER IF NOT EXISTS task_flags_no_delete BEFORE DELETE ON task_flags
-BEGIN SELECT RAISE(ABORT, 'task_flags never delete — truth is not erased, only answered'); END;
-`;
-
-let schemaReady = false;
+// the schema lives in factory.ts — one floor, one schema, initialized once.
 function db() {
-  const d = factoryDb();
-  if (!schemaReady) {
-    d.exec(DRIFT_SCHEMA);
-    schemaReady = true;
-  }
-  return d;
+  return factoryDb();
 }
 
-export function _resetDriftSchemaForTests() {
-  schemaReady = false;
-}
 
 export interface DriftFinding {
   taskId: string;

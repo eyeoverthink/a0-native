@@ -17,36 +17,11 @@
 import { factoryDb } from "./factory.ts";
 import { randomUUID } from "node:crypto";
 
-const SKILLS_SCHEMA = `
-CREATE TABLE IF NOT EXISTS skills (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  description TEXT NOT NULL DEFAULT '',
-  body TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','enabled','disabled','rejected','superseded')),
-  source TEXT NOT NULL CHECK (source IN ('agent','person')),
-  proposed_by TEXT,
-  replaces_id TEXT REFERENCES skills(id),
-  evidence_task_id TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  reviewed_at TEXT
-);
-CREATE INDEX IF NOT EXISTS skills_status ON skills(status);
-`;
-
-let schemaReady = false;
+// the schema lives in factory.ts — one floor, one schema, initialized once.
 function db() {
-  const d = factoryDb();
-  if (!schemaReady) {
-    d.exec(SKILLS_SCHEMA);
-    schemaReady = true;
-  }
-  return d;
+  return factoryDb();
 }
 
-export function _resetSkillsSchemaForTests() {
-  schemaReady = false;
-}
 
 export interface Skill {
   id: string;

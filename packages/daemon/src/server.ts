@@ -221,6 +221,35 @@ export function createDaemon() {
         const skill = reviewSkill(skillReviewMatch[1], decision as "enable" | "disable" | "reject");
         return sendJson(res, skill ? 200 : 404, skill ? { ok: true, skill } : { ok: false, error: "no such skill" });
       }
+      // trust: measurement, not configuration. scorecards re-derived fresh,
+      // only the person grants or revokes, revocation instant.
+      const trustMatch = url.pathname.match(/^\/factory\/trust\/([\w.-]+)(?:\/([\w.-]+))?$/);
+      if (trustMatch && req.method === "GET") {
+        const { scorecard, eligibility, currentLevel, pendingProposals } = await import("./kernel/trust.ts");
+        const [, worker, taskClass] = trustMatch;
+        if (worker === "proposals") {
+          return sendJson(res, 200, { ok: true, proposals: pendingProposals() });
+        }
+        const cls = taskClass || "general";
+        return sendJson(res, 200, { ok: true, scorecard: scorecard(worker, cls), eligibility: eligibility(worker, cls), level: currentLevel(worker, cls) });
+      }
+      const trustActionMatch = url.pathname.match(/^\/factory\/trust\/(grant|revoke|proposals\/([\w-]+)\/decide)$/);
+      if (trustActionMatch && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        const trust = await import("./kernel/trust.ts");
+        if (trustActionMatch[1] === "grant") {
+          const result = trust.grant(String(body.worker), String(body.taskClass || "general"), body.level, "person");
+          return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+        }
+        if (trustActionMatch[1] === "revoke") {
+          const done = trust.revoke(String(body.worker), String(body.taskClass || "general"), String(body.reason || ""));
+          return sendJson(res, done ? 200 : 404, { ok: done });
+        }
+        if (trustActionMatch[2]) {
+          const result = trust.decideProposal(trustActionMatch[2], body.decision === "grant" ? "grant" : "decline");
+          return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+        }
+      }
       // drift: truth has a shelf life. flags never move state — only the
       // person declares truth restored, and redo forks forward.
       if (url.pathname === "/factory/drift/scan" && req.method === "POST") {
@@ -269,15 +298,23 @@ export function createDaemon() {
           const body = JSON.parse(await readBody(req) || "{}");
           const workspace = String(body.workspace || process.cwd());
           const workerId = String(body.worker || "worker-a0");
-          const tier = (["ask", "project_auto", "full_agency"].includes(body.tier) ? body.tier : "project_auto") as Tier;
+          // trust derivation: when the person says nothing explicit, the worker
+          // runs at the tier its measured performance earned for this task class.
+          // the person's explicit instruction is always root — it overrides.
+          const taskRow = factory.getTask(taskId);
+          const { effectiveTier } = await import("./kernel/trust.ts");
+          const tier = (["ask", "project_auto", "full_agency"].includes(body.tier)
+            ? body.tier
+            : effectiveTier(workerId, taskRow?.task_class || "general")) as Tier;
           // the worker is the agent loop itself — same loop, same gate, same laws.
-          // irreversibles inside factory work still card the operator.
+          // irreversibles inside factory work still card the operator, at every
+          // trust level — no ceiling ever lifts the irreversibility floor.
           const executor = async (prompt: string, ws: string) => {
             const result = await runLoop(prompt, [], loopConfig(tier, ws));
             return { reply: result.reply, steps: result.steps };
           };
           const cycle = await factory.runTaskCycle(taskId, workerId, workspace, executor);
-          return sendJson(res, 200, { ok: true, ...cycle });
+          return sendJson(res, 200, { ok: true, ...cycle, tier });
         }
       }
       return sendJson(res, 404, { ok: false, error: `no route for ${req.method} ${url.pathname}` });

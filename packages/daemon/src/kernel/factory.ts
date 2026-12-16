@@ -139,6 +139,62 @@ CREATE TRIGGER IF NOT EXISTS task_events_no_update BEFORE UPDATE ON task_events
 BEGIN SELECT RAISE(ABORT, 'task_events is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS task_events_no_delete BEFORE DELETE ON task_events
 BEGIN SELECT RAISE(ABORT, 'task_events is append-only'); END;
+
+-- drift: truth has a shelf life
+CREATE TABLE IF NOT EXISTS task_flags (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  kind TEXT NOT NULL CHECK (kind IN ('may_be_invalid')),
+  detail TEXT NOT NULL DEFAULT '{}',
+  raised_at TEXT NOT NULL DEFAULT (datetime('now')),
+  resolved_at TEXT,
+  resolved_by TEXT,
+  resolution TEXT
+);
+CREATE INDEX IF NOT EXISTS task_flags_task ON task_flags(task_id);
+CREATE TRIGGER IF NOT EXISTS task_flags_no_delete BEFORE DELETE ON task_flags
+BEGIN SELECT RAISE(ABORT, 'task_flags never delete — truth is not erased, only answered'); END;
+
+-- skills: the workforce proposes, the person enables
+CREATE TABLE IF NOT EXISTS skills (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','enabled','disabled','rejected','superseded')),
+  source TEXT NOT NULL CHECK (source IN ('agent','person')),
+  proposed_by TEXT,
+  replaces_id TEXT REFERENCES skills(id),
+  evidence_task_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  reviewed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS skills_status ON skills(status);
+
+-- trust: measurement, not configuration
+CREATE TABLE IF NOT EXISTS trust_grants (
+  id TEXT PRIMARY KEY,
+  worker TEXT NOT NULL,
+  task_class TEXT NOT NULL,
+  level TEXT NOT NULL CHECK (level IN ('observe','sandbox','act')),
+  granted_by TEXT NOT NULL,
+  granted_at TEXT NOT NULL DEFAULT (datetime('now')),
+  revoked_at TEXT,
+  revoke_reason TEXT,
+  UNIQUE(worker, task_class)
+);
+CREATE TABLE IF NOT EXISTS trust_proposals (
+  id TEXT PRIMARY KEY,
+  worker TEXT NOT NULL,
+  task_class TEXT NOT NULL,
+  level TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','granted','declined')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  decided_at TEXT
+);
+CREATE TRIGGER IF NOT EXISTS trust_grants_no_delete BEFORE DELETE ON trust_grants
+BEGIN SELECT RAISE(ABORT, 'trust history never deletes — revocation yes, erasure no'); END;
 `;
 
 let dbInstance: DatabaseSync | null = null;
