@@ -206,6 +206,16 @@ CREATE TABLE IF NOT EXISTS divisions (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- foundry: the factory manufacturing workforce capability
+CREATE TABLE IF NOT EXISTS foundry_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  worker TEXT NOT NULL,
+  task_class TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- truth: provenance-aware memory, information-flow control
 CREATE TABLE IF NOT EXISTS facts (
   id TEXT PRIMARY KEY,

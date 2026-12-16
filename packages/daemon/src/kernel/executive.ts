@@ -55,8 +55,23 @@ export function activateMission(id: string, actor: string): { ok: boolean; reaso
   for (const t of missionTasks) {
     db().prepare("UPDATE outcome_checks SET approved = 1, approved_by = 'mission', status = 'pending' WHERE task_id = ? AND approved = 0").run(t.id);
   }
-  return { ok: true, reason: "mission active — work may flow, planned checks approved by your commit" };
+  // work may FLOW: activation promotes the mission's unblocked tasks to ready.
+  // a committed mission whose tasks sit in backlog is paper commitment —
+  // the person's yes must move the floor, or the yes means nothing
+  let promoted = 0;
+  for (const t of missionTasks) {
+    try {
+      const after = _promoteIfReady(t.id);
+      if (after.state === "ready") promoted++;
+    } catch {
+      /* unmet dependencies hold it in backlog honestly — the floor knows why */
+    }
+  }
+  return { ok: true, reason: `mission active — ${promoted}/${missionTasks.length} tasks ready to work, planned checks approved by your commit` };
 }
+
+
+import { promoteIfReady as _promoteIfReady } from "./factory.ts";
 
 // ———————————————————————————— the executive plan ————————————————————————————
 

@@ -49,6 +49,26 @@ test("ONLY THE PERSON ACTIVATES — executives never commit, workers never eithe
   assert.equal(activateMission(missionId, "person").ok, false, "activation is once");
 });
 
+test("ACTIVATION FLOWS WORK — the commit promotes unblocked tasks out of backlog", async () => {
+  const divId = createDivision("flowtest", "test flow", "exec-flow");
+  const plan = JSON.stringify([
+    { title: "flow task one", acceptance: "done", checks: [{ kind: "file_exists", spec: { path: "x.txt" } }] },
+    { title: "flow task two", acceptance: "done" },
+  ]);
+  const fakeExec = async () => ({ reply: plan, executorCalls: [] });
+  const result = await runExecutiveCycle(divId, fakeExec as any);
+  assert.equal(result.outcome, "draft_created");
+  for (const tid of result.taskIds) {
+    assert.equal(getTask(tid)!.state, "backlog", "inert in draft");
+  }
+  const act = activateMission(result.missionId!, "person");
+  assert.equal(act.ok, true);
+  assert.match(act.reason, /2\/2 tasks ready/, "the commit reports what flowed");
+  for (const tid of result.taskIds) {
+    assert.equal(getTask(tid)!.state, "ready", "READY — the person's yes moves the floor, or it means nothing");
+  }
+});
+
 test("malformed plans refuse honestly — never a guess", () => {
   assert.ok(parsePlan("I think we should maybe do some stuff").error, "no JSON at all");
   assert.ok(parsePlan('[{"title": "x"}]').error, "missing acceptance");

@@ -250,6 +250,27 @@ export function createDaemon() {
           return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
         }
       }
+      // the foundry: the factory manufacturing workforce capability.
+      // scan is read-only truth; run drafts through the person-gated lifecycle.
+      if (url.pathname === "/factory/foundry/scan" && req.method === "GET") {
+        const { scanClusters } = await import("./kernel/foundry.ts");
+        return sendJson(res, 200, { ok: true, clusters: scanClusters() });
+      }
+      if (url.pathname === "/factory/foundry/run" && req.method === "POST") {
+        const { runFoundry } = await import("./kernel/foundry.ts");
+        const { infer } = await import("./kernel/router.ts");
+        // single-shot like executive planning — drafting is reading plus
+        // writing, never tool-wandering
+        const executor = async (prompt: string) => {
+          const r = await infer({ provider: "ollama", model: cfg.mainModel }, [
+            { role: "system", content: "You write procedures you actually followed. Output only the exact format demanded." },
+            { role: "user", content: prompt },
+          ]);
+          return { reply: r.content, steps: 1, executorCalls: [] };
+        };
+        const result = await runFoundry(executor);
+        return sendJson(res, 200, { ok: true, ...result });
+      }
       // the truth ledger: facts carry provenance, acceptance is the person's
       if (url.pathname === "/factory/facts" && req.method === "GET") {
         const { recallFacts } = await import("./kernel/truth.ts");
@@ -288,9 +309,17 @@ export function createDaemon() {
       const divisionPlanMatch = url.pathname.match(/^\/factory\/divisions\/([\w-]+)\/plan$/);
       if (divisionPlanMatch && req.method === "POST") {
         const { runExecutiveCycle } = await import("./kernel/executive.ts");
-        const executor = async (prompt: string, ws: string) => {
-          const result = await runLoop(prompt, [], loopConfig("project_auto", ws));
-          return { reply: result.reply, steps: result.steps };
+        // executive planning is SINGLE-SHOT inference, never a tool-using agent
+        // loop: the floor truth is handed to it in the prompt, and executives
+        // who wander off executing tools are management theater — they read,
+        // they think, they draft. nothing else.
+        const { infer } = await import("./kernel/router.ts");
+        const executor = async (prompt: string) => {
+          const r = await infer({ provider: "ollama", model: cfg.mainModel }, [
+            { role: "system", content: "You are a division executive. You output only the exact format demanded — no prose, no exploration, no tools." },
+            { role: "user", content: prompt },
+          ]);
+          return { reply: r.content, steps: 1 };
         };
         const result = await runExecutiveCycle(divisionPlanMatch[1], executor);
         return sendJson(res, 200, { ok: true, ...result });
