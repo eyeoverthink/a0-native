@@ -221,7 +221,24 @@ export function createDaemon() {
         const skill = reviewSkill(skillReviewMatch[1], decision as "enable" | "disable" | "reject");
         return sendJson(res, skill ? 200 : 404, skill ? { ok: true, skill } : { ok: false, error: "no such skill" });
       }
-      const factoryTaskMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)(\/run|\/verify|\/checks)?$/);
+      // drift: truth has a shelf life. flags never move state — only the
+      // person declares truth restored, and redo forks forward.
+      if (url.pathname === "/factory/drift/scan" && req.method === "POST") {
+        const { scanDrift } = await import("./kernel/drift.ts");
+        return sendJson(res, 200, { ok: true, findings: scanDrift() });
+      }
+      if (url.pathname === "/factory/flags" && req.method === "GET") {
+        const { openFlags } = await import("./kernel/drift.ts");
+        return sendJson(res, 200, { ok: true, flags: openFlags() });
+      }
+      const flagResolveMatch = url.pathname.match(/^\/factory\/flags\/([\w-]+)\/resolve$/);
+      if (flagResolveMatch && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        const { resolveFlag } = await import("./kernel/drift.ts");
+        const done = resolveFlag(flagResolveMatch[1], String(body.resolution || "acknowledged"));
+        return sendJson(res, done ? 200 : 404, { ok: done });
+      }
+      const factoryTaskMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)(\/run|\/verify|\/checks|\/redo)?$/);
       if (factoryTaskMatch) {
         const [, taskId, action] = factoryTaskMatch;
         const factory = await import("./kernel/factory.ts");
@@ -242,6 +259,11 @@ export function createDaemon() {
           } catch (e) {
             return sendJson(res, 409, { ok: false, error: String((e as Error).message || e) });
           }
+        }
+        if (action === "/redo" && req.method === "POST") {
+          const { forkForRedo } = await import("./kernel/drift.ts");
+          const forkId = forkForRedo(taskId, "person");
+          return sendJson(res, forkId ? 200 : 404, forkId ? { ok: true, forkId } : { ok: false, error: "no such task" });
         }
         if (action === "/run" && req.method === "POST") {
           const body = JSON.parse(await readBody(req) || "{}");
