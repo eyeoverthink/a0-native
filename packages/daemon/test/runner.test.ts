@@ -112,6 +112,27 @@ test("the tick never crashes: a failing executor never leaks the slot", async ()
   assert.ok(runnerStatus().slots >= 0, "the runner lives on");
 });
 
+test("BACKOFF IS LAW: freshly failed work waits out the schedule — no hot loop", async () => {
+  const { id, ws } = readyTask("backing off work", 99); // top priority: evaluated FIRST, so the backoff decision itself is what's tested
+  // an honest failure record, seconds old — the schedule says wait 1 minute
+  const { recordFailure } = await import("../src/kernel/autofix.ts");
+  recordFailure({ taskId: id, source: "check", status: "check_failed", output: "the check failed" });
+  const result = await runnerTick(honestExecutor(), () => ws);
+  // the correct observation: the backing-off task is named in the SKIP
+  // reasons and never enters flight — execution proves a negative best
+  assert.ok(result.reasons.some((r) => r.includes(id.slice(0, 8)) && r.includes("backing off")), "the backoff names itself honestly, per task");
+  assert.ok(!runnerStatus().active.includes(id), "freshly failed work never enters flight — immediate retry is noise, not recovery");
+  await new Promise((r) => setTimeout(r, 300));
+  const { existsSync } = await import("node:fs");
+  assert.equal(existsSync(join(ws, "out.txt")), false, "no execution happened — the schedule held");
+});
+
+test("tasks with no failure history are due immediately — backoff never punishes the innocent", async () => {
+  const { id, ws } = readyTask("innocent fresh work");
+  const result = await runnerTick(honestExecutor(), () => ws);
+  assert.equal(result.picked, 1, "fresh work picks up without waiting");
+});
+
 test("an empty board is honest quiet — nothing invented", async () => {
   // drain: no ready tasks in this filter window means a truthful report
   const result = await runnerTick(honestExecutor(), () => tmpdir());

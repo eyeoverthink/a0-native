@@ -694,7 +694,7 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
       } catch {
         /* the pacemaker never crashes the heart */
       }
-    }, 45_000);
+    }, Number(process.env.A0_RUNNER_TICK_MS) || 45_000);
     // waiting rechecks: due not-ready-yet checks run again — costing nothing,
     // on schedule, one honest run at a time
     setInterval(async () => {

@@ -980,6 +980,10 @@ export function contractPrompt(task: Task): string {
     `TITLE: ${task.title}`,
     task.acceptance ? `ACCEPTANCE (what 'done' means — it will be CHECKED, not believed): ${task.acceptance}` : ``,
     ``,
+    `YOUR MEANS: you have fs.write (create/overwrite files), fs.read, shell.exec and other tools.`,
+    `For creating or editing files ALWAYS use fs.write — shell commands may require approval you cannot wait for.`,
+    `Paths are relative to your workspace; write outputs there.`,
+    ``,
     `Do the work. When you finish, say exactly what you did and where the outputs are.`,
     `Do not claim what you did not do — every claim is verified by execution.`,
   ].filter(Boolean).join("\n");

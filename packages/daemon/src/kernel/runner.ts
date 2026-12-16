@@ -25,6 +25,19 @@
 import { factoryDb, listTasks, runTaskCycle } from "./factory.ts";
 
 const MAX_CONCURRENT = 2;
+const BACKOFF_MINUTES = [1, 5, 25];
+
+// backoff-aware picking: a task whose last failure is recent waits out the
+// schedule — immediate re-pick of freshly failed work is not recovery, it
+// is a hot loop burning inference on noise. attempts index the schedule,
+// exactly as autofix's doctrine. tasks with no failures are due immediately.
+function backoffDue(task: any): { due: boolean; waitMinutes?: number } {
+  const latest = factoryDb().prepare("SELECT created_at FROM failures WHERE task_id = ? ORDER BY created_at DESC LIMIT 1").get(task.id) as any;
+  if (!latest) return { due: true };
+  const waitMinutes = BACKOFF_MINUTES[Math.min(Math.max((task.attempts || 1) - 1, 0), BACKOFF_MINUTES.length - 1)];
+  const elapsedMs = Date.now() - Date.parse(latest.created_at.includes("T") ? latest.created_at : latest.created_at.replace(" ", "T") + "Z");
+  return elapsedMs >= waitMinutes * 60_000 ? { due: true } : { due: false, waitMinutes };
+}
 
 // server-wide execution slots — the stampede bound, in memory because
 // concurrency is a property of the live process, not the ledger
@@ -60,6 +73,12 @@ export async function runnerTick(
     if (active.has(task.id)) {
       skipped++;
       continue; // already in flight — never double-run
+    }
+    const backoff = backoffDue(task);
+    if (!backoff.due) {
+      skipped++;
+      reasons.push(`${task.id.slice(0, 8)}: backing off (${backoff.waitMinutes}min schedule) — recovery, not a hot loop`);
+      continue;
     }
     // ownership: suggested owner first, else the runner itself
     const workerId = task.suggested_owner || "runner";
