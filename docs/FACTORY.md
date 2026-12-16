@@ -143,7 +143,7 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 ## 5. What exists vs what must be built — the honest gap map
 
-*Updated after the first factory-building session — the floor, skills, risk classification, drift, and trust substrate are now REAL, law-tested, and live-proven (91/91 tests).*
+*Updated after the extraction-completion sessions — every pillar below is REAL, law-tested, most live-proven. 249/249 tests at last full-suite verification. The factory is running machinery, not a direction.*
 
 | factory element | exists today | where | status |
 |---|---|---|---|
@@ -167,13 +167,25 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 | skill foundry | ✅ **BUILT** | a0-native foundry.ts | evidence-only clustering, person-gated, anti-nagging cooldowns |
 | executives | ✅ **LIVE-PROVEN** | a0-native executive.ts | full ladder live: division→plan→commit→verified, real model end-to-end |
 | TUI factory board | ✅ **BUILT** | a0-native cli tui.ts | /board — states in plain language, WAITING ON YOU in one place |
+| L2 typed components | ✅ **BUILT** | a0-native components.ts | sockets, execution-verified workflows, hash-pinned chains, 14 laws — floor runs tasks through workflows with NO model |
+| complete tool inventory | ✅ **BUILT** | a0-native tools.ts | 24 tools; structurally proven no tool grants permission, verifies own work, or accepts facts |
+| swarm auditor | ✅ **BUILT** | a0-native auditor.ts | evidence-mandatory challenge/rebuttal, never moves state, silence never a pass |
+| audit orchestration | ✅ **BUILT** | a0-native auditor.ts autoAudit | scrutiny follows measurement — observe-tier/high-priority earn automatic audits, honestly priced in tokens |
+| budgets as honest accounting | ✅ **BUILT** | a0-native factory.ts | measured tokens charge at claim/return, roll up to missions, overshoot visible never hidden |
+| autofix | ✅ **BUILT** | a0-native autofix.ts | deterministic failure classification, human-owned classes never retried, recovery budget % |
+| goals | ✅ **BUILT** | a0-native goals.ts | keep-this-true monitoring, bounded remediation, conflict freeze, exhaustion honest |
+| waiting checks | ✅ **BUILT** | a0-native factory.ts runCheck | exit 75 third verdict — patience costs nothing, ends honestly, never verifies |
+| ask_user questions | ✅ **BUILT** | a0-native questions.ts | workers ask instead of guessing; system-driven needs_you; settlement resumes; answers reach the work; owner continuity |
+| quote verification (cite) | ✅ **BUILT** | a0-native cite.ts + citefetch.ts | kwant's cite.rs ported byte-exact; live-page verification, redirect hygiene, fabrication signals |
+| checkpoints + surgical undo | ✅ **BUILT** | a0-native checkpoints.ts | before-state mandatory; undo restores exactly what the task changed; changed-since never clobbered |
 
 ### genuinely future depth
 
 - dry-run replay in scratch folders (kwant foundry §19's deepest machinery — the person's review is currently the gate, evidence-cited; replay would add machine-generated evidence)
-- surgical per-task restore in time travel (kwant checkpoint doctrine)
-- hand-off recovery depth, dev-mode, frontend surfaces, life-sources — kwant extraction second-pass items
-- cost attribution in the performance market
+- routines with Undo (cron-depth: scheduled work that can reverse itself)
+- workflow_propose with before-state conditions (kwant's proposal-depth: composition gated on the world being as expected)
+- hand-off/carry-on recovery depth, dev-mode, frontend surfaces, life-sources, browser tools, MCP per-server risk floors — kwant extraction second-pass items
+- cost attribution in the performance market (USD pricing per model observation)
 
 ---
 
