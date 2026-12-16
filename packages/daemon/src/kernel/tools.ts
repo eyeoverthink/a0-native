@@ -198,6 +198,65 @@ export const tools: Tool[] = [
       return { ...result, law: "pending until the person enables — a skill is text, never permission" };
     },
   },
+  {
+    name: "component.list",
+    description: "List registered components and workflows — the composable inventory. Effect: read.",
+    effect: "read",
+    internal: true,
+    inputSchema: { type: "object", properties: {} },
+    execute: async () => {
+      const { listComponents, listWorkflows } = await import("./components.ts");
+      return { components: listComponents(), workflows: listWorkflows() };
+    },
+  },
+  {
+    name: "component.run",
+    description:
+      "Run a registered workflow on input, inside a confined workspace. Effect: write — chains can write files, but ONLY inside the workspace: confinement is structural, enforced by the machinery, paths cannot escape.",
+    effect: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        workflow: { type: "string" },
+        input: {},
+        path: { type: "string", description: "the workspace the chain is confined to — all file effects land inside it, nowhere else" },
+      },
+      required: ["workflow", "path"],
+    },
+    execute: async (input) => {
+      const { runWorkflow } = await import("./components.ts");
+      const result = runWorkflow(String(input.workflow), input.input ?? null, "bot", String(input.path));
+      return { output: result.output, outputType: result.outputType, trace: result.trace };
+    },
+  },
+  {
+    name: "component.compose",
+    description:
+      "Compose components into a new workflow. The chain is type-checked at compose time and execution-verified on your sample input before it persists — a composition that cannot run is refused. Effect: write (floor state only — grants nothing).",
+    effect: "write",
+    internal: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        chain: { type: "array" },
+        sampleInput: {},
+        workspace: { type: "string" },
+      },
+      required: ["name", "chain", "sampleInput"],
+    },
+    execute: async (input) => {
+      const { registerWorkflow } = await import("./components.ts");
+      const wf = registerWorkflow({
+        name: String(input.name),
+        chain: input.chain as any,
+        sampleInput: input.sampleInput ?? null,
+        createdBy: "bot",
+        workspace: input.workspace ? String(input.workspace) : undefined,
+      });
+      return wf;
+    },
+  },
 ];
 
 export function getTool(name: string): Tool | undefined {

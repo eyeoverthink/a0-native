@@ -216,6 +216,40 @@ CREATE TABLE IF NOT EXISTS foundry_events (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- components: L2 of the factory, typed units composed by sockets
+CREATE TABLE IF NOT EXISTS components (
+  name TEXT NOT NULL,
+  version TEXT NOT NULL,
+  manifest TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (name, version)
+);
+CREATE TABLE IF NOT EXISTS workflows (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  chain TEXT NOT NULL,
+  input_type TEXT NOT NULL,
+  output_type TEXT NOT NULL,
+  sample_input TEXT NOT NULL,
+  proof TEXT NOT NULL,
+  chain_hash TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS component_runs (
+  id TEXT PRIMARY KEY,
+  workflow_id TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  input_type TEXT NOT NULL,
+  output_type TEXT NOT NULL,
+  output_hash TEXT NOT NULL,
+  trace TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS component_runs_no_update BEFORE UPDATE ON component_runs BEGIN SELECT RAISE(ABORT, 'component_runs is append-only — execution evidence cannot be rewritten'); END;
+CREATE TRIGGER IF NOT EXISTS component_runs_no_delete BEFORE DELETE ON component_runs BEGIN SELECT RAISE(ABORT, 'component_runs is append-only — execution evidence cannot be erased'); END;
+
 -- truth: provenance-aware memory, information-flow control
 CREATE TABLE IF NOT EXISTS facts (
   id TEXT PRIMARY KEY,

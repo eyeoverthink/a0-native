@@ -271,6 +271,55 @@ export function createDaemon() {
         const result = await runFoundry(executor);
         return sendJson(res, 200, { ok: true, ...result });
       }
+      // L2 components: the composable inventory, execution-verified
+      if (url.pathname === "/factory/components" && req.method === "GET") {
+        const { listComponents, listWorkflows, seedComponents } = await import("./kernel/components.ts");
+        seedComponents();
+        return sendJson(res, 200, { ok: true, components: listComponents(), workflows: listWorkflows() });
+      }
+      if (url.pathname === "/factory/workflows" && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        if (!body.name || !body.chain) return sendJson(res, 400, { ok: false, error: "name and chain required" });
+        const { registerWorkflow } = await import("./kernel/components.ts");
+        try {
+          const wf = registerWorkflow({
+            name: String(body.name),
+            chain: body.chain,
+            sampleInput: body.sampleInput ?? null,
+            createdBy: "person",
+            workspace: body.workspace ? String(body.workspace) : undefined,
+          });
+          return sendJson(res, 200, { ok: true, ...wf });
+        } catch (e) {
+          return sendJson(res, 422, { ok: false, error: String((e as Error).message).slice(0, 300) });
+        }
+      }
+      const workflowRunMatch = url.pathname.match(/^\/factory\/workflows\/([\w.:+-]+)\/run$/);
+      if (workflowRunMatch && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        if (!body.workspace) return sendJson(res, 400, { ok: false, error: "workspace required — confinement is meaningless without a root" });
+        const { runWorkflow } = await import("./kernel/components.ts");
+        try {
+          const result = runWorkflow(workflowRunMatch[1], body.input ?? null, "person", String(body.workspace));
+          return sendJson(res, 200, { ok: true, output: result.output, outputType: result.outputType, trace: result.trace });
+        } catch (e) {
+          return sendJson(res, 422, { ok: false, error: String((e as Error).message).slice(0, 300) });
+        }
+      }
+      // deterministic task execution: the floor runs a task through a workflow
+      // with zero inference — the checks still decide, exactly as for model work
+      const taskWorkflowMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)\/run-workflow$/);
+      if (taskWorkflowMatch && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        if (!body.workflow || !body.workspace) return sendJson(res, 400, { ok: false, error: "workflow and workspace required" });
+        const { runWorkflowTask } = await import("./kernel/components.ts");
+        try {
+          const result = runWorkflowTask(taskWorkflowMatch[1], String(body.workflow), body.input ?? null, String(body.workspace), String(body.worker || "component-executor"));
+          return sendJson(res, 200, { ok: true, ...result });
+        } catch (e) {
+          return sendJson(res, 422, { ok: false, error: String((e as Error).message).slice(0, 300) });
+        }
+      }
       // the performance market: report-only oversight. nothing routes on it.
       if (url.pathname === "/factory/market" && req.method === "GET") {
         const { performanceReport } = await import("./kernel/market.ts");
