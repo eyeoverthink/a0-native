@@ -312,6 +312,36 @@ CREATE TABLE IF NOT EXISTS audit_risks (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS dev_repos (
+  key TEXT PRIMARY KEY,
+  path TEXT NOT NULL,
+  branch TEXT NOT NULL DEFAULT 'main',
+  last_seen_sha TEXT,
+  last_tag TEXT,
+  poll_error TEXT,
+  polled_at TEXT,
+  added_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS dev_cards (
+  id TEXT PRIMARY KEY,
+  repo_key TEXT NOT NULL, -- deliberately NOT a foreign key: cards outlive unwatched repos — history is not deleted with attention
+  kind TEXT NOT NULL CHECK (kind IN ('landed','review','notes')),
+  ref TEXT NOT NULL,
+  sha TEXT NOT NULL,
+  author TEXT,
+  subject TEXT,
+  risk TEXT,
+  risk_reasons TEXT,
+  files_changed INTEGER,
+  insertions INTEGER,
+  deletions INTEGER,
+  detail TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (repo_key, kind, sha)
+);
+
 CREATE TABLE IF NOT EXISTS ideas (
   id TEXT PRIMARY KEY,
   text TEXT NOT NULL,

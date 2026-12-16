@@ -465,6 +465,39 @@ export function createDaemon() {
         return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, reason: result.reason });
       }
 
+      // dev mode — the person watches repos; commits become landed cards.
+      // every route person-owned, reads included — the cards hold the diffs
+      if (url.pathname === "/factory/dev/repos" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { watchRepo } = await import("./kernel/devmode.ts");
+        const result = watchRepo(String(body.path || ""), String(body.branch || "main"), "person");
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
+      if (url.pathname === "/factory/dev/repos" && req.method === "GET") {
+        const { listDevRepos } = await import("./kernel/devmode.ts");
+        return sendJson(res, 200, listDevRepos("person"));
+      }
+      const devUnwatch = url.pathname.match(/^\/factory\/dev\/repos\/([\w.-]+)$/);
+      if (devUnwatch && req.method === "DELETE") {
+        const { unwatchRepo } = await import("./kernel/devmode.ts");
+        const result = unwatchRepo(devUnwatch[1], "person");
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
+      if (url.pathname === "/factory/dev/poll" && req.method === "POST") {
+        const { pollAllRepos } = await import("./kernel/devmode.ts");
+        return sendJson(res, 200, { ok: true, ...pollAllRepos() });
+      }
+      if (url.pathname === "/factory/dev/cards" && req.method === "GET") {
+        const { listCards } = await import("./kernel/devmode.ts");
+        return sendJson(res, 200, listCards("person", url.searchParams.get("repo") || undefined));
+      }
+      const devNotes = url.pathname.match(/^\/factory\/dev\/repos\/([\w.-]+)\/notes$/);
+      if (devNotes && req.method === "POST") {
+        const { releaseNotes } = await import("./kernel/devmode.ts");
+        const result = releaseNotes(devNotes[1], "person");
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
+
       // the idea jar — the person drops, a bot takes, the person chooses.
       // do-it creates a DRAFT — nothing ever executes itself
       if (url.pathname === "/factory/ideas" && req.method === "POST") {
@@ -791,6 +824,14 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
         };
         const result = await runnerTick(executor, () => process.cwd());
         if (result.picked) console.log(`  runner: ${result.picked} task(s) picked up — the board moves`);
+        // dev-mode polling rides the pacemaker — read-only git, errors local.
+        // throttled: repos don't need per-tick attention, per-minute is plenty
+        if ((globalThis as any).__devPollDue === undefined || Date.now() > (globalThis as any).__devPollDue) {
+          (globalThis as any).__devPollDue = Date.now() + 60_000;
+          const { pollAllRepos } = await import("./kernel/devmode.ts");
+          const dev = pollAllRepos();
+          if (dev.cards) console.log(`  dev-mode: ${dev.cards} commit(s) landed — cards on the desk`);
+        }
       } catch {
         /* the pacemaker never crashes the heart */
       }

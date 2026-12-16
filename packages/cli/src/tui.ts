@@ -326,7 +326,7 @@ async function main() {
   } catch {
     console.log(paint("red", "  ○ daemon unreachable") + paint("dim", " — start it: node packages/daemon/src/server.ts"));
   }
-  console.log(paint("dim", "  /board — the floor · /assign <title> | <acceptance> · /yes /no /snooze <n> — settle what waits · /answer <n> <words> · /quit"));
+  console.log(paint("dim", "  /board — the floor · /dev — the desk · /assign <title> | <acceptance> · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
   console.log();
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -443,6 +443,27 @@ async function main() {
         }
       } catch (e: any) {
         console.log(paint("red", `  could not deliver the answer — ${String(e?.message || e).slice(0, 120)}`));
+      }
+      rl.prompt();
+      return;
+    }
+    if (text === "/dev") {
+      // the dev desk: what landed in the watched repos, newest first, risk-colored
+      const [cardsRes, reposRes]: any[] = await Promise.all([api("/factory/dev/cards").catch(() => null), api("/factory/dev/repos").catch(() => null)]);
+      if (!cardsRes?.cards) {
+        console.log(paint("dim", "  the dev desk is unreachable — is the daemon running?"));
+      } else if (!(reposRes?.repos || []).length) {
+        console.log(paint("dim", "  no repos watched — POST /factory/dev/repos {path, branch} starts one"));
+      } else {
+        const cards = (cardsRes.cards || []).slice(0, 8);
+        console.log(paint("bold", "  THE DEV DESK") + paint("dim", ` — ${reposRes.repos.length} repo(s) watched, read-only, forever`));
+        for (const c of cards) {
+          const color = c.risk === "high" ? "red" : c.risk === "medium" ? "yellow" : "dim";
+          const reasons = JSON.parse(c.risk_reasons || "[]");
+          console.log(`  ${paint(color, c.risk.padEnd(6))} ${c.sha.slice(0, 8)} ${c.subject.slice(0, 52)}`);
+          if (c.risk !== "low") console.log(paint("dim", `         ${reasons[0] || ""}`));
+        }
+        if (!cards.length) console.log(paint("dim", "  nothing landed yet — the desk is honestly quiet"));
       }
       rl.prompt();
       return;
