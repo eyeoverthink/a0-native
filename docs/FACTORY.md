@@ -143,22 +143,29 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 ## 5. What exists vs what must be built — the honest gap map
 
-| factory element | exists today | where | must build |
+*Updated after the first factory-building session — the floor, skills, risk classification, drift, and trust substrate are now REAL, law-tested, and live-proven (91/91 tests).*
+
+| factory element | exists today | where | status |
 |---|---|---|---|
-| kernel syscalls + evidence ledger | ✅ attack-proven | agentic-os-v1 | — |
-| interactive approval gate | ✅ live | a0-native | smart risk classification (kwant §8) |
-| component composition (sockets) | ✅ composer.mjs | agentic-os-v1 | connect to mission layer |
-| crystal/capsule transport | ✅ verified | agentic-os-v1 | — |
-| time travel | ✅ automatic | a0-native | surgical per-task restore |
-| memory file-first | ✅ | a0-native | taint tracking, contradiction scan |
-| cowork CRDT | ✅ convergent | a0-native | — |
-| mission state machine | ❌ | kwant §2 | **BUILD FIRST** — the factory floor |
-| outcome checks | ❌ | kwant §4 | with independence law |
-| flight school | ❌ | kwant §14 | after measurement exists |
-| truth ledger | ❌ | kwant §21 | after memory matures |
-| skills lifecycle | ⚠️ static injection | a0-native | proposal→review→enable + foundry |
+| kernel syscalls + evidence ledger | ✅ attack-proven | agentic-os-v1 | done |
+| interactive approval gate | ✅ live | a0-native | done |
+| component composition (sockets) | ✅ composer.mjs | agentic-os-v1 | built — unconnected to factory |
+| time travel | ✅ automatic | a0-native | done — surgical per-task restore open |
+| memory file-first | ✅ | a0-native | done — taint tracking open |
+| cowork CRDT | ✅ convergent | a0-native | done |
+| **mission state machine** | ✅ **BUILT** | a0-native factory.ts | **12 law tests** — two-layer enforcement, leases, honest states |
+| **outcome checks** | ✅ **BUILT** | a0-native factory.ts | independence law, anti-self-dealing, execution-verified |
+| **the runner** | ✅ **LIVE-PROVEN** | a0-native runTaskCycle | real model verified end-to-end |
+| **smart risk classification** | ✅ **BUILT** | a0-native shellrisk.ts | 15 adversarial attack classes in battery |
+| **drift detection** | ✅ **BUILT** | a0-native drift.ts | truth shelf-life, flags never move state, fork-forward |
+| **trust progression substrate** | ✅ **BUILT** | a0-native trust.ts | measurement-derived, person-gated, instant revocation |
+| **skills lifecycle** | ✅ **BUILT** | a0-native skills.ts | propose→review→enable, steering-scan hygiene |
+| management layer (handoffs) | ❌ | kwant §16 | delegations, carry-on resumption, lead review |
 | lessons | ❌ | kwant §23 | derived-only + holdout measurement |
-| executives | ❌ | nowhere yet | after the floor proves out |
+| truth ledger (taint) | ❌ | kwant §21 | after memory matures |
+| performance market | ⚠️ partial | trust.ts scorecards | Wilson intervals, cost attribution, report-only separation |
+| skill foundry | ❌ | kwant §19 | auto-draft from repeated verified work, dry-run replay |
+| executives | ❌ | nowhere yet | after the floor produces enough verified truth |
 
 ---
 
