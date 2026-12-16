@@ -143,7 +143,7 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 ## 5. What exists vs what must be built — the honest gap map
 
-*Updated after the autonomy sessions — every pillar below is REAL, law-tested, most live-proven. 319/319 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live. The factory is running machinery, not a direction.*
+*Updated through the operator-surface sessions — every pillar below is REAL, law-tested, most live-proven. 370/370 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live, repeatedly. The factory is running machinery, not a direction.*
 
 | factory element | exists today | where | status |
 |---|---|---|---|
@@ -187,14 +187,29 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 | idempotency keys | ✅ **BUILT** | a0-native idempotency.ts | the double-create attack fails: byte-faithful replay, honestly marked, scoped to method+path, offered never imposed |
 | MCP bridge | ✅ **BUILT** | a0-native mcp.ts | external capability under the same law: person-only registration, fail closed at every step, foreign effects never optimistic, real wire protocol in tests |
 | backoff-aware recovery | ✅ **BUILT** | a0-native runner.ts | the hot loop killed: freshly failed work waits the schedule — recovery, not noise |
+| **web.fetch** | ✅ **BUILT** | a0-native citefetch.ts + tools.ts | the workforce reads the web through citation-grade machinery; 7/7 SSRF battery; loop taint — fetched text is outside text |
+| **mission folders** | ✅ **BUILT** | a0-native executive.ts + runner.ts | per-mission workspaces established at activation, tasks carry them, the runner resolves work there — isolation real |
+| **restart reconciliation** | ✅ **BUILT** | a0-native factory.ts | working-at-startup is zombie BY DEFINITION — no in-memory executor survives a restart; claims released, carry-on armed, repetition fails honestly |
+| **the zombie hunter** | ✅ **BUILT** | a0-native zombie.ts | loose ends surface with verbatim evidence, deduped, snoozable; the heartbeat scans; the board shows them |
+| **retry diagnostics** | ✅ **BUILT** | a0-native factory.ts | retries carry the failure class, failing check, redacted output — 'do not repeat the failure; ask if information is missing' |
+| **the decision surface** | ✅ **BUILT** | a0-native tui.ts | one numbered inbox for everything waiting on the person — offers, repairs, loose ends, skills, trust, reviews, ideas, questions. /yes /no /snooze /answer. the numbers you see are the numbers that act |
+| **the idea jar** | ✅ **BUILT** | a0-native ideas.ts | kwant's doctrine complete: the person's thinking surface; bots notice bounded (500 chars, 5/day, deduped) and CARRY ON; takes parse strict; DO-IT creates a DRAFT — nothing ever executes itself |
+| **mission.plan** | ✅ **BUILT** | a0-native tools.ts | the workforce organizes work as DRAFTS — committing is never theirs; provenance signed; 30-task ceiling |
+| **the conversational bridge** | ✅ **BUILT** | a0-native server.ts | the front-end agent knows the factory exists: mission.plan for the substantial, idea.drop for the out-of-scope, the board as truth |
+| **the vault** | ✅ **BUILT** | a0-native vault.ts | write-only secrets, AES-256-GCM at rest, spawn-time injection only, references never values, the honest limit documented verbatim — and MCP registration refuses secret-looking config |
+| **the operator write path** | ✅ **BUILT** | a0-native tui.ts | /assign — work lands on the floor directly from the console |
 
 ### genuinely future depth
 
+- **dev-mode** — kwant's multi-session product surface: repo detection/watching, landed cards, PR review, release notes, the production floor. assessed and deliberately deferred as its own workstream, not a follow-up item
+- **frontend surfaces** — kwant's web UI is a product in itself; the TUI decision surface covers the operator loop honestly for now
+- **bot-browser** — full browser automation; web.fetch covers citation-grade reading, not interaction
+- **life-sources** — home-assistant et al; niche until an operator needs it
 - dry-run replay in scratch folders (kwant foundry §19's deepest machinery — the person's review is currently the gate, evidence-cited; replay would add machine-generated evidence)
-- hand-off/carry-on recovery depth, dev-mode, frontend surfaces, life-sources, browser tools — kwant extraction second-pass items
 - cost attribution in the performance market (USD pricing per model observation)
 - per-tool effect inference for MCP (foreign tools are currently all irreversible-class — honest but coarse; richer classification needs evidence, not optimism)
-- mission folders as first-class workspaces (unpumped work currently lands in the daemon root — coherent, but kwant's per-mission isolation is deeper)
+- payments floor depth — irreversibles already always-card; payment-specific detection would sharpen surfacing, not law
+- the ask/answer live arc: machinery law-proven; small-model discretion to actually ASK is a model-depth boundary, honestly measured in the live-fire, not a machinery gap
 
 ---
 

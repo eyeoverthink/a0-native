@@ -326,7 +326,7 @@ async function main() {
   } catch {
     console.log(paint("red", "  ○ daemon unreachable") + paint("dim", " — start it: node packages/daemon/src/server.ts"));
   }
-  console.log(paint("dim", "  /board — the factory floor · /yes /no /snooze <n> — settle what waits · /answer <n> <words> · /quit"));
+  console.log(paint("dim", "  /board — the floor · /assign <title> | <acceptance> · /yes /no /snooze <n> — settle what waits · /answer <n> <words> · /quit"));
   console.log();
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -383,6 +383,30 @@ async function main() {
         pendingDecisions.splice(idx, 1); // settled leaves the inbox — renumbering is the next render's business
       } catch (e: any) {
         console.log(paint("red", `  the decision could not land — ${String(e?.message || e).slice(0, 120)}`));
+      }
+      rl.prompt();
+      return;
+    }
+    if (text.startsWith("/assign ")) {
+      // the person's direct write path to the floor:
+      // /assign <title> | <acceptance criteria> | pri:<n>
+      const parts = text.slice(8).split("|").map((s) => s.trim());
+      const title = parts[0];
+      if (!title) {
+        console.log(paint("dim", "  usage: /assign <title> | <acceptance criteria> | pri:<n>"));
+      } else {
+        const acceptance = parts[1] || title;
+        const priMatch = (parts[2] || "").match(/pri:(\d+)/);
+        const r: any = await api("/factory/tasks", "POST", {
+          title,
+          acceptance,
+          priority: priMatch ? Number(priMatch[1]) : 1,
+        });
+        console.log(
+          r.ok
+            ? paint("green", `  on the board: "${title.slice(0, 50)}" — the runner picks it up; done means checked`)
+            : paint("red", `  refused: ${r.error || r.reason}`),
+        );
       }
       rl.prompt();
       return;
