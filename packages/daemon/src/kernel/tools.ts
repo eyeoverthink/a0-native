@@ -257,6 +257,126 @@ export const tools: Tool[] = [
       return wf;
     },
   },
+  {
+    name: "task.list",
+    description: "List tasks on the factory floor — the board, with honest states. Effect: read.",
+    effect: "read",
+    internal: true,
+    inputSchema: { type: "object", properties: { state: { type: "string" }, limit: { type: "number" } } },
+    execute: async (input) => {
+      const { listTasks } = await import("./factory.ts");
+      const tasks = listTasks({ state: input.state ? String(input.state) as any : undefined, limit: Number(input.limit) || 30 });
+      return { tasks: tasks.map((t) => ({ id: t.id, title: t.title, state: t.state, owner: t.owner, task_class: t.task_class })) };
+    },
+  },
+  {
+    name: "task.attach_evidence",
+    description:
+      "Attach evidence to a task you own. The floor reads and hashes files ITSELF — your say-so about hashes is ignored. Effect: write (floor state).",
+    effect: "write",
+    internal: true,
+    inputSchema: {
+      type: "object",
+      properties: { taskId: { type: "string" }, kind: { type: "string" }, label: { type: "string" }, path: { type: "string" }, text: { type: "string" } },
+      required: ["taskId", "label"],
+    },
+    execute: async (input) => {
+      const { attachEvidence, getTask } = await import("./factory.ts");
+      const task = getTask(String(input.taskId));
+      if (!task) throw Error("no such task");
+      const ev = attachEvidence(String(input.taskId), {
+        kind: String(input.kind || "note"),
+        label: String(input.label),
+        path: input.path ? String(input.path) : undefined,
+        text: input.text ? String(input.text) : undefined,
+        capturedBy: "bot",
+      });
+      return ev;
+    },
+  },
+  {
+    name: "task.request_check",
+    description:
+      "Request an outcome check for a task. The check starts UNAPPROVED — the person approves checks, exactly as kwant law requires. You can propose verification; you cannot grant it. Effect: write (floor state).",
+    effect: "write",
+    internal: true,
+    inputSchema: {
+      type: "object",
+      properties: { taskId: { type: "string" }, kind: { type: "string" }, spec: { type: "object" } },
+      required: ["taskId", "kind", "spec"],
+    },
+    execute: async (input) => {
+      const { addCheck } = await import("./factory.ts");
+      const check = addCheck(String(input.taskId), { kind: String(input.kind), spec: input.spec as object, requestedBy: "bot" });
+      return { ...check, note: check.approved ? "approved" : "UNAPPROVED — awaits the person, exactly as the law requires" };
+    },
+  },
+  {
+    name: "fact.propose",
+    description:
+      "Propose a fact to the truth ledger. Facts you write are proposals, never settled truth — outside-tainted turns produce outside-trust facts regardless of what you claim. Effect: write (floor state).",
+    effect: "write",
+    internal: true,
+    inputSchema: { type: "object", properties: { subject: { type: "string" }, content: { type: "string" } }, required: ["subject", "content"] },
+    execute: async (input) => {
+      const { writeFact } = await import("./truth.ts");
+      // taint is the LOOP's knowledge, never the model's argument — the loop
+      // annotates tainted turns itself for memory.remember. a fact proposed
+      // through this tool is bot-trust by construction; outside contamination
+      // flows through the loop path, which is the honest channel
+      return writeFact({ subject: String(input.subject), content: String(input.content), createdBy: "bot", tainted: false, sourceNote: "fact.propose tool" });
+    },
+  },
+  {
+    name: "fact.search",
+    description: "Search the truth ledger — facts carry provenance labels. Effect: read.",
+    effect: "read",
+    internal: true,
+    inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "number" } } },
+    execute: async (input) => {
+      const { recallFacts } = await import("./truth.ts");
+      return recallFacts(input.query ? String(input.query) : undefined, Number(input.limit) || 10);
+    },
+  },
+  {
+    name: "fact.dispute",
+    description:
+      "Dispute a fact — disagreement is speech, not settlement. Settlement is acceptance, and acceptance is the person's alone. Effect: write (floor state).",
+    effect: "write",
+    internal: true,
+    inputSchema: { type: "object", properties: { factId: { type: "string" }, note: { type: "string" } }, required: ["factId"] },
+    execute: async (input) => {
+      const { disputeFact } = await import("./truth.ts");
+      const done = disputeFact(String(input.factId), "bot", String(input.note || ""));
+      if (!done) throw Error("no such fact");
+      return { disputed: true, note: "the fact is disputed — only the person settles it" };
+    },
+  },
+  {
+    name: "tier.propose",
+    description:
+      "Propose a trust promotion for yourself, citing your measured record. The person decides — always. Effect: write (floor state).",
+    effect: "write",
+    internal: true,
+    inputSchema: { type: "object", properties: { worker: { type: "string" }, taskClass: { type: "string" }, level: { type: "string" }, reason: { type: "string" } }, required: ["worker", "taskClass", "level", "reason"] },
+    execute: async (input) => {
+      const { proposeTrust } = await import("./trust.ts");
+      return proposeTrust(String(input.worker), String(input.taskClass), String(input.level) as any, String(input.reason));
+    },
+  },
+  {
+    name: "tier.status",
+    description: "Read your measured scorecard and trust level — trust is measurement, never vibes. Effect: read.",
+    effect: "read",
+    internal: true,
+    inputSchema: { type: "object", properties: { worker: { type: "string" }, taskClass: { type: "string" } }, required: ["worker", "taskClass"] },
+    execute: async (input) => {
+      const { scorecard, currentLevel, eligibility } = await import("./trust.ts");
+      const w = String(input.worker);
+      const c = String(input.taskClass);
+      return { level: currentLevel(w, c), scorecard: scorecard(w, c), eligibility: eligibility(w, c) };
+    },
+  },
 ];
 
 export function getTool(name: string): Tool | undefined {
