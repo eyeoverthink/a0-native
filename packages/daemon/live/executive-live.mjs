@@ -172,6 +172,28 @@ try {
   const activation = await api(`/factory/missions/${finalPlan.missionId}/activate`, "POST", {});
   check("the person commits — the mission activates", activation.ok, JSON.stringify(activation).slice(0, 120));
 
+  // THE SYNTHETIC VOID, REPAIRED: a mission that asks for binary analysis
+  // must contain a binary. without one the workers are told 'use the
+  // artifacts present in the workspace' and there ARE none — the operator
+  // would be lying, and every check failure downstream is the test's own
+  // fault. earned live in the first runs: hand-backs citing absent inputs
+  // were CORRECT behavior facing an impossible mission. the sample has a
+  // known entropy profile — half zero pages, half noise — so byte-entropy
+  // analysis is genuinely executable and genuinely checkable
+  const missionFolder = join(WORK, ".agent-missions", finalPlan.missionId);
+  try {
+    const { writeFileSync: writeBin, mkdirSync: mkBin } = await import("node:fs");
+    mkBin(missionFolder, { recursive: true });
+    const half = 2048;
+    const buf = Buffer.alloc(half * 2);
+    for (let i = half; i < half * 2; i++) buf[i] = Math.floor(Math.random() * 256);
+    writeBin(join(missionFolder, "sample-binary.bin"), buf);
+    writeBin(join(missionFolder, "README.txt"), `sample-binary.bin — synthetic test binary: first half zero pages, second half random noise. analyze it, report findings in the output files the checks name.\n`);
+    results.push("    the mission workspace carries a real artifact — the synthetic void is repaired");
+  } catch (e) {
+    results.push("    artifact plant failed (non-fatal): " + String(e).slice(0, 80));
+  }
+
   // ——— 8. the floor works it — patience, real model, real ticks ———
   results.push(`  … the floor works — the runner's ticks, real model, patience …`);
   let verified = 0;
@@ -190,7 +212,7 @@ try {
     try {
       const qs = await api("/factory/questions");
       for (const q of (qs.questions || []).slice(0, 3)) {
-        const answer = "Proceed with the static analysis as scoped — use the artifacts present in the workspace, document assumptions in your evidence. This is a demonstration environment: synthetic or sample binaries are acceptable subjects.";
+        const answer = "Proceed with the static analysis as scoped — sample-binary.bin in the mission workspace is your analysis subject (first half zeros, second half random noise). Write your findings to the output files your checks name. Document assumptions in your evidence.";
         const r = await api("/factory/questions/" + q.id + "/answer", "POST", { answer });
         if (r.ok || r.result?.ok !== false) { answeredCount++; results.push("    operator answered: " + (q.question || q.text || "").slice(0, 70)); }
       }

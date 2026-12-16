@@ -29,7 +29,19 @@ export interface ModelEndpoint {
   provider: string;
   model: string;
   endpoint?: string;
+  // the context window the caller may use. ollama's default is puny (often
+  // 4096 regardless of what the model supports) — a floor worker's brief,
+  // tools, evidence and lessons overflow it within a few turns, and the
+  // failure costs a whole task cycle to discover. earned live: 'request
+  // (17147 tokens) exceeds the available context size' on work that never
+  // had a chance. unset means the honest default below, never ollama's
+  numCtx?: number;
 }
+
+// the floor's working context: big enough for a real brief plus turns,
+// small enough to stay honest about CPU-bound memory. callers override
+// per-endpoint when the model genuinely carries more or less
+export const DEFAULT_NUM_CTX = 32768;
 
 const ollamaEndpoint = (ep?: string) => (ep || "http://127.0.0.1:11434").replace(/\/$/, "");
 
@@ -53,6 +65,7 @@ export async function infer(
       return out;
     }),
     stream: false,
+    options: { num_ctx: ep.numCtx ?? DEFAULT_NUM_CTX },
   };
   if (tools.length) {
     body.tools = tools.map((t) => ({

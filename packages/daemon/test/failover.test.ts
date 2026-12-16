@@ -152,3 +152,29 @@ test("THE LOOP INTEGRATION, positive: failover notice surfaces in the result", a
   assert.match(result.failoverNotices![0], /working-backup/, "the answerer is named");
   assert.equal(result.reply, "backup answered");
 });
+
+test("the context window is declared — num_ctx rides every request, never ollama's puny default", async () => {
+  // earned live: 'request (17147 tokens) exceeds the available context size'
+  // killed a floor worker mid-mission. ollama defaults to a few thousand
+  // tokens regardless of what the model supports; the floor's briefs are
+  // bigger than that within a few turns. the request must say the number
+  let seen: any = null;
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      seen = JSON.parse(body || "{}");
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ message: { role: "assistant", content: "ok" }, done: true, prompt_eval_count: 1, eval_count: 1 }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${(server.address() as any).port}`;
+  const { infer, DEFAULT_NUM_CTX } = await import("../src/kernel/router.ts");
+  await infer({ provider: "ollama", model: "any", endpoint: url }, [{ role: "user", content: "hi" }]);
+  assert.equal(seen?.options?.num_ctx, DEFAULT_NUM_CTX, "the default window rides the request — undeclared is how floors die at turn four");
+  // and an endpoint's own truth overrides the default
+  await infer({ provider: "ollama", model: "any", endpoint: url, numCtx: 8192 }, [{ role: "user", content: "hi" }]);
+  assert.equal(seen?.options?.num_ctx, 8192, "the endpoint's declared capacity outranks the default — configuration is truth-telling");
+  server.close();
+});
