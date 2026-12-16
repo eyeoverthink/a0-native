@@ -25,6 +25,8 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, normalize, dirname } from "node:path";
 import { factoryDb } from "./factory.ts";
+import { classifyShell } from "./shellrisk.ts";
+import { execFileSync } from "node:child_process";
 
 function db() {
   return factoryDb();
@@ -50,6 +52,9 @@ const OPERATIONS = new Set([
   "concat",
   "write-file", // see below: the ONE world-touching operation, heavily lawed
   "read-file",
+  "pinned-shell", // process capability as a component: the command is pinned in
+  // the manifest and hash-verified — NEVER input-interpolated. admission is
+  // the shell-risk classifier: irreversible-class commands cannot pin at all
 ]);
 
 export function typeOf(value: unknown): string {
@@ -86,6 +91,27 @@ export function validateComponentManifest(manifest: unknown): ComponentManifest 
   if ((m.operation === "write-file" || m.operation === "read-file") && typeof m.parameter === "string") {
     if (m.parameter.match(/^([a-zA-Z]:[\\/]|[\\/]|\w+:\/\/)/)) throw Error("file operations confine: relative paths only, never absolute, never URLs");
     if (m.parameter.includes("..")) throw Error("file operations confine: no parent traversal");
+  }
+  if (m.operation === "pinned-shell") {
+    if (typeof m.parameter !== "string" || !m.parameter.trim()) throw Error("pinned-shell requires the exact command as its parameter — a component with no pinned command is a shell in a trench coat");
+    if (m.input !== "null" && m.input !== "any") throw Error("pinned-shell input must be null or any — input NEVER interpolates into the command. what the hash pins is what runs");
+    // THE LAUNDERING LAW: the adversarial shell classifier decides admission.
+    // irreversible-class commands can never become components — not for
+    // anyone, not for the person. irreversible work goes through the gate
+    // and its card, never through a deterministic pipeline
+    // the lexical root is real but arbitrary: relative-path analysis is
+    // root-independent shape, and ACTUAL confinement is enforced at execution
+    // (cwd = the workspace) — admission analyzes the command's shape, never
+    // trusts it
+    const verdict = classifyShell(m.parameter, process.cwd());
+    if (verdict.effect === "irreversible") {
+      throw Error(`pinned-shell refused: '${m.parameter.slice(0, 80)}' is irreversible-class (${verdict.reason}). components are deterministic and safe — that is what they are FOR`);
+    }
+    // metacharacters make verbatim execution a lie — pipelines, chains and
+    // redirects are refused even when the classifier can read them: a
+    // component is ONE process. compose transforms as components — that is
+    // the point of the system
+    if (/[|&;<>\n\r]/.test(m.parameter)) throw Error("pinned-shell is one process, verbatim — no pipes, chains or redirects. compose transforms as COMPONENTS, that is the point of the system");
   }
   return {
     schema: "factory.component/1",
@@ -182,6 +208,29 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       mkdirSync(dirname(full), { recursive: true });
       writeFileSync(full, String(input));
       output = { written: rel, bytes: String(input).length };
+      break;
+    }
+    case "pinned-shell": {
+      if (!workspace) throw Error("pinned-shell requires a workspace — the command runs THERE, confined, or nowhere");
+      // what the hash pins is what runs: the command string is split verbatim
+      // into argv — no shell interpretation, no input interpolation, ever.
+      // admission already refused metacharacters, so splitting is honest
+      const command = String(spec.parameter);
+      const argv = command.split(/\s+/).filter(Boolean);
+      if (!argv.length) throw Error("empty pinned command");
+      try {
+        output = execFileSync(argv[0], argv.slice(1), {
+          cwd: normalize(workspace),
+          timeout: 30_000,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+          windowsHide: true,
+        }).slice(0, 100_000);
+      } catch (e: any) {
+        // failure is honest output, never success-shaped: non-zero exits and
+        // timeouts throw with the reason intact
+        throw Error(`pinned command failed (${e.status ?? "signal/timeout"}): ${String(e.stderr || e.message).slice(0, 200)}`);
+      }
       break;
     }
     default:
