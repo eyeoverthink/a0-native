@@ -1,0 +1,646 @@
+// factory.ts — the factory floor. missions, tasks, state machine, claims,
+// evidence, outcome checks — the component contract made real.
+//
+// the laws (absorbed from kwant, adapted to the a0-native doctrine stack):
+// 1. transitions follow the state table only — anything else refuses
+// 2. review -> verified requires at least one passing check NOT by the owner
+// 3. task_events is append-only — UPDATE/DELETE abort at the trigger level
+// 4. a check the owner adds starts unapproved — no self-verification
+// 5. evidence is witnessed by the system, never self-reported
+// 6. claims are leases — they expire, and expired work returns to the pool
+// 7. honest states only: backlog/ready/working/needs_you/review/verified/failed/cancelled
+//
+// storage: node:sqlite, file-first in the operator's home. the database IS
+// the floor — inspectable with any sqlite tool, no hidden state.
+
+import { DatabaseSync } from "node:sqlite";
+import { mkdirSync, existsSync, readFileSync, statSync } from "node:fs";
+import { execSync } from "node:child_process";
+import { join } from "node:path";
+import { homedir } from "node:os";
+import { createHash, randomUUID } from "node:crypto";
+
+function agentHome(): string {
+  return process.env.A0_AGENT_HOME || join(homedir(), ".agent");
+}
+
+function dbPath(): string {
+  const dir = join(agentHome(), "factory");
+  mkdirSync(dir, { recursive: true });
+  return join(dir, "factory.db");
+}
+
+// ———————————————————————————— schema ————————————————————————————
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS missions (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  goal TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','active','done','cancelled')),
+  lead TEXT,
+  budget_tokens INTEGER NOT NULL DEFAULT 0,
+  spent_tokens INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT NOT NULL,
+  approved_at TEXT,
+  approved_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  finished_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id TEXT PRIMARY KEY,
+  mission_id TEXT REFERENCES missions(id),
+  title TEXT NOT NULL,
+  acceptance TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT 'backlog' CHECK (state IN ('backlog','ready','working','needs_you','review','verified','blocked','failed','cancelled')),
+  priority INTEGER NOT NULL DEFAULT 1,
+  owner TEXT,
+  suggested_owner TEXT,
+  task_class TEXT NOT NULL DEFAULT 'general',
+  budget_tokens INTEGER NOT NULL DEFAULT 0,
+  spent_tokens INTEGER NOT NULL DEFAULT 0,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 3,
+  blocked_reason TEXT,
+  source_kind TEXT NOT NULL DEFAULT 'person',
+  source_id TEXT,
+  created_by TEXT NOT NULL,
+  forked_from TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  finished_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS task_dependencies (
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  depends_on_id TEXT NOT NULL REFERENCES tasks(id),
+  PRIMARY KEY (task_id, depends_on_id)
+);
+
+-- append-only: the audit trail cannot be rewritten, even by the system itself
+CREATE TABLE IF NOT EXISTS task_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id TEXT NOT NULL,
+  mission_id TEXT,
+  kind TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  from_state TEXT,
+  to_state TEXT,
+  detail TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS agent_claims (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  agent_id TEXT NOT NULL,
+  claimed_at TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL,
+  released_at TEXT,
+  release_reason TEXT
+);
+
+CREATE TABLE IF NOT EXISTS evidence (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  kind TEXT NOT NULL CHECK (kind IN ('file','url','note','screenshot','check_output')),
+  label TEXT NOT NULL,
+  uri TEXT,
+  path TEXT,
+  sha256 TEXT,
+  bytes INTEGER,
+  excerpt TEXT,
+  captured_by TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS outcome_checks (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  kind TEXT NOT NULL CHECK (kind IN ('command','http','file_exists','file_contains','file_sha256','peer_review','person')),
+  spec TEXT NOT NULL DEFAULT '{}',
+  required INTEGER NOT NULL DEFAULT 1,
+  approved INTEGER NOT NULL DEFAULT 0,
+  approved_by TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','needs_approval','running','waiting','passed','failed','error')),
+  output_excerpt TEXT,
+  checked_by TEXT,
+  requested_by TEXT NOT NULL,
+  evidence_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  started_at TEXT,
+  finished_at TEXT
+);
+
+-- THE APPEND-ONLY LAW, enforced by the database itself
+CREATE TRIGGER IF NOT EXISTS task_events_no_update BEFORE UPDATE ON task_events
+BEGIN SELECT RAISE(ABORT, 'task_events is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS task_events_no_delete BEFORE DELETE ON task_events
+BEGIN SELECT RAISE(ABORT, 'task_events is append-only'); END;
+`;
+
+let dbInstance: DatabaseSync | null = null;
+
+export function factoryDb(): DatabaseSync {
+  if (!dbInstance) {
+    dbInstance = new DatabaseSync(dbPath());
+    dbInstance.exec(SCHEMA);
+  }
+  return dbInstance;
+}
+
+export function _closeFactoryForTests() {
+  if (dbInstance) {
+    dbInstance.close();
+    dbInstance = null;
+  }
+}
+
+// ———————————————————————————— the state machine ————————————————————————————
+
+export type TaskState = "backlog" | "ready" | "working" | "needs_you" | "review" | "verified" | "blocked" | "failed" | "cancelled";
+
+// the transition table. kwant-proven shape, a0-native simplification:
+// actor is 'person' | 'kwant' (the system itself) | an agent id.
+const TRANSITIONS: Record<string, { from: TaskState[]; who: (actor: string) => boolean }> = {
+  promote_ready: { from: ["backlog"], who: () => true }, // system promotion when deps verified
+  claim: { from: ["ready"], who: () => true }, // atomic lease
+  submit_review: { from: ["working"], who: (actor) => actor !== "person" }, // owner hands in
+  release: { from: ["working"], who: () => true },
+  verify: { from: ["review"], who: (actor) => actor === "kwant" || actor === "person" },
+  send_back: { from: ["review"], who: () => true },
+  fail: { from: ["review"], who: () => true },
+  block: { from: ["backlog", "ready", "working", "needs_you"], who: () => true },
+  unblock: { from: ["blocked"], who: () => true },
+  retry: { from: ["failed"], who: (actor) => actor === "person" },
+  cancel: { from: ["backlog", "ready", "working", "needs_you", "blocked", "failed"], who: (actor) => actor === "person" },
+  needs_you_open: { from: ["working"], who: () => true },
+  needs_you_close: { from: ["needs_you"], who: () => true },
+};
+
+export interface Task {
+  id: string;
+  mission_id: string | null;
+  title: string;
+  acceptance: string;
+  state: TaskState;
+  priority: number;
+  owner: string | null;
+  suggested_owner: string | null;
+  task_class: string;
+  budget_tokens: number;
+  spent_tokens: number;
+  attempts: number;
+  max_attempts: number;
+  blocked_reason: string | null;
+  source_kind: string;
+  source_id: string | null;
+  created_by: string;
+  forked_from: string | null;
+  created_at: string;
+  updated_at: string;
+  finished_at: string | null;
+}
+
+function nowIso(): string {
+  return new Date().toISOString().replace("T", " ").slice(0, 19);
+}
+
+function event(db: DatabaseSync, taskId: string, missionId: string | null, kind: string, actor: string, detail: object = {}, fromState?: string, toState?: string) {
+  db.prepare(
+    "INSERT INTO task_events (task_id, mission_id, kind, actor, from_state, to_state, detail, created_at) VALUES (?,?,?,?,?,?,?,datetime('now'))",
+  ).run(taskId, missionId, kind, actor, fromState ?? null, toState ?? null, JSON.stringify(detail));
+}
+
+export function createTask(input: {
+  title: string;
+  acceptance?: string;
+  missionId?: string;
+  priority?: number;
+  suggestedOwner?: string;
+  taskClass?: string;
+  maxAttempts?: number;
+  createdBy: string;
+  sourceKind?: string;
+  sourceId?: string;
+  dependsOn?: string[];
+}): Task {
+  const db = factoryDb();
+  const id = randomUUID();
+  db.prepare(
+    `INSERT INTO tasks (id, mission_id, title, acceptance, state, priority, suggested_owner, task_class, max_attempts, source_kind, source_id, created_by)
+     VALUES (?,?,?,?, 'backlog', ?,?,?,?,?,?,?)`,
+  ).run(
+    id,
+    input.missionId ?? null,
+    input.title,
+    input.acceptance ?? "",
+    input.priority ?? 1,
+    input.suggestedOwner ?? null,
+    input.taskClass ?? "general",
+    input.maxAttempts ?? 3,
+    input.sourceKind ?? "person",
+    input.sourceId ?? null,
+    input.createdBy,
+  );
+  for (const dep of input.dependsOn ?? []) {
+    db.prepare("INSERT INTO task_dependencies (task_id, depends_on_id) VALUES (?,?)").run(id, dep);
+  }
+  event(db, id, input.missionId ?? null, "created", input.createdBy, { title: input.title });
+  return getTask(id)!;
+}
+
+export function getTask(id: string): Task | null {
+  const row = factoryDb().prepare("SELECT * FROM tasks WHERE id = ?").get(id) as Task | undefined;
+  return row ?? null;
+}
+
+export function listTasks(filter: { state?: TaskState; missionId?: string; limit?: number } = {}): Task[] {
+  const db = factoryDb();
+  const clauses: string[] = [];
+  const args: unknown[] = [];
+  if (filter.state) {
+    clauses.push("state = ?");
+    args.push(filter.state);
+  }
+  if (filter.missionId) {
+    clauses.push("mission_id = ?");
+    args.push(filter.missionId);
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  return db.prepare(`SELECT * FROM tasks ${where} ORDER BY priority DESC, created_at ASC LIMIT ?`).all(...args, filter.limit ?? 100) as Task[];
+}
+
+// ———————————————————————————— transitions ————————————————————————————
+
+export class TransitionRefused extends Error {
+  constructor(msg: string) {
+    super(msg);
+    this.name = "TransitionRefused";
+  }
+}
+
+function move(taskId: string, action: keyof typeof TRANSITIONS, toState: TaskState, actor: string, detail: object = {}): Task {
+  const db = factoryDb();
+  const task = getTask(taskId);
+  if (!task) throw new TransitionRefused(`no such task: ${taskId}`);
+  const rule = TRANSITIONS[action];
+  if (!rule.from.includes(task.state)) {
+    throw new TransitionRefused(`${action} impossible from state '${task.state}' — the state table is law`);
+  }
+  if (!rule.who(actor)) {
+    throw new TransitionRefused(`${action} is not ${actor}'s to make — the state table is law`);
+  }
+  db.prepare("UPDATE tasks SET state = ?, updated_at = datetime('now') WHERE id = ?").run(toState, taskId);
+  if (["verified", "failed", "cancelled"].includes(toState)) {
+    db.prepare("UPDATE tasks SET finished_at = datetime('now') WHERE id = ?").run(taskId);
+  }
+  event(db, taskId, task.mission_id, action, actor, detail, task.state, toState);
+  return getTask(taskId)!;
+}
+
+// promotion: backlog -> ready when every dependency is verified
+export function promoteIfReady(taskId: string): Task {
+  const db = factoryDb();
+  const task = getTask(taskId);
+  if (!task) throw new TransitionRefused(`no such task: ${taskId}`);
+  if (task.state !== "backlog") return task;
+  const deps = db.prepare("SELECT depends_on_id FROM task_dependencies WHERE task_id = ?").all(taskId) as { depends_on_id: string }[];
+  const unverified = deps.filter((d) => {
+    const dep = getTask(d.depends_on_id);
+    return !dep || dep.state !== "verified";
+  });
+  if (unverified.length) return task; // stays backlog — honest waiting
+  return move(taskId, "promote_ready", "ready", "kwant", { reason: "every dependency verified" });
+}
+
+// the atomic claim: lease with expiry. one live claim per agent, one per task.
+export function claimTask(taskId: string, agentId: string, leaseMinutes = 30): { claim: string; task: Task } {
+  const db = factoryDb();
+  const task = getTask(taskId);
+  if (!task) throw new TransitionRefused(`no such task: ${taskId}`);
+  if (task.state !== "ready") throw new TransitionRefused(`claim impossible from '${task.state}'`);
+
+  const liveForTask = db.prepare("SELECT id FROM agent_claims WHERE task_id = ? AND released_at IS NULL AND expires_at > datetime('now')").get(taskId);
+  if (liveForTask) throw new TransitionRefused(`task already claimed — leases are exclusive`);
+  const liveForAgent = db.prepare("SELECT id FROM agent_claims WHERE agent_id = ? AND released_at IS NULL AND expires_at > datetime('now')").get(agentId);
+  if (liveForAgent) throw new TransitionRefused(`${agentId} already holds a live claim — one task at a time`);
+
+  // dependencies must be verified at claim time, not just promotion time
+  const deps = db.prepare("SELECT depends_on_id FROM task_dependencies WHERE task_id = ?").all(taskId) as { depends_on_id: string }[];
+  for (const d of deps) {
+    const dep = getTask(d.depends_on_id);
+    if (!dep || dep.state !== "verified") throw new TransitionRefused(`dependency ${d.depends_on_id} is not verified — work cannot start on unproven ground`);
+  }
+
+  const claimId = randomUUID();
+  const expires = new Date(Date.now() + leaseMinutes * 60_000).toISOString().replace("T", " ").slice(0, 19);
+  db.prepare("INSERT INTO agent_claims (id, task_id, agent_id, expires_at) VALUES (?,?,?,?)").run(claimId, taskId, agentId, expires);
+  db.prepare("UPDATE tasks SET owner = ?, state = 'working', updated_at = datetime('now') WHERE id = ?").run(agentId, taskId);
+  event(db, taskId, task.mission_id, "claim", agentId, { claim: claimId, lease_minutes: leaseMinutes }, "ready", "working");
+  return { claim: claimId, task: getTask(taskId)! };
+}
+
+// owner hands in: working -> review. can NEVER set verified.
+export function submitReview(taskId: string, actor: string, note?: string): Task {
+  const task = getTask(taskId);
+  if (!task) throw new TransitionRefused(`no such task: ${taskId}`);
+  if (task.owner !== actor) throw new TransitionRefused(`only the owner hands in — ${actor} does not hold this task`);
+  const result = move(taskId, "submit_review", "review", actor, { note });
+  releaseClaim(taskId, "handed_in");
+  return result;
+}
+
+export function releaseClaim(taskId: string, reason: string): void {
+  const db = factoryDb();
+  db.prepare("UPDATE agent_claims SET released_at = datetime('now'), release_reason = ? WHERE task_id = ? AND released_at IS NULL").run(reason, taskId);
+}
+
+// lease expiry: zombie work returns to the pool with attempts +1
+export function expireLeases(): string[] {
+  const db = factoryDb();
+  const expired = db
+    .prepare("SELECT id, task_id, agent_id FROM agent_claims WHERE released_at IS NULL AND expires_at <= datetime('now')")
+    .all() as { id: string; task_id: string; agent_id: string }[];
+  const returned: string[] = [];
+  for (const lease of expired) {
+    const task = getTask(lease.task_id);
+    if (!task || task.state !== "working") {
+      releaseClaim(lease.task_id, "expired_orphaned");
+      continue;
+    }
+    db.prepare("UPDATE agent_claims SET released_at = datetime('now'), release_reason = 'expired' WHERE id = ?").run(lease.id);
+    db.prepare("UPDATE tasks SET attempts = attempts + 1, updated_at = datetime('now') WHERE id = ?").run(lease.task_id);
+    const refreshed = getTask(lease.task_id)!;
+    if (refreshed.attempts >= refreshed.max_attempts) {
+      db.prepare("UPDATE tasks SET state = 'blocked', blocked_reason = 'lease expired on the last attempt', updated_at = datetime('now') WHERE id = ?").run(lease.task_id);
+      event(db, lease.task_id, task.mission_id, "block", "kwant", { reason: "lease expired on the last attempt" }, "working", "blocked");
+    } else {
+      db.prepare("UPDATE tasks SET state = 'ready', updated_at = datetime('now') WHERE id = ?").run(lease.task_id);
+      event(db, lease.task_id, task.mission_id, "release", "kwant", { reason: "lease expired", attempt: refreshed.attempts }, "working", "ready");
+    }
+    returned.push(lease.task_id);
+  }
+  return returned;
+}
+
+// ———————————————————————————— verification ————————————————————————————
+
+// review -> verified: THE INDEPENDENCE LAW. every required check passed, and
+// at least one passing check is not the owner's own work.
+export function evaluateVerification(taskId: string): { verdict: "verified" | "still_review" | "failed"; reason: string } {
+  const db = factoryDb();
+  const task = getTask(taskId);
+  if (!task) throw new TransitionRefused(`no such task: ${taskId}`);
+  if (task.state !== "review") return { verdict: "still_review", reason: `task is ${task.state}, not review` };
+
+  const checks = db.prepare("SELECT * FROM outcome_checks WHERE task_id = ? AND required = 1").all(taskId) as any[];
+  const counting = checks.filter((c) => c.approved && c.requested_by !== task.owner);
+  // owner-requested checks count ONLY if approved by person or mission (never self-verification)
+  const ownerChecks = checks.filter((c) => c.approved && c.requested_by === task.owner && ["person", "mission"].includes(c.approved_by ?? ""));
+
+  const allCounting = [...counting, ...ownerChecks];
+  const failed = allCounting.filter((c) => c.status === "failed" || c.status === "error");
+  if (failed.length) {
+    db.prepare("UPDATE tasks SET attempts = attempts + 1 WHERE id = ?").run(taskId);
+    const refreshed = getTask(taskId)!;
+    if (refreshed.attempts >= refreshed.max_attempts) {
+      move(taskId, "fail", "failed", "kwant", { reason: "checks failed past max_attempts", failed: failed.map((c) => c.id) });
+      return { verdict: "failed", reason: "checks failed past max_attempts" };
+    }
+    move(taskId, "send_back", "ready", "kwant", { reason: "required check failed", failed: failed.map((c) => c.id) });
+    return { verdict: "still_review", reason: `sent back: ${failed.length} required check(s) failed` };
+  }
+  const pending = allCounting.filter((c) => !["passed"].includes(c.status));
+  if (pending.length) return { verdict: "still_review", reason: `${pending.length} required check(s) unfinished` };
+  if (!allCounting.length) return { verdict: "still_review", reason: "no approved independent checks — a task does not verify itself" };
+
+  // THE INDEPENDENCE LAW: at least one passing check not requested by the owner
+  const independent = allCounting.filter((c) => c.requested_by !== task.owner || c.kind === "person");
+  if (!independent.length) {
+    return { verdict: "still_review", reason: "every passing check is the owner's own — independence required" };
+  }
+  move(taskId, "verify", "verified", "kwant", { checks: allCounting.map((c) => c.id) });
+  return { verdict: "verified", reason: `${allCounting.length} check(s) passed, independence satisfied` };
+}
+
+// ———————————————————————————— checks ————————————————————————————
+
+export function addCheck(taskId: string, input: { kind: string; spec: object; required?: boolean; requestedBy: string }): { id: string; approved: boolean; status: string } {
+  const db = factoryDb();
+  const task = getTask(taskId);
+  if (!task) throw new TransitionRefused(`no such task: ${taskId}`);
+  const id = randomUUID();
+  // THE ANTI-SELF-DEALING LAW: the owner's own checks start unapproved, always.
+  const isOwner = input.requestedBy === task.owner || input.requestedBy === task.suggested_owner;
+  const approved = input.requestedBy === "person" ? 1 : isOwner ? 0 : 1;
+  const status = approved ? "pending" : "needs_approval";
+  db.prepare(
+    "INSERT INTO outcome_checks (id, task_id, kind, spec, required, approved, approved_by, status, requested_by) VALUES (?,?,?,?,?,?,?,?,?)",
+  ).run(id, taskId, input.kind, JSON.stringify(input.spec), input.required === false ? 0 : 1, approved, approved ? (input.requestedBy === "person" ? "person" : "auto") : null, status, input.requestedBy);
+  event(db, taskId, task.mission_id, "check_added", input.requestedBy, { check: id, kind: input.kind, approved: !!approved });
+  return { id, approved: !!approved, status };
+}
+
+export function approveCheck(checkId: string): void {
+  const db = factoryDb();
+  db.prepare("UPDATE outcome_checks SET approved = 1, approved_by = 'person', status = 'pending' WHERE id = ?").run(checkId);
+}
+
+// witness evidence: THE SYSTEM reads the file itself. a bot's own hash is ignored.
+export function attachEvidence(taskId: string, input: { kind: string; label: string; path?: string; url?: string; text?: string; capturedBy: string }): { id: string; sha256?: string; bytes?: number } {
+  const db = factoryDb();
+  const id = randomUUID();
+  let sha256: string | undefined;
+  let bytes: number | undefined;
+  let excerpt: string | undefined;
+  if (input.kind === "file" && input.path) {
+    if (!existsSync(input.path)) throw new Error(`evidence file does not exist: ${input.path}`);
+    const content = readFileSync(input.path);
+    sha256 = createHash("sha256").update(content).digest("hex");
+    bytes = statSync(input.path).size;
+    excerpt = content.toString("utf8").slice(0, 2000);
+  } else if (input.text) {
+    excerpt = input.text.slice(0, 2000);
+    bytes = input.text.length;
+  }
+  db.prepare(
+    "INSERT INTO evidence (id, task_id, kind, label, uri, path, sha256, bytes, excerpt, captured_by) VALUES (?,?,?,?,?,?,?,?,?,?)",
+  ).run(id, taskId, input.kind, input.label, input.url ?? null, input.path ?? null, sha256 ?? null, bytes ?? null, excerpt ?? null, input.capturedBy);
+  event(db, taskId, null, "evidence", input.capturedBy, { evidence: id, kind: input.kind, label: input.label });
+  return { id, sha256, bytes };
+}
+
+// execute a check FOR REAL. verification is execution, never assertion.
+export function runCheck(checkId: string, missionFolder: string): { status: string; output: string } {
+  const db = factoryDb();
+  const check = db.prepare("SELECT * FROM outcome_checks WHERE id = ?").get(checkId) as any;
+  if (!check) throw new Error(`no such check: ${checkId}`);
+  if (!check.approved) throw new Error(`check ${checkId} is not approved — unapproved checks never run`);
+  const spec = JSON.parse(check.spec);
+  let status: string;
+  let output: string;
+
+  db.prepare("UPDATE outcome_checks SET status = 'running', started_at = datetime('now') WHERE id = ?").run(checkId);
+  try {
+    if (check.kind === "command") {
+      const out = execSync(String(spec.command), {
+        cwd: missionFolder,
+        timeout: Math.min(Number(spec.timeout_secs ?? 300), 900) * 1000,
+        encoding: "utf8",
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      status = "passed";
+      output = String(out).slice(-2000);
+    } else if (check.kind === "file_exists") {
+      const p = join(missionFolder, String(spec.path));
+      status = existsSync(p) ? "passed" : "failed";
+      output = status === "passed" ? `${spec.path} exists` : `${spec.path} does not exist`;
+    } else if (check.kind === "file_contains") {
+      const p = join(missionFolder, String(spec.path));
+      if (!existsSync(p)) {
+        status = "failed";
+        output = `${spec.path} does not exist`;
+      } else {
+        const content = readFileSync(p, "utf8");
+        status = content.includes(String(spec.text)) ? "passed" : "failed";
+        output = status === "passed" ? `${spec.path} contains the text` : `${spec.path} does not contain the text`;
+      }
+    } else if (check.kind === "file_sha256") {
+      const p = join(missionFolder, String(spec.path));
+      if (!existsSync(p)) {
+        status = "failed";
+        output = `${spec.path} does not exist`;
+      } else {
+        const actual = createHash("sha256").update(readFileSync(p)).digest("hex");
+        status = actual === String(spec.sha256).toLowerCase() ? "passed" : "failed";
+        output = `sha256 ${actual.slice(0, 16)}… ${status === "passed" ? "matches" : "does not match"}`;
+      }
+    } else {
+      status = "error";
+      output = `check kind '${check.kind}' is not executable by the system`;
+    }
+  } catch (e) {
+    status = "failed";
+    output = String((e as Error).message || e).slice(-2000);
+  }
+
+  db.prepare("UPDATE outcome_checks SET status = ?, output_excerpt = ?, checked_by = 'kwant', finished_at = datetime('now') WHERE id = ?").run(status, output, checkId);
+  // check output IS evidence
+  attachEvidence(check.task_id, {
+    kind: "check_output",
+    label: `${check.kind} check: ${status}`,
+    text: output,
+    capturedBy: "kwant",
+  });
+  return { status, output };
+}
+
+// ———————————————————————————— the runner ————————————————————————————
+// the complete factory cycle: claim -> work -> hand in -> checks run ->
+// verdict. the worker is the agent loop; the floor is the law around it.
+
+export interface RunCycleResult {
+  taskId: string;
+  verdict: "verified" | "still_review" | "failed";
+  reason: string;
+  workReply?: string;
+  checkResults: { id: string; status: string }[];
+  steps?: number;
+  stopped?: string;
+}
+
+export interface LoopExecutor {
+  (prompt: string, workspace: string): Promise<{ reply: string; steps: number; stopped?: string }>;
+}
+
+// the acceptance-shaped prompt: the worker sees the contract, not just a wish.
+export function contractPrompt(task: Task): string {
+  return [
+    `You are a worker on the factory floor. Your task:`,
+    ``,
+    `TITLE: ${task.title}`,
+    task.acceptance ? `ACCEPTANCE (what 'done' means — it will be CHECKED, not believed): ${task.acceptance}` : ``,
+    ``,
+    `Do the work. When you finish, say exactly what you did and where the outputs are.`,
+    `Do not claim what you did not do — every claim is verified by execution.`,
+  ].filter(Boolean).join("\n");
+}
+
+export async function runTaskCycle(taskId: string, workerId: string, workspace: string, execute: LoopExecutor): Promise<RunCycleResult> {
+  promoteIfReady(taskId);
+  const task = getTask(taskId)!;
+  if (task.state !== "ready") {
+    return { taskId, verdict: "still_review", reason: `task is ${task.state}, not ready — nothing to run`, checkResults: [] };
+  }
+  claimTask(taskId, workerId);
+  let workReply = "";
+  let steps = 0;
+  let stopped: string | undefined;
+  try {
+    const result = await execute(contractPrompt(getTask(taskId)!), workspace);
+    workReply = result.reply;
+    steps = result.steps;
+    stopped = result.stopped;
+  } catch (e) {
+    // worker error is honest failure evidence, not a crash of the floor
+    workReply = `worker errored: ${String((e as Error).message || e).slice(0, 500)}`;
+  }
+  attachEvidence(taskId, { kind: "note", label: `work report by ${workerId}`, text: workReply, capturedBy: workerId });
+  submitReview(taskId, workerId, workReply.slice(0, 300));
+
+  // the system runs the approved checks itself — verification is execution
+  const db = factoryDb();
+  const pending = db
+    .prepare("SELECT id FROM outcome_checks WHERE task_id = ? AND approved = 1 AND status IN ('pending','failed','error')")
+    .all(taskId) as { id: string }[];
+  const checkResults: { id: string; status: string }[] = [];
+  for (const c of pending) {
+    try {
+      const r = runCheck(c.id, workspace);
+      checkResults.push({ id: c.id, status: r.status });
+    } catch {
+      checkResults.push({ id: c.id, status: "error" });
+    }
+  }
+  const verdict = evaluateVerification(taskId);
+  return { taskId, verdict: verdict.verdict, reason: verdict.reason, workReply, checkResults, steps, stopped };
+}
+
+// the person's verify press: a person-kind check, born passed — the person IS
+// the verification. then the floor re-evaluates.
+export function personVerify(taskId: string, note?: string): { verdict: string; reason: string } {
+  const db = factoryDb();
+  const task = getTask(taskId);
+  if (!task) throw new TransitionRefused(`no such task: ${taskId}`);
+  if (task.state !== "review") throw new TransitionRefused(`person verify requires state 'review', not '${task.state}'`);
+  const id = randomUUID();
+  db.prepare(
+    "INSERT INTO outcome_checks (id, task_id, kind, spec, required, approved, approved_by, status, requested_by, finished_at) VALUES (?,?,'person','{}',1,1,'person','passed','person',datetime('now'))",
+  ).run(id, taskId);
+  event(db, taskId, task.mission_id, "person_verify", "person", { note });
+  return evaluateVerification(taskId);
+}
+
+// ———————————————————————————— the board ————————————————————————————
+
+export function board(): { tasks: Task[]; counts: Record<string, number>; verified: number } {
+  const tasks = listTasks({ limit: 200 });
+  const counts: Record<string, number> = {};
+  for (const t of tasks) counts[t.state] = (counts[t.state] || 0) + 1;
+  return { tasks, counts, verified: counts["verified"] || 0 };
+}
+
+export function taskDetail(taskId: string) {
+  const db = factoryDb();
+  const task = getTask(taskId);
+  if (!task) return null;
+  return {
+    task,
+    checks: db.prepare("SELECT * FROM outcome_checks WHERE task_id = ? ORDER BY created_at").all(taskId),
+    evidence: db.prepare("SELECT id, kind, label, sha256, bytes, captured_by, created_at FROM evidence WHERE task_id = ? ORDER BY created_at").all(taskId),
+    events: db.prepare("SELECT kind, actor, from_state, to_state, detail, created_at FROM task_events WHERE task_id = ? ORDER BY id").all(taskId),
+  };
+}

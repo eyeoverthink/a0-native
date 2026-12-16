@@ -179,6 +179,70 @@ export function createDaemon() {
       if (url.pathname === "/cron" && req.method === "GET") {
         return sendJson(res, 200, { ok: true, jobs: cronJobs() });
       }
+      // ———————————————————————————— the factory floor ————————————————————————————
+      // work as cards through honest states. done means checked, never claimed.
+      if (url.pathname === "/factory/board" && req.method === "GET") {
+        const { board } = await import("./kernel/factory.ts");
+        return sendJson(res, 200, { ok: true, ...board() });
+      }
+      if (url.pathname === "/factory/tasks" && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        const title = String(body.title || "").slice(0, 300);
+        if (!title) return sendJson(res, 400, { ok: false, error: "title required" });
+        const { createTask, addCheck, promoteIfReady } = await import("./kernel/factory.ts");
+        const task = createTask({
+          title,
+          acceptance: String(body.acceptance || "").slice(0, 4000),
+          createdBy: "person",
+          priority: Number(body.priority) || 1,
+          taskClass: String(body.taskClass || "general"),
+          maxAttempts: Number(body.maxAttempts) || 3,
+        });
+        // person-added checks are born approved — the person's word needs no second
+        const checks = Array.isArray(body.checks) ? body.checks.slice(0, 10) : [];
+        for (const c of checks) {
+          if (c && typeof c.kind === "string") addCheck(task.id, { kind: c.kind, spec: c.spec || {}, requestedBy: "person" });
+        }
+        promoteIfReady(task.id);
+        return sendJson(res, 200, { ok: true, task });
+      }
+      const factoryTaskMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)(\/run|\/verify|\/checks)?$/);
+      if (factoryTaskMatch) {
+        const [, taskId, action] = factoryTaskMatch;
+        const factory = await import("./kernel/factory.ts");
+        if (!action && req.method === "GET") {
+          const detail = factory.taskDetail(taskId);
+          return sendJson(res, detail ? 200 : 404, detail ? { ok: true, ...detail } : { ok: false, error: "no such task" });
+        }
+        if (action === "/checks" && req.method === "POST") {
+          const body = JSON.parse(await readBody(req) || "{}");
+          if (!body.kind) return sendJson(res, 400, { ok: false, error: "check kind required" });
+          const check = factory.addCheck(taskId, { kind: String(body.kind), spec: body.spec || {}, requestedBy: "person" });
+          return sendJson(res, 200, { ok: true, check });
+        }
+        if (action === "/verify" && req.method === "POST") {
+          try {
+            const verdict = factory.personVerify(taskId);
+            return sendJson(res, 200, { ok: true, ...verdict });
+          } catch (e) {
+            return sendJson(res, 409, { ok: false, error: String((e as Error).message || e) });
+          }
+        }
+        if (action === "/run" && req.method === "POST") {
+          const body = JSON.parse(await readBody(req) || "{}");
+          const workspace = String(body.workspace || process.cwd());
+          const workerId = String(body.worker || "worker-a0");
+          const tier = (["ask", "project_auto", "full_agency"].includes(body.tier) ? body.tier : "project_auto") as Tier;
+          // the worker is the agent loop itself — same loop, same gate, same laws.
+          // irreversibles inside factory work still card the operator.
+          const executor = async (prompt: string, ws: string) => {
+            const result = await runLoop(prompt, [], loopConfig(tier, ws));
+            return { reply: result.reply, steps: result.steps };
+          };
+          const cycle = await factory.runTaskCycle(taskId, workerId, workspace, executor);
+          return sendJson(res, 200, { ok: true, ...cycle });
+        }
+      }
       return sendJson(res, 404, { ok: false, error: `no route for ${req.method} ${url.pathname}` });
     } catch (e) {
       return sendJson(res, 500, { ok: false, error: String(e.message || e).slice(0, 300) });
