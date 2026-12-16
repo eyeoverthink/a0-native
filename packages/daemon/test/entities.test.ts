@@ -143,3 +143,29 @@ test("ATTACK — a retired capability would contribute nothing: derivation is li
   const tools = deriveTools(entity);
   assert.deepEqual(tools, [], "cap.cite provides no tools — honest empty set, no invention");
 });
+
+test("working conditions union in at resolution — floor speech AND confined fs, whatever the roster", () => {
+  // earned by the live floor: the first FIRMX-02 mission failed every check
+  // not because the work was bad but because pure-MCP entities could not
+  // produce artifacts AT ALL — and verification here is executable or nothing
+  const entity = composeEntity({ name: "pure-analyst", role: "worker", roster: ["cap.cite"], createdBy: "person" });
+  const resolved = resolveEntityTools(entity.id);
+  assert.ok(resolved.tools, "entity resolves");
+  for (const condition of ["task.ask", "task.handback", "task.attach_evidence", "task.request_check", "task.list", "fs.read", "fs.write"]) {
+    assert.ok(resolved.tools!.includes(condition), `${condition} is a working condition — present whatever the roster`);
+  }
+});
+
+test("working conditions are not powers — deriveTools stays the raw roster truth", () => {
+  const entity = composeEntity({ name: "rawcheck", role: "worker", roster: ["cap.cite"], createdBy: "person" });
+  const raw = deriveTools(entity);
+  assert.ok(!raw.includes("fs.write"), "the raw derivation carries no working conditions — powers and conditions are different kinds");
+  const resolved = resolveEntityTools(entity.id);
+  assert.ok(resolved.tools!.includes("fs.write"), "resolution adds the conditions — the difference is the doctrine");
+});
+
+test("non-entities resolve unrestricted — the honest default survives the union", () => {
+  const resolved = resolveEntityTools("some-plain-worker");
+  assert.equal(resolved.entity, null);
+  assert.equal(resolved.tools, null, "no entity, no restriction — law 5 unchanged");
+});

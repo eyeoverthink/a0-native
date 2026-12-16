@@ -1173,17 +1173,13 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
           const entity = resolved.entity;
           const config = loopConfig("project_auto", ws, undefined, entity?.profile || undefined, workerId, taskId);
           if (entity) {
-            // the roster governs POWERS; floor-speech is the condition of
-            // working, never a power. task.ask / task.handback / evidence /
-            // checks are how any worker speaks to the floor — an entity
-            // without them cannot ask, cannot refuse honestly, cannot prove.
-            // they union in always, exactly as kwant's bots can always speak
-            // in their own channel whatever their role
-            const FLOOR_SPEECH = ["task.ask", "task.handback", "task.attach_evidence", "task.request_check", "task.list"];
+            // the roster governs POWERS; working conditions (floor speech,
+            // confined fs) union in at the derivation layer — entities.ts
+            // carries the doctrine and the law tests. ceilings compose,
+            // never lift: the profile intersects, it never grants
             const powers = resolved.tools || [];
-            const withSpeech = [...new Set([...powers, ...FLOOR_SPEECH])];
             const profileCeiling = config.allowedTools;
-            config.allowedTools = profileCeiling ? withSpeech.filter((t) => profileCeiling.includes(t)) : withSpeech;
+            config.allowedTools = profileCeiling ? powers.filter((t) => profileCeiling.includes(t)) : powers;
             if (entity.model) config.mainModel = { provider: "ollama", model: entity.model };
           }
           const result = await runLoop(prompt, [], config);

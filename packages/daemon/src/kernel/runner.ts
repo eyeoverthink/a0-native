@@ -104,7 +104,18 @@ export async function runnerTick(
       // who handed this shape back stays out of the re-pick — the exclusion
       // is the hand-back's whole point: honest incapacity must not loop
       const exclusions = handbackExclusions(task.id);
-      const assignment = assignByFit(`${task.title} ${task.acceptance || ""}`, task.task_class || "general", { exclude: exclusions });
+      // busy hands take no new work — one claim at a time is the floor's law,
+      // and assigning to a holder only writes error noise into the record.
+      // earned live: the first FIRMX-02 mission logged 'already holds a live
+      // claim' for ten minutes while the right hands were simply occupied
+      const busy = factoryDb()
+        .prepare("SELECT DISTINCT agent_id FROM agent_claims WHERE released_at IS NULL AND expires_at > datetime('now')")
+        .all() as any[];
+      const busyNames = busy.map((c) => c.agent_id);
+      const allExcluded = [...new Set([...exclusions, ...busyNames])];
+      const text = `${task.title} ${task.acceptance || ""}`;
+      const cls = task.task_class || "general";
+      const assignment = assignByFit(text, cls, { exclude: allExcluded });
       if (assignment.entity) {
         workerId = assignment.entity;
         factoryDb().prepare("INSERT INTO task_events (task_id, actor, kind, detail, created_at) VALUES (?, 'runner', 'fit_assigned', ?, datetime('now'))").run(
@@ -112,6 +123,17 @@ export async function runnerTick(
           JSON.stringify({ entity: assignment.entity, fit: assignment.fit, basis: assignment.basis, reasons: assignment.reasons }),
         );
       } else {
+        // precise patience: ask who would take it if hands were free. when
+        // the RIGHT hands are merely busy, the work waits — lane-shaped work
+        // in wrong hands is worse than lane-shaped work delayed. when NO
+        // hands fit at all, the default pool is the honest fallback, exactly
+        // as before — nothing lane-shaped exists to wait for
+        const ideal = busyNames.length ? assignByFit(text, cls, { exclude: exclusions }) : { entity: null };
+        if (ideal.entity && busyNames.includes(ideal.entity)) {
+          skipped++;
+          reasons.push(`${task.id.slice(0, 8)}: waiting for free hands — ${ideal.entity} fits but is occupied`);
+          continue;
+        }
         workerId = "runner";
       }
     }

@@ -190,10 +190,25 @@ export function deriveTools(entity: Entity): string[] {
 // resolution for the runner: an owner string MAY name an entity. when it
 // does, the entity's roster derives the tool set. when it doesn't, null —
 // no restriction, the honest default (law 5)
+// WORKING CONDITIONS, never powers — the tools every entity carries
+// regardless of roster, because without them it is not a worker at all:
+//
+//   floor speech — ask, hand back, attach evidence, request checks: an
+//     entity that cannot ask cannot refuse honestly, cannot prove
+//   confined fs — read/write inside the task's own workspace jail. this
+//     one was earned by the live floor: the first FIRMX-02 mission failed
+//     every check not because the work was bad but because pure-MCP entities
+//     could not produce artifacts AT ALL — and verification on this floor
+//     is executable or it is nothing. an entity that cannot produce
+//     artifacts is structurally unverifiable, and unverifiable work is not
+//     work. the jail (kernel/tools.ts) is what makes this a condition
+//     rather than a power: the write never leaves the workspace
+export const WORKING_CONDITIONS = ["task.ask", "task.handback", "task.attach_evidence", "task.request_check", "task.list", "fs.read", "fs.write"];
+
 export function resolveEntityTools(ownerId: string): { entity: Entity | null; tools: string[] | null } {
   const entity = getEntity(ownerId);
   if (!entity) return { entity: null, tools: null };
-  return { entity, tools: deriveTools(entity) };
+  return { entity, tools: [...new Set([...deriveTools(entity), ...WORKING_CONDITIONS])].sort() };
 }
 
 // the org map: the company answers from data. who exists, what they are

@@ -17,7 +17,7 @@ import { DatabaseSync } from "node:sqlite";
 import { recordFailure } from "./autofix.ts";
 import { mkdirSync, existsSync, readFileSync, statSync } from "node:fs";
 import { execSync } from "node:child_process";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { createHash, randomUUID } from "node:crypto";
 
@@ -938,6 +938,25 @@ export function runCheck(checkId: string, missionFolder: string): { status: stri
   let output: string;
 
   db.prepare("UPDATE outcome_checks SET status = 'running', started_at = datetime('now') WHERE id = ?").run(checkId);
+  // the check path jail: file checks resolve INSIDE the mission folder or
+  // they error honestly. join() normalizes traversal — '../../etc/passwd'
+  // would escape silently without this. a check that looks outside the
+  // workspace is not verification, it is reconnaissance
+  const jailed = (specPath: unknown): string => {
+    // spec paths are workspace-rooted BY CONVENTION: '/out.txt' and 'out.txt'
+    // both mean <mission>/out.txt — the leading slash is the workspace root,
+    // never the filesystem root. stripping it before resolving is what makes
+    // the convention honest; the jail then catches real traversal ('../')
+    const stripped = String(specPath).replace(/^[\\/]+/, "");
+    if (!stripped) return missionFolder;
+    const p = resolve(missionFolder, stripped);
+    if (p !== missionFolder && !p.startsWith(missionFolder + sep)) {
+      const err = new Error(`check path escapes the mission folder — verification stays inside the workspace`) as Error & { jailRefusal?: boolean };
+      err.jailRefusal = true;
+      throw err;
+    }
+    return p;
+  };
   try {
     if (check.kind === "command") {
       const out = execSync(String(spec.command), {
@@ -949,11 +968,11 @@ export function runCheck(checkId: string, missionFolder: string): { status: stri
       status = "passed";
       output = String(out).slice(-2000);
     } else if (check.kind === "file_exists") {
-      const p = join(missionFolder, String(spec.path));
+      const p = jailed(spec.path);
       status = existsSync(p) ? "passed" : "failed";
       output = status === "passed" ? `${spec.path} exists` : `${spec.path} does not exist`;
     } else if (check.kind === "file_contains") {
-      const p = join(missionFolder, String(spec.path));
+      const p = jailed(spec.path);
       if (!existsSync(p)) {
         status = "failed";
         output = `${spec.path} does not exist`;
@@ -963,7 +982,7 @@ export function runCheck(checkId: string, missionFolder: string): { status: stri
         output = status === "passed" ? `${spec.path} contains the text` : `${spec.path} does not contain the text`;
       }
     } else if (check.kind === "file_sha256") {
-      const p = join(missionFolder, String(spec.path));
+      const p = jailed(spec.path);
       if (!existsSync(p)) {
         status = "failed";
         output = `${spec.path} does not exist`;
@@ -983,6 +1002,12 @@ export function runCheck(checkId: string, missionFolder: string): { status: stri
     if (check.kind === "command" && exitCode === 75) {
       status = "waiting";
       output = String((e as { stderr?: string }).stderr || (e as Error).message || "not ready yet").slice(-2000);
+    } else if ((e as { jailRefusal?: boolean }).jailRefusal) {
+      // a jailed check is not a failed check — it is a malformed check, and
+      // the difference matters: failure says the work is wrong, error says
+      // the QUESTION is wrong. reconnaissance never gets to look like failure
+      status = "error";
+      output = String((e as Error).message || e).slice(-2000);
     } else {
       status = "failed";
       output = String((e as Error).message || e).slice(-2000);

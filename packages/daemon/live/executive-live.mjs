@@ -178,7 +178,11 @@ try {
   let terminal = 0;
   let finalMine = [];
   let answeredCount = 0;
-  for (let i = 0; i < 90; i++) {
+  // the honest budget: CPU-bound local inference turns take minutes, and a
+  // four-task mission at bounded concurrency is a half-hour of real work.
+  // 30 minutes is not patience theater — it is what the machinery costs
+  // on this metal, and the live-fire's job is truth, not speed
+  for (let i = 0; i < 360; i++) {
     await sleep(5000);
     // the operator ANSWERS — a worker that asks is doctrine working, and an
     // operator who never replies is the failure, never the asking. read the

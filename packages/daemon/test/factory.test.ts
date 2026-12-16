@@ -163,3 +163,24 @@ test("unapproved checks never run — refusal before execution", () => {
   const check = addCheck(task.id, { kind: "command", spec: { command: "echo hi" }, requestedBy: "owner-5" });
   assert.throws(() => runCheck(check.id, WORK), /not approved/, "the gate refuses before execution");
 });
+
+test("the check path jail: traversal escapes error honestly — verification stays in the workspace", () => {
+  const task = freshTask();
+  promoteIfReady(task.id);
+  claimTask(task.id, "jailer-1");
+  submitReview(task.id, "jailer-1", "done");
+  const evil = addCheck(task.id, { kind: "file_exists", spec: { path: "../../../../../../windows/system32/drivers/etc/hosts" }, requestedBy: "person" });
+  const run = runCheck(evil.id, WORK);
+  assert.equal(run.status, "error", "traversal never executes — the check errors honestly");
+  assert.match(run.output, /escapes the mission folder/);
+});
+
+test("workspace-rooted convention: leading slash means the mission folder, not the filesystem root", () => {
+  const task = freshTask();
+  promoteIfReady(task.id);
+  claimTask(task.id, "jailer-2");
+  submitReview(task.id, "jailer-2", "done");
+  const check = addCheck(task.id, { kind: "file_contains", spec: { path: "/report.md", text: "passed" }, requestedBy: "person" });
+  const run = runCheck(check.id, WORK);
+  assert.equal(run.status, "passed", "'/report.md' reads <mission>/report.md — the convention executives actually write");
+});
