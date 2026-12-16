@@ -139,12 +139,13 @@ function stateColor(state: string): keyof typeof ANSI {
 }
 
 async function renderBoard() {
-  const [board, flags, skills, facts, proposals] = await Promise.all([
+  const [board, flags, skills, facts, proposals, automation] = await Promise.all([
     api("/factory/board").catch(() => null),
     api("/factory/flags").catch(() => null),
     api("/factory/skills?status=pending").catch(() => null),
     api("/factory/facts").catch(() => null),
     api("/factory/trust/proposals").catch(() => null),
+    api("/factory/automation/offers").catch(() => null),
   ]);
   if (!board) {
     console.log(paint("red", "  the floor is unreachable — is the daemon running?"));
@@ -197,6 +198,12 @@ async function renderBoard() {
   // an unanswered challenge is yours to close, not the system's
   const openRisks = board.openRisks || [];
   if (openRisks.length) waiting.push(paint("red", `  ⚔ ${openRisks.length} open audit risk(s) — the swarm challenged work; only you close risks`));
+  if (automation?.offers?.length) {
+    waiting.push(paint("magenta", `  ⚙ ${automation.offers.length} automation offer(s) — habits the miner spotted in YOUR work:`));
+    for (const o of automation.offers.slice(0, 3)) {
+      waiting.push(paint("magenta", `      "${o.title}" — ${o.habit_key}, evidence-backed. accept or dismiss: /factory/automation/offers`));
+    }
+  }
   const openQuestions = board.openQuestions || [];
   if (openQuestions.length) {
     waiting.push(paint("cyan", `  ? ${openQuestions.length} question(s) — workers asking instead of guessing:`));
