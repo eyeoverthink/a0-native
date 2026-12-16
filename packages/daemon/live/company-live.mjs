@@ -117,15 +117,24 @@ try {
   });
   check("the person covers the class — the standing decision witnessed", !!cover.ok, cover.ok ? "" : JSON.stringify(cover).slice(0, 120));
 
+  // the proof phrase lives ONLY in the cover input and the check spec — never
+  // in the title. the chain's fallback input is the title, so a title carrying
+  // the phrase would let this act pass without cover_input ever flowing. the
+  // canonical measure is honest only when the cover input is the sole path.
   const crystalTask = await api("/factory/tasks", "POST", {
-    title: "Produce output.txt containing COMPANY-CRYSTAL-PROOF",
-    acceptance: "crystal-out.txt contains COMPANY-CRYSTAL-PROOF",
+    title: "Produce output.txt carrying the crystal proof phrase the person supplied with the work",
+    acceptance: "output.txt carries the supplied proof phrase",
     checks: [{ kind: "file_contains", spec: { path: "output.txt", text: "COMPANY-CRYSTAL-PROOF" } }],
     taskClass: "memo-writing",
     coverInput: "COMPANY-CRYSTAL-PROOF",
   });
   check("new memo-class work arrives", !!crystalTask.task?.id);
   const crystalId = crystalTask.task.id;
+  // persistence is database truth, not response shape: the POST response is
+  // materialized before the cover_input update lands, so read the row back
+  const crystalReadback = await api(`/factory/tasks/${crystalId}`);
+  const storedCover = crystalReadback.task?.cover_input;
+  check("the cover input persists as data — read back from the floor", typeof storedCover === "string" && storedCover.includes("COMPANY-CRYSTAL-PROOF"), typeof storedCover === "string" ? "" : `cover_input=${storedCover} — the chain would fall back to the title`);
 
   const sheetBefore = await api("/factory/crystal");
   const runsBefore = sheetBefore.sheet?.deterministicRuns || 0;
@@ -147,6 +156,11 @@ try {
   const runsAfter = sheetAfter.sheet?.deterministicRuns || 0;
   check("the covered task verified", crystalFinal?.state === "verified", `state=${crystalFinal?.state} in ${elapsed.toFixed(0)}s`);
   check("the balance sheet counts a deterministic run — the zero-inference witness", runsAfter > runsBefore, `runs ${runsBefore} → ${runsAfter}`);
+  check("zero inference tokens burned — the task row is the witness", crystalFinal?.spent_tokens === 0, `spent=${crystalFinal?.spent_tokens}`);
+  // the content itself is the final witness: exactly the phrase, nothing else.
+  // the chain is text.trim → write, so the file IS the cover input, trimmed
+  const written = existsSync(join(WORK, "output.txt")) ? readFileSync(join(WORK, "output.txt"), "utf8") : "";
+  check("output.txt IS the cover input — exact content, not a substring accident", written.trim() === "COMPANY-CRYSTAL-PROOF", written.trim() === "COMPANY-CRYSTAL-PROOF" ? "" : `got '${written.slice(0, 80)}'`);
   console.log("");
 
   // ——— act 4: the economy measured ———
