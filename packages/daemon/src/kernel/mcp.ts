@@ -223,7 +223,16 @@ export async function bridgedTools(): Promise<{ name: string; description: strin
       out.push({
         name: `mcp__${server.name}__${tool.name}`,
         description: `[${server.name}] ${tool.description || tool.name}`,
-        effect: "irreversible", // foreign effects are unknowable — the conservative truth: always card. the floor annotates WHY
+        // kwant's classification: external — in this taxonomy, write-tier.
+        // the honest operational meaning: the operator's TIER governs foreign
+        // tools (carded at ask, flowing at project_auto), because foreign
+        // effects are unknowable but mostly not irreversible-in-truth — a
+        // health check is a read, whatever the protocol can't say. servers
+        // whose floor is payment keep the stronger law through the payment
+        // floor itself, which no tier lifts. irreversible-in-truth foreign
+        // operations are the person's to gate by tier choice — exactly as
+        // kwant: the floor above everything, the tier governing the rest
+        effect: "write",
         server: server.name,
         tool: tool.name,
         inputSchema: tool.inputSchema,

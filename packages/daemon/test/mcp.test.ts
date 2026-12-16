@@ -78,11 +78,17 @@ test("FAIL CLOSED: an unreachable server contributes NOTHING to the inventory", 
   }
 });
 
-test("foreign effects are NEVER optimistic — every bridged tool is irreversible-class", async () => {
+test("foreign effects are TIER-GOVERNED — kwant's external class, never optimistic, never useless", async () => {
+  // the doctrine correction, kwant's own authority: MCP tools classify as
+  // EXTERNAL in the tier table — the operator's tier governs them (carded at
+  // ask, flowing at project_auto). classifying every foreign tool irreversible
+  // would card reads forever and make the bridge useless — conservative-wrong,
+  // not conservative-true. unknowable is not the same as irreversible; the
+  // tier system exists exactly so the person chooses how much to trust
   const tools = await bridgedTools();
   assert.ok(tools.length > 0, "the mock server bridges");
   for (const t of tools) {
-    assert.equal(t.effect, "irreversible", `${t.name}: unknowable foreign effects always card — never guessed downward`);
+    assert.equal(t.effect, "write", `${t.name}: external-class — the tier governs, exactly as kwant`);
     assert.ok(t.name.startsWith("mcp__"), "the namespace marks foreign origin honestly");
   }
 });
