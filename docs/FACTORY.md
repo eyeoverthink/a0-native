@@ -143,7 +143,7 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 ## 5. What exists vs what must be built — the honest gap map
 
-*Updated through the operator-surface sessions — every pillar below is REAL, law-tested, most live-proven. 378/378 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live, repeatedly. The factory is running machinery, not a direction.*
+*Updated through the operator-surface sessions — every pillar below is REAL, law-tested, most live-proven. 410/410 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live, repeatedly. The factory is running machinery, not a direction.*
 
 | factory element | exists today | where | status |
 |---|---|---|---|
@@ -198,10 +198,14 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 | **the conversational bridge** | ✅ **BUILT** | a0-native server.ts | the front-end agent knows the factory exists: mission.plan for the substantial, idea.drop for the out-of-scope, the board as truth |
 | **the vault** | ✅ **BUILT** | a0-native vault.ts | write-only secrets, AES-256-GCM at rest, spawn-time injection only, references never values, the honest limit documented verbatim — and MCP registration refuses secret-looking config |
 | **the operator write path** | ✅ **BUILT** | a0-native tui.ts | /assign — work lands on the floor directly from the console |
+| **the payment floor** | ✅ **BUILT** | a0-native paymentfloor.ts | kwant's inviolable law: payments ALWAYS ask, every tier — loop-proven at full_agency; money-apps/pay-words/crypto-sends detected purely; git_checkout cards because a tap costs less than money |
+| **pinned-shell components** | ✅ **BUILT** | a0-native components.ts | process capability enters the component world: the pinning IS the closure — hash-verified commands, input never interpolates, irreversibles can't pin FOR ANYONE, model-free workflows compose real process output |
+| **the production floor** | ✅ **VERIFIED PRESENT** | a0-native shellrisk.ts | kwant's seven kinds proven carding at full_agency — the floor holds structurally, unconditional, stronger than kwant's dev-mode scoping |
+| **dev-mode v1** | ✅ **BUILT** | a0-native devmode.ts | the landed-cards core: repos watched read-only, one card per commit EXACTLY ONCE, deterministic risk with stated reasons, release notes by git ancestry, person-owned reads-included, errors local and honest |
 
 ### genuinely future depth
 
-- **dev-mode** — kwant's multi-session product surface: repo detection/watching, landed cards, PR review, release notes, the production floor. assessed and deliberately deferred as its own workstream, not a follow-up item
+- **dev-mode depth** — v1 landed-cards core DONE; remaining: PR review machinery (needs the reviewer pipeline), GitHub posting (needs the forge connection), CI checks, backup commands, model-written card summaries
 - **frontend surfaces** — kwant's web UI is a product in itself; the TUI decision surface covers the operator loop honestly for now
 - **bot-browser** — full browser automation; web.fetch covers citation-grade reading, not interaction
 - **life-sources** — home-assistant et al; niche until an operator needs it
