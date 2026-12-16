@@ -312,6 +312,21 @@ CREATE TABLE IF NOT EXISTS audit_risks (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS zombie_cases (
+  id TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  conv_key TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  evidence TEXT NOT NULL DEFAULT '',
+  draft TEXT NOT NULL DEFAULT '',
+  state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','snoozed','muted','done')),
+  snooze_until TEXT,
+  deadline TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (source, conv_key)
+);
+
 CREATE TABLE IF NOT EXISTS mcp_servers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,

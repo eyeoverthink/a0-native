@@ -139,7 +139,7 @@ function stateColor(state: string): keyof typeof ANSI {
 }
 
 async function renderBoard() {
-  const [board, flags, skills, facts, proposals, automation, wfChanges] = await Promise.all([
+  const [board, flags, skills, facts, proposals, automation, wfChanges, looseEnds] = await Promise.all([
     api("/factory/board").catch(() => null),
     api("/factory/flags").catch(() => null),
     api("/factory/skills?status=pending").catch(() => null),
@@ -147,6 +147,7 @@ async function renderBoard() {
     api("/factory/trust/proposals").catch(() => null),
     api("/factory/automation/offers").catch(() => null),
     api("/factory/workflow-changes?status=proposed").catch(() => null),
+    api("/factory/loose-ends").catch(() => null),
   ]);
   if (!board) {
     console.log(paint("red", "  the floor is unreachable — is the daemon running?"));
@@ -206,6 +207,10 @@ async function renderBoard() {
     }
   }
   if (wfChanges?.changes?.length) waiting.push(paint("yellow", `  ⚠ ${wfChanges.changes.length} proposed contract change(s) — workers proposing repairs; only you apply`));
+  if (looseEnds?.cases?.length) {
+    waiting.push(paint("red", `  ⚠ ${looseEnds.cases.length} loose end(s) — things started but never finished:`));
+    for (const c of looseEnds.cases.slice(0, 3)) waiting.push(paint("red", `      ${c.title}`));
+  }
   const openQuestions = board.openQuestions || [];
   if (openQuestions.length) {
     waiting.push(paint("cyan", `  ? ${openQuestions.length} question(s) — workers asking instead of guessing:`));

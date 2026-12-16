@@ -433,7 +433,22 @@ export function createDaemon() {
         return sendJson(res, 200, { ok: true, ...performanceReport() });
       }
       // the truth ledger: facts carry provenance, acceptance is the person's
-            // MCP capability — external capability joins under the same gate
+            // loose ends — the zombie hunter surfaces, the person settles
+      if (url.pathname === "/factory/loose-ends" && req.method === "GET") {
+        const { scanFloor, listCases } = await import("./kernel/zombie.ts");
+        scanFloor(); // the scan is cheap, pure, read-only — freshness on every read
+        return sendJson(res, 200, { ok: true, cases: listCases() });
+      }
+      const looseMatch = url.pathname.match(/^\/factory\/loose-ends\/([\w-]+)\/(done|snooze|mute)$/);
+      if (looseMatch && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { decideCase } = await import("./kernel/zombie.ts");
+        const decision = looseMatch[2] === "snooze" ? "snoozed" : looseMatch[2] === "mute" ? "muted" : "done";
+        const result = decideCase(looseMatch[1], decision as any, "person", Number(body.days) || 3);
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
+
+      // MCP capability — external capability joins under the same gate
       if (url.pathname === "/factory/mcp/servers" && req.method === "GET") {
         const { listServers } = await import("./kernel/mcp.ts");
         return sendJson(res, 200, { ok: true, servers: listServers() });
