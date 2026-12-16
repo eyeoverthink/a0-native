@@ -1008,6 +1008,9 @@ export function contractPrompt(task: Task): string {
     `For creating or editing files ALWAYS use fs.write — shell commands may require approval you cannot wait for.`,
     `Paths are relative to your workspace; write outputs there.`,
     ``,
+    `IF THE CONTRACT IS AMBIGUOUS: use the task.ask tool to ask the person — a question asked beats a guess`,
+    `verified as wrong. asking pauses the work honestly; the person's answer binds when you resume.`,
+    ``,
     `Do the work. When you finish, say exactly what you did and where the outputs are.`,
     `Do not claim what you did not do — every claim is verified by execution.`,
   ].filter(Boolean).join("\n");
@@ -1024,6 +1027,29 @@ export function contractPromptWithQA(task: Task): string {
   if (!qa.length) return base;
   const lines = qa.map((q) => `Q: ${q.question}\nA (the person's answer — it binds): ${q.answer}`);
   return base + "\n\nCLARIFICATIONS ANSWERED BY THE PERSON:\n" + lines.join("\n\n");
+}
+
+// kwant's doctrine: "the retry prompt says which attempt it is and why, the
+// failing check and its redacted output". a retried worker who doesn't know
+// what failed is not recovering — just guessing again, measurably
+export function retryDiagnostics(task: Task): string {
+  if (!task.attempts) return ""; // a first attempt has no failure to learn from — silence is honest
+  const db = factoryDb();
+  const failure = db.prepare("SELECT class, summary, output_redacted FROM failures WHERE task_id = ? ORDER BY created_at DESC LIMIT 1").get(task.id) as any;
+  const failedCheck = db
+    .prepare("SELECT kind, spec, output_excerpt FROM outcome_checks WHERE task_id = ? AND status IN ('failed','error') ORDER BY finished_at DESC LIMIT 1")
+    .get(task.id) as any;
+  const parts = [
+    ``,
+    `THIS IS ATTEMPT ${task.attempts + 1}. A previous attempt FAILED verification — here is exactly what happened:`,
+  ];
+  if (failure) parts.push(`FAILURE (${failure.class}): ${failure.summary || "no summary"}`);
+  if (failedCheck) {
+    parts.push(`THE FAILING CHECK: ${failedCheck.kind} — spec ${String(failedCheck.spec).slice(0, 200)}`);
+    if (failedCheck.output_excerpt) parts.push(`ITS OUTPUT: ${String(failedCheck.output_excerpt).slice(0, 400)}`);
+  }
+  parts.push(`Do not repeat what failed. If the failure means the contract cannot be satisfied without information you do not have, USE task.ask — asking is exactly what the machinery is for.`);
+  return parts.join("\n");
 }
 
 export async function runTaskCycle(taskId: string, workerId: string, workspace: string, execute: LoopExecutor): Promise<RunCycleResult> {
@@ -1063,7 +1089,7 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
     const { lessonsForPrompt, ledgerLessons } = await import("./lessons.ts");
     const lessons = lessonsForPrompt(workerId, currentTask.task_class, taskId);
     ledgerLessons(taskId, currentTask.mission_id, lessons);
-    const result = await execute(contractPromptWithQA(currentTask) + lessons.block, workspace);
+    const result = await execute(contractPromptWithQA(currentTask) + retryDiagnostics(currentTask) + lessons.block, workspace);
     workReply = result.reply;
     steps = result.steps;
     stopped = result.stopped;
