@@ -97,7 +97,36 @@ async function runLoopInner(userMessage: string, history: ChatMessage[], cfg: Lo
   const { inferWithFailover, parseChain } = await import("./router.ts");
   const chain = parseChain(cfg.mainModel.model, cfg.mainModel.provider, cfg.mainModel.endpoint);
   const failoverNotices: string[] = [];
+  // CONTEXT IS BOUNDED BY CONSTRUCTION, not by luck. earned live: a floor
+  // worker's prompt hit 17147 tokens against a window that could not hold
+  // it, and the task spent its remaining cycles honestly reporting it could
+  // not think. the discipline: system messages and the brief are sacred,
+  // the last two steps' tool outputs stay whole (they are the active working
+  // memory), and older tool outputs collapse to honest one-line markers —
+  // the detail is never lost, it lives in evidence where detail belongs;
+  // the prompt only needs to know it happened
+  const compactMessages = () => {
+    const budgetChars = 60000; // ≈15k tokens of tools+talk, leaving the brief and the reply honest headroom in a 32k window
+    const toolIdx: number[] = [];
+    let total = 0;
+    messages.forEach((m, i) => {
+      total += (m.content || "").length;
+      if (m.role === "tool") toolIdx.push(i);
+    });
+    if (total <= budgetChars) return;
+    const keepWhole = new Set(toolIdx.slice(-4)); // the last few tool outputs are working memory — they stay whole
+    for (const i of toolIdx) {
+      if (total <= budgetChars) break;
+      if (keepWhole.has(i)) continue;
+      const content = messages[i].content || "";
+      if (content.length < 400) continue; // already a marker or small — compacting noise teaches nothing
+      const collapsed = `[tool output elided after serving its turn — ${content.length} chars. the working detail lives in the task's evidence; this line only records that it happened]`;
+      total -= content.length - collapsed.length;
+      messages[i] = { ...messages[i], content: collapsed };
+    }
+  };
   while (steps < maxSteps) {
+    compactMessages();
     steps++;
     let result;
     const thinkStep = stepStart(actKey, "thinking", steps === 1 ? "Thinking" : `Thinking (step ${steps})`);

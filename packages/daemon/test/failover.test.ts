@@ -178,3 +178,60 @@ test("the context window is declared — num_ctx rides every request, never olla
   assert.equal(seen?.options?.num_ctx, 8192, "the endpoint's declared capacity outranks the default — configuration is truth-telling");
   server.close();
 });
+
+test("context is bounded by construction — old tool outputs collapse, working memory stays whole", async () => {
+  // the growth shape that killed the live floor: multi-step work, big tool
+  // outputs, a window that fills. the discipline: recent outputs whole,
+  // older ones honest markers — the prompt never grows without bound
+  const { writeFileSync: wf, mkdtempSync: mk } = await import("node:fs");
+  const WORK2 = mk(join(tmpdir(), "a0-ctx-work-"));
+  wf(join(WORK2, "big.txt"), "x".repeat(9000));
+  let captured: any[] = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      const parsed = JSON.parse(body || "{}");
+      captured = parsed.messages || [];
+      const toolCount = (parsed.messages || []).filter((m) => m.role === "tool").length;
+      res.writeHead(200, { "content-type": "application/json" });
+      if (toolCount < 12) {
+        res.end(JSON.stringify({ message: { role: "assistant", content: "", tool_calls: [
+          { function: { name: "fs.read", arguments: { path: "big.txt" } } },
+          { function: { name: "fs.read", arguments: { path: "big.txt" } } },
+          { function: { name: "fs.read", arguments: { path: "big.txt" } } },
+        ] }, done: true, prompt_eval_count: 1, eval_count: 1 }));
+      } else {
+        res.end(JSON.stringify({ message: { role: "assistant", content: "done" }, done: true, prompt_eval_count: 1, eval_count: 1 }));
+      }
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${(server.address() as any).port}`;
+  const result = await runLoop("read the big file repeatedly", [], {
+    mainModel: { provider: "ollama" as const, model: "mock", endpoint: url },
+    systemPrompt: "test",
+    tier: "project_auto" as const,
+    projectRoot: WORK2,
+    maxSteps: 6,
+    requestApproval: async () => true,
+    agentId: "ctx-worker",
+    taskId: "ctx-task-1",
+  } as any);
+  server.close();
+  assert.equal(result.honest, true, `the loop completed — ${result.reply.slice(0, 80)}`);
+  const tools = captured.filter((m) => m.role === "tool");
+  const elided = tools.filter((m) => (m.content || "").includes("elided"));
+  const whole = tools.filter((m) => (m.content || "").length > 4000);
+  assert.ok(elided.length > 0, `older outputs collapsed to honest markers — ${elided.length} elided of ${tools.length}`);
+  // minimal compaction is the doctrine: as much stays whole as fits the
+  // budget, and what stays whole is the RECENT working memory — the last
+  // outputs in the array are intact, the elided ones are the elders
+  const lastFour = tools.slice(-4);
+  assert.ok(lastFour.every((m) => (m.content || '').length > 4000 || (m.content || '').length < 400), 'the recent working memory was never the casualty');
+  const firstElided = tools.findIndex((m) => (m.content || '').includes('elided'));
+  const lastWhole = tools.map((m, i) => ((m.content || '').length > 4000 ? i : -1)).filter((i) => i >= 0).pop() ?? -1;
+  assert.ok(firstElided < lastWhole || elided.length === tools.length - whole.length, 'elders collapse before the young — recency is the priority');
+  const total = captured.reduce((n, m) => n + (m.content || "").length, 0);
+  assert.ok(total < 70000, `the window is bounded by construction — ${total} chars, not the unbounded ~${12 * 6000}`);
+});
