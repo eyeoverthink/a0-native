@@ -142,7 +142,7 @@ function stateColor(state: string): keyof typeof ANSI {
 // to settle any of it. the registry refreshes on every board render — the
 // numbers you see are the numbers that act, never stale
 interface DecisionItem {
-  kind: "question" | "offer" | "wfchange" | "loose" | "skill" | "trust" | "review";
+  kind: "question" | "offer" | "wfchange" | "loose" | "skill" | "trust" | "review" | "idea";
   id: string;
   label: string;
   yesWord: string;
@@ -173,6 +173,10 @@ async function decideItem(item: DecisionItem, verdict: "yes" | "no" | "snooze"):
     const r: any = await api(`/factory/trust/proposals/${item.id}/decide`, "POST", { decision: yes ? "grant" : "decline" });
     return r.ok !== false ? (yes ? "granted — trust earned is trust given" : "declined honestly") : `refused: ${r.reason || r.error}`;
   }
+  if (item.kind === "idea") {
+    const r: any = await api(`/factory/ideas/${item.id}/${yes ? "do-it" : "not-now"}`, "POST", {});
+    return r.ok ? (yes ? `DRAFT mission created — nothing runs until you approve it on the board` : "on the Later shelf — stopped asking, not erased") : `refused: ${r.reason}`;
+  }
   if (item.kind === "review") {
     if (!yes) return "noted — checkless work waits in review; verify it with /yes when you've looked, or it waits honestly";
     const r: any = await api(`/factory/tasks/${item.id}/verify`, "POST", {});
@@ -182,7 +186,7 @@ async function decideItem(item: DecisionItem, verdict: "yes" | "no" | "snooze"):
 }
 
 async function renderBoard() {
-  const [board, flags, skills, facts, proposals, automation, wfChanges, looseEnds] = await Promise.all([
+  const [board, flags, skills, facts, proposals, automation, wfChanges, looseEnds, ideas] = await Promise.all([
     api("/factory/board").catch(() => null),
     api("/factory/flags").catch(() => null),
     api("/factory/skills?status=pending").catch(() => null),
@@ -191,6 +195,7 @@ async function renderBoard() {
     api("/factory/automation/offers").catch(() => null),
     api("/factory/workflow-changes?status=proposed").catch(() => null),
     api("/factory/loose-ends").catch(() => null),
+    api("/factory/ideas").catch(() => null),
   ]);
   if (!board) {
     console.log(paint("red", "  the floor is unreachable — is the daemon running?"));
@@ -283,6 +288,10 @@ async function renderBoard() {
   const reviewWaiting = (board.tasks || []).filter((t: any) => t.state === "review").slice(0, 3);
   for (const t of reviewWaiting) {
     pendingDecisions.push({ kind: "review", id: t.id, label: `in review: "${t.title.slice(0, 44)}" — checkless work waits for your eye`, yesWord: "verify", noWord: "wait" });
+  }
+  for (const idea of (ideas?.ideas || []).filter((i: any) => i.state === "ready").slice(0, 3)) {
+    const take = idea.take ? JSON.parse(idea.take) : null;
+    pendingDecisions.push({ kind: "idea", id: idea.id, label: `idea with a take: "${idea.text.slice(0, 44)}" — ${take ? `${take.verdict}, effort ${take.effort}` : "unread"}`, yesWord: "do it (drafts a mission — you still approve)", noWord: "not now" });
   }
   for (const q of openQuestions.slice(0, 4)) {
     pendingDecisions.push({ kind: "question", id: q.id, label: `question from ${q.asked_by}: "${q.question.slice(0, 60)}"`, yesWord: "", noWord: "" });

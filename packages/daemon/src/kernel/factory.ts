@@ -312,6 +312,16 @@ CREATE TABLE IF NOT EXISTS audit_risks (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS ideas (
+  id TEXT PRIMARY KEY,
+  text TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new','peeking','ready','later','done')),
+  take TEXT,
+  from_bot TEXT,
+  created_at TEXT NOT NULL,
+  decided_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS zombie_cases (
   id TEXT PRIMARY KEY,
   source TEXT NOT NULL,

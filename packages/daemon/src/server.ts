@@ -433,7 +433,46 @@ export function createDaemon() {
         return sendJson(res, 200, { ok: true, ...performanceReport() });
       }
       // the truth ledger: facts carry provenance, acceptance is the person's
-            // loose ends — the zombie hunter surfaces, the person settles
+            // the idea jar — the person drops, a bot takes, the person chooses.
+      // do-it creates a DRAFT — nothing ever executes itself
+      if (url.pathname === "/factory/ideas" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { dropIdea } = await import("./kernel/ideas.ts");
+        const result = dropIdea(String(body.text || ""), "person");
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
+      if (url.pathname === "/factory/ideas" && req.method === "GET") {
+        const { listIdeas } = await import("./kernel/ideas.ts");
+        const result = listIdeas("person");
+        return sendJson(res, 200, result);
+      }
+      const ideaLook = url.pathname.match(/^\/factory\/ideas\/([\w-]+)\/look$/);
+      if (ideaLook && req.method === "POST") {
+        // the peek: a real inference through the same path workers use — the
+        // take is strict-parsed, malformed honestly refused
+        const { takePrompt, recordTake } = await import("./kernel/ideas.ts");
+        const { factoryDb: fdb } = await import("./kernel/factory.ts");
+        const idea = fdb().prepare("SELECT * FROM ideas WHERE id = ?").get(ideaLook[1]) as any;
+        if (!idea) return sendJson(res, 404, { ok: false, error: "no such idea" });
+        fdb().prepare("UPDATE ideas SET state = 'peeking' WHERE id = ?").run(ideaLook[1]);
+        const result = await runLoop(takePrompt(idea.text), [], loopConfig("ask", process.cwd()));
+        const recorded = recordTake(ideaLook[1], result.reply);
+        if (!recorded.ok) {
+          fdb().prepare("UPDATE ideas SET state = 'new' WHERE id = ?").run(ideaLook[1]); // malformed — honestly back to new, never faked
+          return sendJson(res, 422, { ok: false, error: recorded.reason });
+        }
+        return sendJson(res, 200, { ok: true, ...recorded });
+      }
+      const ideaDecide = url.pathname.match(/^\/factory\/ideas\/([\w-]+)\/(do-it|not-now|edit)$/);
+      if (ideaDecide && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { decideIdea } = await import("./kernel/ideas.ts");
+        const decision = ideaDecide[2] === "do-it" ? "do_it" : ideaDecide[2] === "not-now" ? "not_now" : "edit";
+        const result = decideIdea(ideaDecide[1], decision as any, "person", body.text ? String(body.text) : undefined);
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
+
+      // loose ends — the zombie hunter surfaces, the person settles
       if (url.pathname === "/factory/loose-ends" && req.method === "GET") {
         const { scanFloor, listCases } = await import("./kernel/zombie.ts");
         scanFloor(); // the scan is cheap, pure, read-only — freshness on every read
