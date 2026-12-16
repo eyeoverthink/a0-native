@@ -37,6 +37,7 @@ export interface LoopResult {
   toolExecutions: { tool: string; ok: boolean; ms: number; effect: string }[];
   ms: number;
   honest: boolean; // false only if the loop could not reach inference at all
+  stopped?: string; // set when the turn ended for a structural reason — handed_back, budget — never just "the model stopped"
   failoverNotices?: string[]; // visibility is law: every model switch is said
 }
 
@@ -291,6 +292,25 @@ async function runLoopInner(userMessage: string, history: ChatMessage[], cfg: Lo
         stepEnd(actKey, toolStep, "ok");
         toolExecutions.push({ tool: tool.name, ok: true, ms: Date.now() - tExec, effect: tool.effect });
         messages.push({ role: "tool", content: JSON.stringify(output).slice(0, 6000), tool_call_id: call.id });
+        // hand-back is TERMINAL — the worker just renounced the task, the
+        // claim is already released, and every further action on it would
+        // be a ghost: incoherent work nobody owns. earned live: an entity
+        // handed back mid-turn, kept working, and its hand-in was correctly
+        // refused as a non-owner — noise and a false crash record for what
+        // was simply a turn that should have ended. the honest end is here
+        if (tool.name === "task.handback") {
+          finish();
+          return {
+            reply: "I handed this task back — the honest incapacity is recorded and the task is no longer mine. Nothing further I produce on it is work.",
+            steps,
+            toolExecutions,
+            ms: Date.now() - started,
+            tokensUsed,
+            honest: true,
+            stopped: "handed_back",
+            failoverNotices,
+          };
+        }
       } catch (e) {
         stepEnd(actKey, toolStep, "failed", String(e.message || e).slice(0, 300));
         toolExecutions.push({ tool: tool.name, ok: false, ms: Date.now() - tExec, effect: tool.effect });

@@ -1265,6 +1265,22 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
       stopped,
     };
   }
+  // handed back mid-turn: the renunciation already released the claim and
+  // the record carries it. the partial reply is not product — nothing
+  // submits, nothing crashes, no false failure row. earned live: the ghost
+  // hand-in produced 'only the owner hands in' noise plus a worker_error
+  // failure record for what was simply a hand-back completing its turn
+  if (afterWork.owner !== workerId || stopped === "handed_back") {
+    return {
+      taskId,
+      verdict: "still_review",
+      reason: "the task left the worker's hands mid-turn — the hand-back stands, the partial reply is evidence, not product",
+      workReply,
+      checkResults: [],
+      steps,
+      stopped,
+    };
+  }
   submitReview(taskId, workerId, workReply.slice(0, 300));
 
   // the system runs the approved checks itself — verification is execution

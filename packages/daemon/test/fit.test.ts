@@ -288,3 +288,64 @@ test("HDC: proven work trains the prototype — nature is what you have verifiab
   const verdict = hdcClassify("the deployment pipeline rollback procedure needs a rerun");
   assert.equal(verdict.cls, "code-wright", "verified work is nature — measurement become geometry, exactly as the doctrine says");
 });
+
+test("hand-back is TERMINAL in the loop — the turn ends, no ghost work follows", async () => {
+  // earned live: an entity handed back mid-turn, kept working, and its
+  // hand-in was refused as a ghost — noise plus a false crash record for
+  // what was simply a turn that should have ended
+  const { runLoop } = await import("../src/kernel/loop.ts");
+  const { createServer } = await import("node:http");
+  const task = createTask({ title: "terminal handback shape", acceptance: "x", createdBy: "person", taskClass: "terminal-hb" });
+  const { addCheck, promoteIfReady, claimTask } = await import("../src/kernel/factory.ts");
+  addCheck(task.id, { kind: "file_exists", spec: { path: "x" }, requestedBy: "person" });
+  promoteIfReady(task.id);
+  claimTask(task.id, "hb-worker");
+  let calls = 0;
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      calls++;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ message: { role: "assistant", content: "", tool_calls: [
+        { function: { name: "task.handback", arguments: { reason: "not my shape — honestly" } } },
+      ] }, done: true, prompt_eval_count: 1, eval_count: 1 }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${(server.address() as any).port}`;
+  const result = await runLoop("work the task", [], {
+    mainModel: { provider: "ollama", model: "mock", endpoint: url },
+    systemPrompt: "test",
+    tier: "project_auto",
+    projectRoot: process.cwd(),
+    maxSteps: 6,
+    requestApproval: async () => true,
+    agentId: "hb-worker",
+    taskId: task.id,
+  } as any);
+  server.close();
+  assert.equal(result.stopped, "handed_back", "the turn ended structurally — not by the model's discretion, by the machinery's law");
+  assert.equal(calls, 1, `exactly one inference — nothing burns after renunciation, got ${calls}`);
+  assert.ok(result.reply.includes("no longer mine"), "the reply says the truth");
+});
+
+test("the cycle never submits what the worker no longer owns — no false crash, no ghost review", async () => {
+  const { runTaskCycle, createTask: mkTask, getTask, factoryDb: fdb } = await import("../src/kernel/factory.ts");
+  const task = mkTask({ title: "mid-turn renunciation", acceptance: "x", createdBy: "person", taskClass: "midturn-hb" });
+  const { addCheck } = await import("../src/kernel/factory.ts");
+  addCheck(task.id, { kind: "file_exists", spec: { path: "x" }, requestedBy: "person" });
+  const { handbackTask } = await import("../src/kernel/fit.ts");
+  // the executor hands back mid-turn, then returns a normal-looking reply —
+  // exactly the ghost sequence the live floor produced
+  const executor = async () => {
+    handbackTask(task.id, "hb-worker2", "renounced mid-turn — honestly");
+    return { reply: "here is my work product", steps: 2, tokensUsed: 100, stopped: "handed_back" };
+  };
+  const result = await runTaskCycle(task.id, "hb-worker2", process.cwd(), executor as any);
+  assert.match(result.reason, /left the worker's hands|hand-back stands/, `honest end: ${result.reason}`);
+  const t = getTask(task.id)!;
+  assert.notEqual(t.state, "review", "nothing ghost-submits to review");
+  const crashes = fdb().prepare("SELECT COUNT(*) c FROM failures WHERE task_id = ? AND source = 'worker_crash'").get(task.id) as any;
+  assert.equal(crashes.c, 0, "no false crash record — a hand-back is not a crash");
+});
