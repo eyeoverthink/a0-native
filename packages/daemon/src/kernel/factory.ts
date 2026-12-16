@@ -312,6 +312,16 @@ CREATE TABLE IF NOT EXISTS audit_risks (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  key TEXT NOT NULL,
+  method TEXT NOT NULL,
+  path TEXT NOT NULL,
+  status INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (key, method, path)
+);
+
 CREATE TABLE IF NOT EXISTS workflow_changes (
   id TEXT PRIMARY KEY,
   task_id TEXT REFERENCES tasks(id),

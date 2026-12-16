@@ -41,7 +41,7 @@ test("redaction: failure memory never becomes a secret leak", () => {
   const dirty = "error deploying: api_key: sk-livekey12345678 was rejected by upstream";
   const clean = redact(dirty);
   assert.ok(!clean.includes("sk-livekey12345678"), "the key is redacted");
-  assert.match(clean, /REDACTED/);
+  assert.match(clean, /\[redacted\]/);
   // and storage redacts too
   const task = createTask({ title: "redact test", acceptance: "x", createdBy: "person", taskClass: "t" });
   const failure = recordFailure({ taskId: task.id, source: "check", status: "failed", output: dirty });

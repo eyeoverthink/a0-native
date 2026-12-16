@@ -104,6 +104,32 @@ function sendJson(res: ServerResponse, status: number, body: unknown) {
 export function createDaemon() {
   return createServer(async (req, res) => {
     const url = new URL(req.url || "/", `http://${HOST}:${PORT}`);
+    // idempotency: a retried mutation is not a new mutation. the key scopes
+    // to method+path; the replay is faithful and honestly marked
+    const idemKey = req.headers["idempotency-key"] as string | undefined;
+    const mutating = req.method === "POST" || req.method === "PATCH" || req.method === "DELETE";
+    if (idemKey && mutating && url.pathname.startsWith("/factory/")) {
+      const { lookupIdempotency, storeIdempotency } = await import("./kernel/idempotency.ts");
+      const hit = lookupIdempotency(idemKey, req.method!, url.pathname);
+      if (hit) {
+        res.writeHead(hit.status, { "content-type": "application/json", "access-control-allow-origin": "null", "idempotent-replayed": "true" });
+        res.end(hit.body);
+        return;
+      }
+      const origEnd = res.end.bind(res);
+      const origWriteHead = res.writeHead.bind(res);
+      let capturedStatus = 200;
+      res.writeHead = ((status: number, ...rest: any[]) => {
+        capturedStatus = status;
+        return (origWriteHead as any)(status, ...rest);
+      }) as any;
+      res.end = ((body: any) => {
+        try {
+          storeIdempotency(idemKey, req.method!, url.pathname, capturedStatus, String(body ?? ""));
+        } catch {}
+        return (origEnd as any)(body);
+      }) as any;
+    }
     try {
       if (url.pathname === "/status" && req.method === "GET") {
         return sendJson(res, 200, {

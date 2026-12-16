@@ -98,11 +98,10 @@ export function isHumanOwned(cls: FailureClass): boolean {
 
 // ———————————————————————————— recording ————————————————————————————
 
-const SECRET_PATTERN = /(api[_-]?key|secret|password|token|bearer)\s*[:=]\s*["']?[\w-]{4,}/gi;
-
-export function redact(text: string): string {
-  return text.replace(SECRET_PATTERN, "$1: [REDACTED]");
-}
+// the redactor lives in redact.ts — deep, idempotent, readable-preserving.
+// re-exported here so existing callers keep working
+export { redact } from "./redact.ts";
+import { redact } from "./redact.ts";
 
 export interface Failure {
   id: string;
