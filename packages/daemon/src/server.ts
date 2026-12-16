@@ -406,7 +406,17 @@ export function createDaemon() {
         return sendJson(res, 200, { ok: true, ...performanceReport() });
       }
       // the truth ledger: facts carry provenance, acceptance is the person's
-            const verifyQuoteMatch = url.pathname.match(/^\/factory\/facts\/([\w-]+)\/verify-quote$/);
+            const undoMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)\/undo$/);
+      if (undoMatch && req.method === "POST") {
+        try {
+          const { undoTask } = await import("./kernel/checkpoints.ts");
+          const report = undoTask(undoMatch[1], "person");
+          return sendJson(res, 200, { ok: true, ...report });
+        } catch (e) {
+          return sendJson(res, 409, { ok: false, error: String((e as Error).message).slice(0, 300) });
+        }
+      }
+      const verifyQuoteMatch = url.pathname.match(/^\/factory\/facts\/([\w-]+)\/verify-quote$/);
       if (verifyQuoteMatch && req.method === "POST") {
         const { verifyFactQuote } = await import("./kernel/truth.ts");
         const result = await verifyFactQuote(verifyQuoteMatch[1]);

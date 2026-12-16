@@ -312,6 +312,17 @@ CREATE TABLE IF NOT EXISTS audit_risks (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS checkpoints (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  workspace TEXT NOT NULL,
+  before_commit TEXT NOT NULL,
+  after_commit TEXT,
+  undone_at TEXT,
+  undo_detail TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS questions (
   id TEXT PRIMARY KEY,
   task_id TEXT NOT NULL REFERENCES tasks(id),
@@ -942,6 +953,19 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
   let steps = 0;
   let stopped: string | undefined;
   let tokensCharged = 0;
+  // the before-state: captured BEFORE the first mutation, by construction.
+  // undo never travels into a void. capture failure is visible, not fatal —
+  // but it is honest in the events either way
+  let checkpointId: string | null = null;
+  try {
+    const { checkpointBefore } = await import("./checkpoints.ts");
+    checkpointId = checkpointBefore(taskId, workspace).checkpointId;
+  } catch (e) {
+    factoryDb().prepare("INSERT INTO task_events (task_id, actor, kind, detail, created_at) VALUES (?, 'floor', 'checkpoint_failed', ?, datetime('now'))").run(
+      taskId,
+      JSON.stringify({ when: "before", error: String((e as Error).message).slice(0, 200) }),
+    );
+  }
   try {
     const currentTask = getTask(taskId)!;
     // lessons: memory the workforce cannot write — derived from the floor's
@@ -958,6 +982,18 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
   } catch (e) {
     // worker error is honest failure evidence, not a crash of the floor
     workReply = `worker errored: ${String((e as Error).message || e).slice(0, 500)}`;
+  }
+  // the after-state: the task's change set is now enumerable, exactly
+  if (checkpointId) {
+    try {
+      const { checkpointAfter } = await import("./checkpoints.ts");
+      checkpointAfter(checkpointId);
+    } catch (e) {
+      factoryDb().prepare("INSERT INTO task_events (task_id, actor, kind, detail, created_at) VALUES (?, 'floor', 'checkpoint_failed', ?, datetime('now'))").run(
+        taskId,
+        JSON.stringify({ when: "after", error: String((e as Error).message).slice(0, 200) }),
+      );
+    }
   }
   // cost accounting: measured tokens charge against the task and roll up to
   // the mission. counting happens when the call RETURNS — so a single turn
