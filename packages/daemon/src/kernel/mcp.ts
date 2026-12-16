@@ -213,12 +213,38 @@ export async function callServerTool(server: McpServer, tool: string, args: obje
 
 // the inventory bridge: external tools join under the gate. effect is honest:
 // foreign effects are unknowable — external at minimum, the floor if higher
+// the honest cache: a server's tool list is its own truth, fresh for 60
+// seconds. this is never capability-assumption — the list itself is cheap
+// truth, reachability at CALL time still fails closed, and a server that
+// dies mid-window simply errors honestly on invoke. without the window,
+// every turn of every worker respawns every server in the fleet — seconds
+// of latency bought with nothing, and the floor does not run on waste
+const listCache = new Map<string, { at: number; tools: { name: string; description: string; inputSchema: any }[] }>();
+const LIST_TTL_MS = 60_000;
+
+async function listToolsCached(server: McpServer): Promise<{ name: string; description: string; inputSchema: any }[]> {
+  const hit = listCache.get(server.name);
+  if (hit && Date.now() - hit.at < LIST_TTL_MS) return hit.tools;
+  const listed = await connectAndListTools(server, 8000).catch(() => ({ ok: false, tools: [] as any[] }));
+  if (!listed.ok) return []; // fail closed — unreachable means absent, never assumed
+  listCache.set(server.name, { at: Date.now(), tools: listed.tools });
+  return listed.tools;
+}
+
+// the cache is process-local truth — tests and the freshly-registered both
+// need a way to say "the world changed, re-read it"
+export function invalidateToolCache(name?: string): void {
+  if (name) listCache.delete(name);
+  else listCache.clear();
+}
+
 export async function bridgedTools(): Promise<{ name: string; description: string; effect: string; server: string; tool: string; inputSchema: any; execute: (input: any) => Promise<any> }[]> {
   const out: any[] = [];
   for (const server of listServers()) {
     if (!server.enabled) continue; // absent, not dormant
-    const listed = await connectAndListTools(server, 8000).catch(() => ({ ok: false, tools: [] as any[] }));
-    if (!listed.ok) continue; // fail closed — unreachable means absent, never assumed
+    const tools = await listToolsCached(server);
+    if (!tools.length) continue;
+    const listed = { ok: true, tools };
     for (const tool of listed.tools) {
       out.push({
         name: `mcp__${server.name}__${tool.name}`,
