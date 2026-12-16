@@ -52,7 +52,7 @@ test("ONLY THE PERSON ACTIVATES — executives never commit, workers never eithe
 test("ACTIVATION FLOWS WORK — the commit promotes unblocked tasks out of backlog", async () => {
   const divId = createDivision("flowtest", "test flow", "exec-flow");
   const plan = JSON.stringify([
-    { title: "flow task one", acceptance: "done", checks: [{ kind: "file_exists", spec: { path: "x.txt" } }] },
+    { title: "flow task one", acceptance: "x.txt exists with the result", checks: [{ kind: "file_exists", spec: { path: "x.txt" } }] },
     { title: "flow task two", acceptance: "done" },
   ]);
   const fakeExec = async () => ({ reply: plan, executorCalls: [] });
@@ -112,3 +112,51 @@ test("the division report cites floor truth — verified counts, not vibes", asy
 function createTaskForTest(missionId: string, createdBy: string) {
   return createTask({ title: "mission task", acceptance: "x", missionId, createdBy });
 }
+
+test("the coherence law — a check the contract never names is a trap, and traps refuse", async () => {
+  const { coherenceFailures } = await import("../src/kernel/executive.ts");
+  // the live-fire disease, exactly: checks demanded files the acceptance never mentioned
+  const trapped = [
+    { title: "scan", acceptance: "All checks pass without producing any output files.", checks: [{ kind: "file_exists", spec: { path: "board.txt" } }] },
+  ];
+  const failures = coherenceFailures(trapped as any);
+  assert.equal(failures.length, 1, "the trap is named");
+  assert.match(failures[0], /board\.txt/);
+  assert.match(failures[0], /never names/);
+  // coherent plans pass — basename mention suffices
+  const coherent = [
+    { title: "scan", acceptance: "write board.txt with the scan results", checks: [{ kind: "file_exists", spec: { path: "out/board.txt" } }] },
+  ];
+  assert.equal(coherenceFailures(coherent as any).length, 0, "naming the file anywhere coherent counts");
+  // tasks without file-checks cannot be trapped
+  const uncheckable = [{ title: "think", acceptance: "insight delivered" }];
+  assert.equal(coherenceFailures(uncheckable as any).length, 0);
+});
+
+test("incoherent plans get ONE correction pass with the incoherence named — never silent acceptance", async () => {
+  const divId = createDivision("coherence-correction", "test correction", "exec-coh");
+  let calls = 0;
+  const incoherentThenCoherent = async () => {
+    calls++;
+    if (calls === 1) {
+      return { reply: JSON.stringify([{ title: "t", acceptance: "do the thing", checks: [{ kind: "file_exists", spec: { path: "out.txt" } }] }]), steps: 1 };
+    }
+    return { reply: JSON.stringify([{ title: "t", acceptance: "write out.txt with the thing", checks: [{ kind: "file_exists", spec: { path: "out.txt" } }] }]), steps: 1 };
+  };
+  const result = await runExecutiveCycle(divId, incoherentThenCoherent as any);
+  assert.equal(result.outcome, "draft_created", "the corrected plan becomes a draft");
+  assert.equal(calls, 2, "exactly one correction pass — bounded, never a loop");
+});
+
+test("a plan incoherent even after correction REFUSES — better no mission than doomed workers", async () => {
+  const divId = createDivision("coherence-refusal", "test refusal", "exec-ref");
+  const alwaysIncoherent = async () => ({
+    reply: JSON.stringify([{ title: "t", acceptance: "vague vibes", checks: [{ kind: "file_exists", spec: { path: "secret.txt" } }] }]),
+    steps: 1,
+  });
+  const result = await runExecutiveCycle(divId, alwaysIncoherent as any);
+  assert.equal(result.outcome, "plan_refused");
+  assert.match(result.reason, /incoherent/);
+  assert.match(result.reason, /secret\.txt/, "the refusal names the trap");
+  assert.equal(result.taskIds.length, 0, "nothing is created");
+});

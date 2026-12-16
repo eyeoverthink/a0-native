@@ -127,6 +127,27 @@ export function parsePlan(raw: string): { tasks: PlannedTask[]; error?: string }
   return { tasks };
 }
 
+// the coherence law: a file-check the contract never mentions is a trap — the
+// worker cannot know to produce a file the acceptance never names. the check
+// and the contract are one instrument, written in two places; when they
+// disagree the plan is incoherent, and incoherence is not a risk to accept —
+// it is the certain failure of honest work verified against a secret.
+export function coherenceFailures(tasks: PlannedTask[]): string[] {
+  const failures: string[] = [];
+  for (const t of tasks) {
+    for (const c of t.checks ?? []) {
+      if (!["file_exists", "file_contains", "file_sha256"].includes(c.kind)) continue;
+      const p = (c.spec as any)?.path;
+      if (typeof p !== "string" || !p) continue;
+      const base = p.split("/").pop()!;
+      if (!t.acceptance.includes(p) && !(base && t.acceptance.includes(base))) {
+        failures.push(`"${t.title}" checks ${p} — but its acceptance never names that file, so no worker can know to write it`);
+      }
+    }
+  }
+  return failures;
+}
+
 export function divisionTruth(divisionName?: string): string {
   const tasks = listTasks({ limit: 200 });
   const flags = openFlags() as any[];
@@ -169,6 +190,7 @@ export function executivePrompt(division: { name: string; goal: string }, truth:
     `- checks verify OUTPUTS your workers will produce, never inputs. a check for an input file's existence verifies nothing about the work`,
     `- you do not know what input artifacts exist. if the mission needs specific inputs, say so in the task's acceptance text — the person reads it before committing, and provides them or refuses`,
     `- WORKSPACE PHYSICS: all workers share ONE folder — the mission workspace is their working directory. files land where workers write them, at the root or in subfolders they choose. there is no per-worker directory structure — paths like "<worker>/workspace/file" are fiction. check paths are simple relative names: "report.txt", "analysis/imports.txt"`,
+    `- the acceptance text is the worker's ONLY instruction. every file a check verifies must be named there, with its required contents — "write report.txt containing the scan results". a check the acceptance never mentions is a trap: the worker cannot produce a file it was never told to write, and such plans are refused as incoherent`,
     `- workers write files and report through evidence. a mission whose checks cannot be satisfied by files workers write is a mission designed to fail — design verification you would pass`,
     ``,
     `Reply with ONLY the JSON array. Your plan is a DRAFT — the person decides whether it runs.`,
@@ -198,9 +220,52 @@ export async function runExecutiveCycle(divisionId: string, execute: LoopExecuto
   } catch (e) {
     return { divisionId, taskIds: [], outcome: "error", reason: `executive inference failed honestly: ${(e as Error).message.slice(0, 200)}` };
   }
-  const { tasks, error } = parsePlan(raw);
+  let { tasks, error } = parsePlan(raw);
   if (error) {
     return { divisionId, taskIds: [], outcome: "plan_refused", reason: error, rawPlan: raw.slice(0, 500) };
+  }
+  // the transmuter's correction loop, applied to planning: incoherent plans
+  // feed back ONCE with their incoherence named — bounded self-correction,
+  // never hallucinated continuation. a plan still incoherent after being
+  // told exactly why is refused, because shipping it dooms honest workers.
+  let incoherent = coherenceFailures(tasks);
+  if (incoherent.length) {
+    try {
+      const feedback = await execute(
+        prompt +
+          `\n\nYOUR PREVIOUS PLAN WAS INCOHERENT — the contract and its checks disagreed:\n` +
+          incoherent.map((f) => `- ${f}`).join("\n") +
+          `\nRewrite the whole plan. every file a check verifies must be named, with its required contents, in that task's acceptance text. reply with ONLY the JSON array.`,
+        process.cwd(),
+      );
+      const replanned = parsePlan(feedback.reply);
+      if (!replanned.error) {
+        const stillIncoherent = coherenceFailures(replanned.tasks);
+        if (!stillIncoherent.length) {
+          tasks = replanned.tasks;
+          incoherent = [];
+        } else {
+          return {
+            divisionId,
+            taskIds: [],
+            outcome: "plan_refused",
+            reason: `plan incoherent even after correction: ${stillIncoherent[0]}${stillIncoherent.length > 1 ? ` (+${stillIncoherent.length - 1} more)` : ""} — refusing rather than dooming workers to secret verification`,
+            rawPlan: feedback.reply.slice(0, 500),
+          };
+        }
+      }
+    } catch {
+      // the correction pass failing honestly leaves the original verdict
+    }
+    if (incoherent.length) {
+      return {
+        divisionId,
+        taskIds: [],
+        outcome: "plan_refused",
+        reason: `plan incoherent: ${incoherent[0]}${incoherent.length > 1 ? ` (+${incoherent.length - 1} more)` : ""} — refusing rather than dooming workers to secret verification`,
+        rawPlan: raw.slice(0, 500),
+      };
+    }
   }
   const missionId = createMission({ title: `${division.name}: planned mission`, goal: division.goal, createdBy: division.executive });
   const taskIds: string[] = [];
