@@ -18,6 +18,10 @@ export interface LoopConfig {
   // the approval callback: the daemon wires this to the operator's UI.
   // in tests it is the harness. it must answer true/false — no answer is false.
   requestApproval: (question: string) => Promise<boolean>;
+  // the profile boundary: when set, ONLY these tools exist for this session.
+  // not "hidden from the model" — nonexistent. enforced at declaration AND
+  // at execution, because a model can guess names it was never shown.
+  allowedTools?: string[] | null;
 }
 
 export interface LoopResult {
@@ -39,7 +43,9 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
   ];
 
   const { tools } = await import("./tools.ts");
-  const declarations = tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
+  const declarations = tools
+    .filter((t) => !cfg.allowedTools || cfg.allowedTools.includes(t.name))
+    .map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
 
   let steps = 0;
   // enforcement machinery, not instruction: once an identical call (tool +
@@ -71,7 +77,8 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
     messages.push({ role: "assistant", content: result.content, tool_calls: result.toolCalls });
     for (const call of result.toolCalls) {
       const tool = getTool(call.name);
-      if (!tool) {
+      const outsideProfile = cfg.allowedTools && !cfg.allowedTools.includes(call.name);
+      if (!tool || outsideProfile) {
         messages.push({ role: "tool", content: `error: no such tool '${call.name}' — it does not exist, do not invent it`, tool_call_id: call.id });
         continue;
       }

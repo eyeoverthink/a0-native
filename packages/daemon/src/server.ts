@@ -11,6 +11,7 @@ import { runLoop, type LoopConfig } from "./kernel/loop.ts";
 import { spawnSubagent } from "./kernel/subagent.ts";
 import type { ChatMessage } from "./kernel/router.ts";
 import type { Tier } from "./kernel/permissions.ts";
+import { composeSystemPrompt } from "./kernel/profiles.ts";
 
 const PORT = Number(process.env.A0_PORT || 7777);
 const HOST = "127.0.0.1"; // loopback — doctrine, not default
@@ -74,14 +75,16 @@ function answerApproval(id: string, approved: boolean): boolean {
   return true;
 }
 
-function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Promise<boolean>): LoopConfig {
+function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Promise<boolean>, profileId?: string): LoopConfig {
+  const composed = composeSystemPrompt(loadSystemPrompt(), profileId);
   return {
     mainModel: { provider: "ollama", model: cfg.mainModel },
-    systemPrompt: loadSystemPrompt(),
+    systemPrompt: composed.prompt,
     tier,
     projectRoot,
     maxSteps: 8,
     requestApproval: approve || brokerApproval,
+    allowedTools: composed.profile?.defaultTools || null,
   };
 }
 
@@ -121,7 +124,7 @@ export function createDaemon() {
         const history = sessions.get(sessionId) || [];
         // the approval broker is live for every request — the operator answers
         // cards through /approvals while the loop awaits. fail closed on silence.
-        const result = await runLoop(message, history, loopConfig(tier, projectRoot));
+        const result = await runLoop(message, history, loopConfig(tier, projectRoot, undefined, body.profile ? String(body.profile) : undefined));
         history.push({ role: "user", content: message }, { role: "assistant", content: result.reply });
         if (history.length > 30) history.splice(0, history.length - 30);
         sessions.set(sessionId, history);
