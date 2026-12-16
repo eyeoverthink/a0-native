@@ -143,7 +143,7 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 ## 5. What exists vs what must be built — the honest gap map
 
-*Updated after the extraction-completion sessions — every pillar below is REAL, law-tested, most live-proven. 249/249 tests at last full-suite verification. The factory is running machinery, not a direction.*
+*Updated after the autonomy sessions — every pillar below is REAL, law-tested, most live-proven. 319/319 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live. The factory is running machinery, not a direction.*
 
 | factory element | exists today | where | status |
 |---|---|---|---|
@@ -178,14 +178,23 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 | ask_user questions | ✅ **BUILT** | a0-native questions.ts | workers ask instead of guessing; system-driven needs_you; settlement resumes; answers reach the work; owner continuity |
 | quote verification (cite) | ✅ **BUILT** | a0-native cite.ts + citefetch.ts | kwant's cite.rs ported byte-exact; live-page verification, redirect hygiene, fabrication signals |
 | checkpoints + surgical undo | ✅ **BUILT** | a0-native checkpoints.ts | before-state mandatory; undo restores exactly what the task changed; changed-since never clobbered |
+| **THE MISSION RUNNER** | ✅ **UNPUMPED-LIVE-PROVEN** | a0-native runner.ts | the board moves itself — bounded concurrency, honest ownership, backoff as law, the tick never crashing. factory-unpumped-live.mjs: 7/7 with the real model |
+| routines as factory work | ✅ **BUILT** | a0-native cron.ts | scheduled work ON the floor: board tasks, pre-approved checks, verification, measured cost — the shadow system eliminated |
+| routines with Undo | ✅ **BUILT** | a0-native cron.ts | soft delete, 30-day honestly-bounded window, class/checks survive the trash and return |
+| automation discovery | ✅ **BUILT** | a0-native discovery.ts | the pure miner: arithmetic cadence, named gates, never learns from itself, NOTHING without Accept, dismissal cools off 30 days |
+| workflow changes | ✅ **BUILT** | a0-native workflow.ts | optimistic concurrency as law: before-state measured by the system, staleness invalidates honestly, applied once, person-only |
+| deep redaction | ✅ **BUILT** | a0-native redact.ts | kwant's doctrine: labels/flags/JSON/headers/URLs/prefixes/generated-look, idempotent by construction, readability survives |
+| idempotency keys | ✅ **BUILT** | a0-native idempotency.ts | the double-create attack fails: byte-faithful replay, honestly marked, scoped to method+path, offered never imposed |
+| MCP bridge | ✅ **BUILT** | a0-native mcp.ts | external capability under the same law: person-only registration, fail closed at every step, foreign effects never optimistic, real wire protocol in tests |
+| backoff-aware recovery | ✅ **BUILT** | a0-native runner.ts | the hot loop killed: freshly failed work waits the schedule — recovery, not noise |
 
 ### genuinely future depth
 
 - dry-run replay in scratch folders (kwant foundry §19's deepest machinery — the person's review is currently the gate, evidence-cited; replay would add machine-generated evidence)
-- routines with Undo (cron-depth: scheduled work that can reverse itself)
-- workflow_propose with before-state conditions (kwant's proposal-depth: composition gated on the world being as expected)
-- hand-off/carry-on recovery depth, dev-mode, frontend surfaces, life-sources, browser tools, MCP per-server risk floors — kwant extraction second-pass items
+- hand-off/carry-on recovery depth, dev-mode, frontend surfaces, life-sources, browser tools — kwant extraction second-pass items
 - cost attribution in the performance market (USD pricing per model observation)
+- per-tool effect inference for MCP (foreign tools are currently all irreversible-class — honest but coarse; richer classification needs evidence, not optimism)
+- mission folders as first-class workspaces (unpumped work currently lands in the daemon root — coherent, but kwant's per-mission isolation is deeper)
 
 ---
 
