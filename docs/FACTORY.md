@@ -143,7 +143,7 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 ## 5. What exists vs what must be built — the honest gap map
 
-*Updated through the operator-surface sessions — every pillar below is REAL, law-tested, most live-proven. 370/370 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live, repeatedly. The factory is running machinery, not a direction.*
+*Updated through the operator-surface sessions — every pillar below is REAL, law-tested, most live-proven. 378/378 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live, repeatedly. The factory is running machinery, not a direction.*
 
 | factory element | exists today | where | status |
 |---|---|---|---|
@@ -175,7 +175,7 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 | autofix | ✅ **BUILT** | a0-native autofix.ts | deterministic failure classification, human-owned classes never retried, recovery budget % |
 | goals | ✅ **BUILT** | a0-native goals.ts | keep-this-true monitoring, bounded remediation, conflict freeze, exhaustion honest |
 | waiting checks | ✅ **BUILT** | a0-native factory.ts runCheck | exit 75 third verdict — patience costs nothing, ends honestly, never verifies |
-| ask_user questions | ✅ **BUILT** | a0-native questions.ts | workers ask instead of guessing; system-driven needs_you; settlement resumes; answers reach the work; owner continuity |
+| ask_user questions | ✅ **LIVE-PROVEN** | a0-native questions.ts | **6/6 live: ask → answer → resume → verified, real model, unguessable token** — workers ask instead of guessing; system-side task identity; the runner drives continuations; owner continuity |
 | quote verification (cite) | ✅ **BUILT** | a0-native cite.ts + citefetch.ts | kwant's cite.rs ported byte-exact; live-page verification, redirect hygiene, fabrication signals |
 | checkpoints + surgical undo | ✅ **BUILT** | a0-native checkpoints.ts | before-state mandatory; undo restores exactly what the task changed; changed-since never clobbered |
 | **THE MISSION RUNNER** | ✅ **UNPUMPED-LIVE-PROVEN** | a0-native runner.ts | the board moves itself — bounded concurrency, honest ownership, backoff as law, the tick never crashing. factory-unpumped-live.mjs: 7/7 with the real model |
@@ -209,7 +209,7 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 - cost attribution in the performance market (USD pricing per model observation)
 - per-tool effect inference for MCP (foreign tools are currently all irreversible-class — honest but coarse; richer classification needs evidence, not optimism)
 - payments floor depth — irreversibles already always-card; payment-specific detection would sharpen surfacing, not law
-- the ask/answer live arc: machinery law-proven; small-model discretion to actually ASK is a model-depth boundary, honestly measured in the live-fire, not a machinery gap
+- ~~the ask/answer live arc~~ **CLOSED — LIVE-PROVEN 6/6**: the investigation found machinery bugs, not model discretion — task.ask unreachable (model-supplied taskId the worker never knows), the resume deadlock (settlement→working, but the runner only scanned ready), crashes masquerading as submissions. all fixed, law-tested, live-proven: ask → answer → resume → verified, real model, unguessable token in the artifact
 
 ---
 
