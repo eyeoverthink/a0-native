@@ -382,6 +382,68 @@ export const tools: Tool[] = [
     },
   },
   {
+    name: "mission.plan",
+    description:
+      "Propose a mission: a goal broken into tasks with acceptance criteria and checks. Creates a DRAFT — nothing runs until the person approves it on the board. You can organize work; you cannot commit it. At most 30 tasks. Effect: write (floor state).",
+    effect: "write",
+    internal: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        goal: { type: "string" },
+        tasks: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              acceptance: { type: "string" },
+              owner: { type: "string" },
+              dependsOn: { type: "number" },
+              checks: { type: "array" },
+            },
+            required: ["title"],
+          },
+        },
+      },
+      required: ["title", "goal", "tasks"],
+    },
+    execute: async (input, ctx) => {
+      const { createMission } = await import("./executive.ts");
+      const { createTask, addCheck } = await import("./factory.ts");
+      const planner = ctx?.agentId || "bot";
+      const title = String(input.title || "").slice(0, 200);
+      const goal = String(input.goal || "").slice(0, 2000);
+      const items = Array.isArray(input.tasks) ? input.tasks.slice(0, 30) : [];
+      if (!title || !items.length) throw Error("a mission needs a title and at least one task — empty plans organize nothing");
+      const missionId = createMission({ title, goal, createdBy: planner });
+      const ids: string[] = [];
+      for (const item of items) {
+        const dependsOn = Number.isInteger(item.dependsOn) && ids[item.dependsOn as number] ? [ids[item.dependsOn as number]] : [];
+        const task = createTask({
+          title: String(item.title || "").slice(0, 200),
+          acceptance: String(item.acceptance || "").slice(0, 1000),
+          createdBy: planner,
+          missionId,
+          suggestedOwner: item.owner ? String(item.owner).slice(0, 60) : undefined,
+          dependsOn,
+          taskClass: "mission",
+        });
+        for (const c of Array.isArray(item.checks) ? (item.checks as any[]).slice(0, 10) : []) {
+          if (c && typeof c.kind === "string") addCheck(task.id, { kind: c.kind, spec: c.spec || {}, requestedBy: planner });
+        }
+        ids.push(task.id);
+      }
+      return {
+        missionId,
+        tasks: ids.length,
+        status: "draft",
+        note: "DRAFT — nothing runs until the person approves it on the board. you organized the work; committing it is theirs",
+      };
+    },
+  },
+  {
     name: "workflow.propose",
     description:
       "Propose a permanent change to a task's contract — check spec, acceptance, or max attempts. The system reads the current state ITSELF and binds your proposal to it; the person decides; if the world moves before approval, the proposal goes stale and nothing is written. You can propose repair; you cannot apply it. Effect: write (floor state).",
