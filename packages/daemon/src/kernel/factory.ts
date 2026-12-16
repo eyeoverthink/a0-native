@@ -250,6 +250,31 @@ CREATE TABLE IF NOT EXISTS component_runs (
 CREATE TRIGGER IF NOT EXISTS component_runs_no_update BEFORE UPDATE ON component_runs BEGIN SELECT RAISE(ABORT, 'component_runs is append-only — execution evidence cannot be rewritten'); END;
 CREATE TRIGGER IF NOT EXISTS component_runs_no_delete BEFORE DELETE ON component_runs BEGIN SELECT RAISE(ABORT, 'component_runs is append-only — execution evidence cannot be erased'); END;
 
+-- the swarm auditor: adversarial review as structure, never state-moving
+CREATE TABLE IF NOT EXISTS audits (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  challenger TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open','challenged','rebutted')),
+  challenged_at TEXT,
+  rebutted_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_risks (
+  id TEXT PRIMARY KEY,
+  audit_id TEXT NOT NULL REFERENCES audits(id),
+  risk TEXT NOT NULL,
+  evidence TEXT NOT NULL,
+  evidence_ids TEXT NOT NULL DEFAULT '[]',
+  stance TEXT NOT NULL CHECK (stance IN ('open','disputed','accepted','closed')),
+  rebuttal TEXT,
+  rebuttal_evidence TEXT,
+  closed_by TEXT,
+  closed_at TEXT,
+  created_at TEXT NOT NULL
+);
+
 -- truth: provenance-aware memory, information-flow control
 CREATE TABLE IF NOT EXISTS facts (
   id TEXT PRIMARY KEY,

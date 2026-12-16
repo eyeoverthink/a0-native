@@ -377,6 +377,42 @@ export const tools: Tool[] = [
       return { level: currentLevel(w, c), scorecard: scorecard(w, c), eligibility: eligibility(w, c) };
     },
   },
+  {
+    name: "audit.challenge",
+    description:
+      "Raise risks on an audit you are the challenger for. Every risk MUST cite what you looked at and what you saw — evidenceless risks are refused. Your challenge never verifies or fails anything: only outcome checks verify. Effect: write (floor state).",
+    effect: "write",
+    internal: true,
+    inputSchema: {
+      type: "object",
+      properties: { auditId: { type: "string" }, risks: { type: "array" } },
+      required: ["auditId", "risks"],
+    },
+    execute: async (input) => {
+      const { raiseRisks } = await import("./auditor.ts");
+      const result = raiseRisks(String(input.auditId), input.risks as any[]);
+      if (!result.ok) throw Error(result.reason);
+      return result;
+    },
+  },
+  {
+    name: "audit.rebut",
+    description:
+      "Answer risks on an audit of your work — disputed (evidence required) or accepted. Your answer never verifies the task; the person decides what risks mean. Effect: write (floor state).",
+    effect: "write",
+    internal: true,
+    inputSchema: {
+      type: "object",
+      properties: { auditId: { type: "string" }, answers: { type: "array" } },
+      required: ["auditId", "answers"],
+    },
+    execute: async (input) => {
+      const { rebut } = await import("./auditor.ts");
+      const result = rebut(String(input.auditId), input.answers as any[]);
+      if (!result.ok) throw Error(result.reason);
+      return result;
+    },
+  },
 ];
 
 export function getTool(name: string): Tool | undefined {

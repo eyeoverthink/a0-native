@@ -271,6 +271,27 @@ export function createDaemon() {
         const result = await runFoundry(executor);
         return sendJson(res, 200, { ok: true, ...result });
       }
+      // the swarm auditor: adversarial review that never moves state
+      const auditOpenMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)\/audit$/);
+      if (auditOpenMatch && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        if (!body.challenger) return sendJson(res, 400, { ok: false, error: "challenger required" });
+        const { openAudit } = await import("./kernel/auditor.ts");
+        const result = openAudit(auditOpenMatch[1], String(body.challenger));
+        return sendJson(res, result.ok ? 200 : 409, { ...result });
+      }
+      const auditViewMatch = url.pathname.match(/^\/factory\/audits\/([\w-]+)$/);
+      if (auditViewMatch && req.method === "GET") {
+        const { auditView } = await import("./kernel/auditor.ts");
+        const view = auditView(auditViewMatch[1]);
+        return sendJson(res, view ? 200 : 404, view ? { ok: true, ...view } : { ok: false, error: "no such audit" });
+      }
+      const riskCloseMatch = url.pathname.match(/^\/factory\/risks\/([\w-]+)\/close$/);
+      if (riskCloseMatch && req.method === "POST") {
+        const { closeRisk } = await import("./kernel/auditor.ts");
+        const result = closeRisk(riskCloseMatch[1], "person");
+        return sendJson(res, result.ok ? 200 : 409, { ...result });
+      }
       // L2 components: the composable inventory, execution-verified
       if (url.pathname === "/factory/components" && req.method === "GET") {
         const { listComponents, listWorkflows, seedComponents } = await import("./kernel/components.ts");
