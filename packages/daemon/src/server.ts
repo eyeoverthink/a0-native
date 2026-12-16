@@ -445,7 +445,26 @@ export function createDaemon() {
         return sendJson(res, 200, { ok: true, ...performanceReport() });
       }
       // the truth ledger: facts carry provenance, acceptance is the person's
-            // the idea jar — the person drops, a bot takes, the person chooses.
+            // the vault — write-only secrets. routes store, list NAMES, delete.
+      // a route returning a value does not exist, by construction
+      if (url.pathname === "/factory/vault" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { storeSecret } = await import("./kernel/vault.ts");
+        const result = storeSecret(String(body.name || ""), String(body.value || ""), "person");
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, reason: result.reason });
+      }
+      if (url.pathname === "/factory/vault" && req.method === "GET") {
+        const { listSecretNames, exposureReport } = await import("./kernel/vault.ts");
+        return sendJson(res, 200, { ok: true, names: listSecretNames(), exposure: exposureReport() });
+      }
+      const vaultDelete = url.pathname.match(/^\/factory\/vault\/([\w.-]+)$/);
+      if (vaultDelete && req.method === "DELETE") {
+        const { deleteSecret } = await import("./kernel/vault.ts");
+        const result = deleteSecret(vaultDelete[1], "person");
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, reason: result.reason });
+      }
+
+      // the idea jar — the person drops, a bot takes, the person chooses.
       // do-it creates a DRAFT — nothing ever executes itself
       if (url.pathname === "/factory/ideas" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}");

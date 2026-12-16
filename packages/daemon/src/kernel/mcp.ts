@@ -23,17 +23,19 @@
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { factoryDb } from "./factory.ts";
+import { resolveEnvRefs } from "./vault.ts";
 
 export interface McpServer {
   id: string;
   name: string;
   command: string;
   args: string[];
+  env?: Record<string, any>; // REFERENCES to vault secrets, never values — resolution is spawn-time, system-side
   floor: "external" | "payment";
   enabled: boolean;
 }
 
-export function registerServer(input: { name: string; command: string; args?: string[]; floor?: McpServer["floor"]; actor: string }): { ok: boolean; reason: string; id?: string } {
+export function registerServer(input: { name: string; command: string; args?: string[]; env?: Record<string, any>; floor?: McpServer["floor"]; actor: string }): { ok: boolean; reason: string; id?: string } {
   if (input.actor !== "person") {
     return { ok: false, reason: "only the person registers capability sources — a bot that could register servers could grant itself anything" };
   }
@@ -41,12 +43,22 @@ export function registerServer(input: { name: string; command: string; args?: st
   if (!input.command?.trim()) return { ok: false, reason: "a server needs a command" };
   const db = factoryDb();
   if (db.prepare("SELECT 1 FROM mcp_servers WHERE name = ?").get(input.name)) return { ok: false, reason: `a server named '${input.name}' already exists` };
+  // the env law: values that look like secrets are REFUSED in config —
+  // the vault holds them, config holds references. a plaintext-looking
+  // value is fine (honest non-secret); a key-shaped value is not
+  const envSpec = input.env || {};
+  for (const [k, v] of Object.entries(envSpec)) {
+    if (typeof v === "string" && /^(sk-|ghp_|xai-|AKIA|xox[baprs]-)/.test(v)) {
+      return { ok: false, reason: `'${k}' looks like a secret — store it in the vault (POST /factory/vault/${k.toLowerCase()}) and reference it as { secret: "name" }. secrets never live in config` };
+    }
+  }
   const id = randomUUID();
-  db.prepare("INSERT INTO mcp_servers (id, name, command, args, floor, enabled, registered_by, created_at) VALUES (?,?,?,?,?,1,'person', datetime('now'))").run(
+  db.prepare("INSERT INTO mcp_servers (id, name, command, args, env, floor, enabled, registered_by, created_at) VALUES (?,?,?,?,?,?,1,'person', datetime('now'))").run(
     id,
     input.name,
     input.command,
     JSON.stringify(input.args || []),
+    JSON.stringify(envSpec),
     input.floor || "external",
   );
   return { ok: true, reason: `registered — tools join the inventory as external-or-higher, under the same gate as everything`, id };
@@ -60,6 +72,7 @@ export function listServers(): McpServer[] {
     args: JSON.parse(r.args || "[]"),
     floor: r.floor,
     enabled: !!r.enabled,
+    env: JSON.parse(r.env || "{}"),
   }));
 }
 
@@ -91,8 +104,16 @@ class McpConnection {
   private nextId = 1;
   private killed = false;
 
-  constructor(command: string, args: string[]) {
-    this.proc = spawn(command, args, { stdio: ["pipe", "pipe", "ignore"] });
+  constructor(command: string, args: string[], envSpec?: Record<string, any>) {
+    // secrets reach the process as spawn-time env ONLY — resolved system-side,
+    // never through prompts, tools, logs or argv. missing secrets fail closed
+    let env: Record<string, string> | undefined;
+    if (envSpec && Object.keys(envSpec).length) {
+      const resolved = resolveEnvRefs(envSpec);
+      if (resolved.missing.length) throw Error(`secret(s) not in the vault: ${resolved.missing.join(", ")} — failing closed, never empty-string-into-use`);
+      env = { ...process.env, ...resolved.env } as Record<string, string>;
+    }
+    this.proc = spawn(command, args, { stdio: ["pipe", "pipe", "ignore"], env });
     this.proc.stdout!.on("data", (chunk) => {
       this.buffer += chunk.toString();
       let idx: number;
@@ -157,7 +178,7 @@ class McpConnection {
 
 // connect, handshake, list tools — fail closed at every step
 export async function connectAndListTools(server: McpServer, timeoutMs = 10000): Promise<{ ok: boolean; tools: { name: string; description: string; inputSchema: any }[]; error?: string }> {
-  const conn = new McpConnection(server.command, server.args);
+  const conn = new McpConnection(server.command, server.args, server.env);
   try {
     await conn.call(
       "initialize",
@@ -177,7 +198,7 @@ export async function connectAndListTools(server: McpServer, timeoutMs = 10000):
 // call a tool on a server — one connection per call (honest resource use:
 // no pooled connections to leak or stale). timeout fails closed.
 export async function callServerTool(server: McpServer, tool: string, args: object, timeoutMs = 30000): Promise<{ ok: boolean; result?: any; error?: string }> {
-  const conn = new McpConnection(server.command, server.args);
+  const conn = new McpConnection(server.command, server.args, server.env);
   try {
     await conn.call("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "a0-native", version: "0.1" } }, 10000);
     conn.notify("notifications/initialized", {});
