@@ -129,6 +129,73 @@ async function sendChat(message: string) {
   console.log();
 }
 
+
+// ———————————————————————————— the factory board ————————————————————————————
+// the feel extraction made real: done-means-checked visible at a glance,
+// waiting-on-you in one place, plain language, nothing hidden.
+
+function stateColor(state: string): keyof typeof ANSI {
+  return state === "verified" ? "green" : state === "failed" || state === "cancelled" ? "red" : state === "review" ? "yellow" : state === "working" ? "cyan" : "dim";
+}
+
+async function renderBoard() {
+  const [board, flags, skills, facts, proposals] = await Promise.all([
+    api("/factory/board").catch(() => null),
+    api("/factory/flags").catch(() => null),
+    api("/factory/skills?status=pending").catch(() => null),
+    api("/factory/facts").catch(() => null),
+    api("/factory/trust/proposals").catch(() => null),
+  ]);
+  if (!board) {
+    console.log(paint("red", "  the floor is unreachable — is the daemon running?"));
+    return;
+  }
+  const line = "─".repeat(64);
+  console.log(paint("dim", `  ${line}`));
+  console.log(paint("bold", "  THE FACTORY FLOOR") + paint("dim", " — done means checked, never claimed"));
+  console.log(paint("dim", `  ${line}`));
+
+  // the states that matter, in plain language
+  const c = board.counts || {};
+  const summary: string[] = [];
+  if (c.verified) summary.push(paint("green", `${c.verified} proven`));
+  if (c.review) summary.push(paint("yellow", `${c.review} waiting for checks`));
+  if (c.working) summary.push(paint("cyan", `${c.working} being worked`));
+  if (c.ready) summary.push(`${c.ready} ready`);
+  if (c.backlog) summary.push(paint("dim", `${c.backlog} in backlog`));
+  if (c.failed) summary.push(paint("red", `${c.failed} failed honestly`));
+  if (c.blocked) summary.push(paint("red", `${c.blocked} blocked`));
+  console.log("  " + (summary.join(paint("dim", " · ")) || paint("dim", "the board is empty — put work on it")));
+  console.log();
+
+  // the cards themselves, most recent first, honest states colored
+  const tasks = (board.tasks || []).slice(0, 10);
+  for (const t of tasks) {
+    const color = stateColor(t.state);
+    const owner = t.owner ? paint("dim", ` ← ${t.owner}`) : "";
+    console.log(`  ${paint(color, "●")} ${t.title.slice(0, 48).padEnd(48)} ${paint(color, t.state)}${owner}`);
+  }
+  if ((board.tasks || []).length > 10) console.log(paint("dim", `  …and ${board.tasks.length - 10} more`));
+
+  // WAITING ON YOU — the inbox, in one place
+  const waiting: string[] = [];
+  if (flags?.flags?.length) waiting.push(paint("yellow", `  ⚠ ${flags.flags.length} drift flag(s) — proven work whose evidence changed. /flags`));
+  if (skills?.skills?.length) waiting.push(paint("yellow", `  ⚠ ${skills.skills.length} skill(s) the workforce proposed — your review. /skills`));
+  if (proposals?.proposals?.length) waiting.push(paint("yellow", `  ⚠ ${proposals.proposals.length} trust proposal(s) — workers asking for earned capability`));
+  const unconfirmed = (facts?.facts || []).filter((f: any) => f.trust === "outside" && f.status === "proposed");
+  if (unconfirmed.length) waiting.push(paint("yellow", `  ⚠ ${unconfirmed.length} fact(s) from outside text — unconfirmed until you accept`));
+  const disputed = (facts?.facts || []).filter((f: any) => f.status === "disputed");
+  if (disputed.length) waiting.push(paint("red", `  ✗ ${disputed.length} disputed fact(s) — contradiction only you can settle`));
+  console.log();
+  if (waiting.length) {
+    console.log(paint("bold", "  WAITING ON YOU:"));
+    for (const w of waiting) console.log(w);
+  } else {
+    console.log(paint("green", "  nothing waiting on you — the floor is clean"));
+  }
+  console.log(paint("dim", `  ${line}`));
+}
+
 async function main() {
   console.log(paint("bold", "a0-native") + paint("dim", " — operator console"));
   console.log(paint("dim", `  daemon: ${DAEMON} | session: ${state.sessionId}`));
@@ -139,7 +206,7 @@ async function main() {
   } catch {
     console.log(paint("red", "  ○ daemon unreachable") + paint("dim", " — start it: node packages/daemon/src/server.ts"));
   }
-  console.log(paint("dim", "  /tier ask|project_auto|full_agency · /root <path> · /status · /quit"));
+  console.log(paint("dim", "  /board — the factory floor · /tier ask|project_auto|full_agency · /root <path> · /status · /quit"));
   console.log();
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -172,6 +239,11 @@ async function main() {
       clearInterval(poller);
       rl.close();
       process.exit(0);
+    }
+    if (text === "/board" || text === "/factory") {
+      await renderBoard();
+      rl.prompt();
+      return;
     }
     if (text === "/status") {
       const s = await api("/status").catch(() => null);
