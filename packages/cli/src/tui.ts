@@ -151,7 +151,7 @@ function stateColor(state: string): keyof typeof ANSI {
 // to settle any of it. the registry refreshes on every board render — the
 // numbers you see are the numbers that act, never stale
 interface DecisionItem {
-  kind: "question" | "offer" | "wfchange" | "loose" | "skill" | "trust" | "review" | "idea";
+  kind: "question" | "offer" | "wfchange" | "loose" | "skill" | "trust" | "review" | "idea" | "crystal";
   id: string;
   label: string;
   yesWord: string;
@@ -186,6 +186,10 @@ async function decideItem(item: DecisionItem, verdict: "yes" | "no" | "snooze"):
     const r: any = await api(`/factory/ideas/${item.id}/${yes ? "do-it" : "not-now"}`, "POST", {});
     return r.ok ? (yes ? `DRAFT mission created — nothing runs until you approve it on the board` : "on the Later shelf — stopped asking, not erased") : `refused: ${r.reason}`;
   }
+  if (item.kind === "crystal") {
+    const r: any = await api(`/factory/crystal/proposals/${item.id}/${yes ? "approve" : "refuse"}`, "POST", {});
+    return r.ok ? (yes ? "crystallized — the class runs free from now on; the rent is ended" : "refused honestly — 30-day cooldown, the economy never nags") : `refused: ${r.reason}`;
+  }
   if (item.kind === "review") {
     if (!yes) return "noted — checkless work waits in review; verify it with /yes when you've looked, or it waits honestly";
     const r: any = await api(`/factory/tasks/${item.id}/verify`, "POST", {});
@@ -195,7 +199,7 @@ async function decideItem(item: DecisionItem, verdict: "yes" | "no" | "snooze"):
 }
 
 async function renderBoard() {
-  const [board, flags, skills, facts, proposals, automation, wfChanges, looseEnds, ideas, live, crystalData] = await Promise.all([
+  const [board, flags, skills, facts, proposals, automation, wfChanges, looseEnds, ideas, live, crystalData, crystalProps] = await Promise.all([
     api("/factory/board").catch(() => null),
     api("/factory/flags").catch(() => null),
     api("/factory/skills?status=pending").catch(() => null),
@@ -207,6 +211,7 @@ async function renderBoard() {
     api("/factory/ideas").catch(() => null),
     api("/factory/live").catch(() => null),
     api("/factory/crystal").catch(() => null),
+    api("/factory/crystal/proposals").catch(() => null),
   ]);
   if (!board) {
     console.log(paint("red", "  the floor is unreachable — is the daemon running?"));
@@ -333,6 +338,17 @@ async function renderBoard() {
   }
   for (const q of openQuestions.slice(0, 4)) {
     pendingDecisions.push({ kind: "question", id: q.id, label: `question from ${q.asked_by}: "${q.question.slice(0, 60)}"`, yesWord: "", noWord: "" });
+  }
+  // the economy's asks: drafted crystals waiting on the person's yes. the
+  // model proposed, execution verified — only the person ends rent
+  for (const p of (crystalProps?.proposals || []).slice(0, 3)) {
+    pendingDecisions.push({
+      kind: "crystal",
+      id: p.id,
+      label: `crystal drafted for '${p.task_class}': ${p.workflow_name} — ${(p.rationale || "execution-verified").slice(0, 50)}`,
+      yesWord: "crystallize (the rent ends)",
+      noWord: "refuse (30-day cooldown)",
+    });
   }
 
   // the register: what the workforce changed in the system, newest first —

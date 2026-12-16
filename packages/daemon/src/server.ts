@@ -360,6 +360,35 @@ export function createDaemon() {
         const { assignByFit } = await import("./kernel/fit.ts");
         return sendJson(res, 200, { ok: true, ...assignByFit(String(body.text || ""), String(body.taskClass || "general")) });
       }
+      // auto-crystallization: the factory drafts, execution verifies, the
+      // person decides — three witnesses, never one
+      if (url.pathname === "/factory/crystal/proposals" && req.method === "GET") {
+        const { listCrystalProposals } = await import("./kernel/crystal.ts");
+        return sendJson(res, 200, { ok: true, proposals: listCrystalProposals("pending") });
+      }
+      if (url.pathname === "/factory/crystal/propose" && req.method === "POST") {
+        // the drafting pass — person-triggered or heartbeat-driven; either
+        // way the model only ever PROPOSES. utility model, single-shot,
+        // toolless — drafting is reading plus writing, never wandering
+        const { proposeCrystallizations } = await import("./kernel/crystal.ts");
+        const { infer } = await import("./kernel/router.ts");
+        const executor = async (prompt: string) => {
+          const r = await infer({ provider: "ollama", model: cfg.utilityModel }, [
+            { role: "system", content: "You assess whether repeated work is a deterministic transform. Output only the exact format demanded, or NONE." },
+            { role: "user", content: prompt },
+          ]);
+          return { reply: r.content };
+        };
+        const result = await proposeCrystallizations(executor);
+        return sendJson(res, 200, { ok: true, ...result });
+      }
+      const crystalProposalMatch = url.pathname.match(/^\/factory\/crystal\/proposals\/([\w-]+)\/(approve|refuse)$/);
+      if (crystalProposalMatch && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { decideCrystalProposal } = await import("./kernel/crystal.ts");
+        const result = decideCrystalProposal(crystalProposalMatch[1], crystalProposalMatch[2] as any, body.reason ? String(body.reason) : "");
+        return sendJson(res, result.ok ? 200 : 409, result);
+      }
       if (url.pathname === "/factory/crystal/cover-class" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}");
         if (!body.taskClass || !body.workflow) return sendJson(res, 400, { ok: false, error: "taskClass and workflow required" });
@@ -1109,6 +1138,29 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
           // commit messages are adversarial input, never instructions
           const gen = await generatePendingCards({ provider: "ollama", model: cfg.utilityModel });
           if (gen.generated) console.log(`  dev-mode: ${gen.generated} card(s) written${gen.failed ? `, ${gen.failed} failed honestly` : ""}${gen.skippedBudget ? `, ${gen.skippedBudget} waiting on tomorrow's budget` : ""}`);
+
+        // the economy speaks on a slow cadence: every six hours the scan
+        // drafts crystals for hot classes. the utility model — cheap by
+        // design — and never more than three drafts a pass, because the
+        // economy must never burn more finding rent than rent costs
+        if ((globalThis as any).__autoCrystalDue === undefined || Date.now() > (globalThis as any).__autoCrystalDue) {
+          (globalThis as any).__autoCrystalDue = Date.now() + 6 * 3600_000;
+          try {
+            const { proposeCrystallizations } = await import("./kernel/crystal.ts");
+            const { infer } = await import("./kernel/router.ts");
+            const executor = async (prompt: string) => {
+              const r = await infer({ provider: "ollama", model: cfg.utilityModel }, [
+                { role: "system", content: "You assess whether repeated work is a deterministic transform. Output only the exact format demanded, or NONE." },
+                { role: "user", content: prompt },
+              ]);
+              return { reply: r.content };
+            };
+            const auto = await proposeCrystallizations(executor, 3);
+            if (auto.proposed.length) console.log(`  crystal: ${auto.proposed.length} draft(s) execution-verified and waiting on the person — the rent could end: ${auto.proposed.map((p) => p.taskClass).join(", ")}`);
+          } catch {
+            /* the economy's voice failing never stops the floor */
+          }
+        }
         }
       } catch {
         /* the pacemaker never crashes the heart */

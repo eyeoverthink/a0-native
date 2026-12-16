@@ -259,3 +259,203 @@ export function crystallizationScan(limit = 10): {
 export function crystalHash(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value ?? null)).digest("hex").slice(0, 16);
 }
+
+// ———————————————————————————— auto-crystallization ————————————————————————————
+// the economy closing its own loop: the scan finds the rent, the factory
+// DRAFTS the crystal, execution-verification TESTS it, and the person DECIDES.
+// three witnesses, never one: the model proposes, the floor verifies, the
+// person commits. a crystal the person never approved is rent by another name.
+//
+// the laws:
+//
+// 1. PROPOSALS ARE DRAFTS — nothing covers anything until the person's yes.
+//    the decision surfaces in the inbox like every other standing decision
+// 2. EXECUTION-VERIFIED OR DEAD — a draft chain that cannot execute honestly
+//    against a real sample is refused with the reason, never proposed anyway
+// 3. COOLDOWN ON REFUSAL — a class the person declined waits 30 days before
+//    the factory asks again. the economy never nags
+// 4. NONE IS AN HONEST ANSWER — most work is not a deterministic transform.
+//    a model that crystallizes everything is lying about the nature of work;
+//    the prompt demands NONE when the shape is not a transform, and a chain
+//    proposed for unshapeable work is a bug, not a feature
+// 5. THE SAMPLE IS REAL — verification runs against an actual verified task's
+//    own input shape, never a synthetic ideal
+
+const COOLDOWN_DAYS = 30;
+
+export function ensureAutoCrystalSchema(): void {
+  ensureCrystalSchema();
+  db().exec(`CREATE TABLE IF NOT EXISTS crystal_proposals (
+    id TEXT PRIMARY KEY,
+    task_class TEXT NOT NULL,
+    workflow_name TEXT NOT NULL,
+    chain TEXT NOT NULL,
+    rationale TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    sample_input TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    decided_at TEXT,
+    decision_reason TEXT
+  )`);
+}
+
+export function listCrystalProposals(status = "pending"): any[] {
+  ensureAutoCrystalSchema();
+  return db().prepare("SELECT * FROM crystal_proposals WHERE status = ? ORDER BY created_at DESC LIMIT 50").all(status) as any[];
+}
+
+function proposalPrompt(taskClass: string, samples: { title: string; acceptance: string }[], inventory: string): string {
+  const shapes = samples.map((s, i) => `${i + 1}. task: ${s.title}\n   acceptance: ${s.acceptance}`.slice(0, 300)).join("\n");
+  return `You are assessing whether a repeated class of work is a DETERMINISTIC TRANSFORM — something a fixed chain of components can do with zero inference.
+
+The class: ${taskClass}
+Verified examples:
+${shapes}
+
+Available components (name — input→output):
+${inventory}
+
+A chain receives the task's specification text as its input and must produce the artifact deterministically. Most work is NOT crystallizable — it needs judgment. Answer NONE if this class needs any judgment, creativity, or case-by-case reading.
+
+If — and only if — the class is a pure transform, answer EXACTLY in this format:
+CHAIN: [{"use": "component.name"}, {"use": "component.name"}]
+NAME: short-workflow-name
+WHY: one sentence — what makes this shape mechanical
+
+Anything else is refused. No commentary, no markdown fences.`;
+}
+
+export interface AutoCrystalResult {
+  proposed: { taskClass: string; workflow: string; proposalId: string }[];
+  skipped: { taskClass: string; reason: string }[];
+}
+
+// the drafting pass: scan for rent, draft chains, execution-verify, propose.
+// the executor is inference — single-shot, toolless, exactly like the foundry
+export async function proposeCrystallizations(execute: (prompt: string) => Promise<{ reply: string }>, limit = 3): Promise<AutoCrystalResult> {
+  ensureAutoCrystalSchema();
+  const { listComponents, registerWorkflow } = await import("./components.ts");
+  const result: AutoCrystalResult = { proposed: [], skipped: [] };
+  // scan deep, THEN slice: the window is where rent hides. a shallow scan
+  // crowded by big classes would let new hot shapes wait forever — attention
+  // goes to everything hot, resources only limit how much is drafted at once
+  // 'general' and 'misc' are not classes — they are the ABSENCE of
+  // classification, grab-bags of unlike shapes. a crystal for 'general'
+  // would be a crystal for everything, which is a crystal for nothing:
+  // transforms are specific or they are not transforms. excluded by doctrine
+  const scan = crystallizationScan(50).filter((s) => !s.covered && s.verifiedCount >= 4 && !["general", "misc"].includes(s.taskClass));
+  const inventory = listComponents()
+    .map((c: any) => `${c.name} — ${c.input_type}→${c.output_type}`)
+    .slice(0, 40)
+    .join("\n");
+  // attention is free; only drafting costs. the cheap state-gates run BEFORE
+  // the budget binds, so terminal classes never crowd proposable ones out of
+  // the window — the slice limits inference, never attention
+  let drafted = 0;
+  for (const candidate of scan) {
+    const cls = candidate.taskClass;
+    // cooldown: refused classes wait — the economy never nags
+    const refused = db()
+      .prepare("SELECT decided_at FROM crystal_proposals WHERE task_class = ? AND status = 'refused' ORDER BY decided_at DESC LIMIT 1")
+      .get(cls) as any;
+    if (refused && refused.decided_at > new Date(Date.now() - COOLDOWN_DAYS * 86400000).toISOString().replace("T", " ").slice(0, 19)) {
+      result.skipped.push({ taskClass: cls, reason: `refused within ${COOLDOWN_DAYS} days — cooldown, not nagging` });
+      continue;
+    }
+    // one pending proposal per class — never stacked asks
+    const pending = db().prepare("SELECT id FROM crystal_proposals WHERE task_class = ? AND status = 'pending'").get(cls);
+    if (pending) {
+      result.skipped.push({ taskClass: cls, reason: "a proposal already waits on the person" });
+      continue;
+    }
+    if (drafted >= limit) {
+      result.skipped.push({ taskClass: cls, reason: `the drafting budget for this pass is spent (${limit}) — attention next pass, never dropped` });
+      continue;
+    }
+    drafted++; // the inference call is the resource — spent whether the draft lives or dies
+    const samples = (db().prepare("SELECT title, acceptance FROM tasks WHERE task_class = ? AND state = 'verified' ORDER BY created_at DESC LIMIT 5").all(cls) as any[]);
+    let draft: string;
+    try {
+      const r = await execute(proposalPrompt(cls, samples, inventory));
+      draft = r.reply;
+    } catch (e) {
+      result.skipped.push({ taskClass: cls, reason: `drafting failed honestly: ${(e as Error).message.slice(0, 80)}` });
+      continue;
+    }
+    // NONE is an honest answer — most work is judgment, and saying so is the economy telling the truth
+    if (!/CHAIN:/i.test(draft)) {
+      result.skipped.push({ taskClass: cls, reason: "the model judged this shape uncrystallizable — judgment work, honestly" });
+      continue;
+    }
+    const chainMatch = draft.match(/CHAIN:\s*(\[.*?\])/s);
+    const nameMatch = draft.match(/NAME:\s*(.+)/);
+    const whyMatch = draft.match(/WHY:\s*(.+)/);
+    if (!chainMatch || !nameMatch) {
+      result.skipped.push({ taskClass: cls, reason: "draft malformed — refused, not guessed" });
+      continue;
+    }
+    let chain: any[];
+    try {
+      chain = JSON.parse(chainMatch[1]);
+      if (!Array.isArray(chain) || !chain.length || chain.length > 8) throw Error("chain shape invalid");
+    } catch {
+      result.skipped.push({ taskClass: cls, reason: "chain json malformed — refused, not repaired" });
+      continue;
+    }
+    // EXECUTION-VERIFIED or dead: the draft registers against a REAL sample —
+    // the actual input shape of verified work. if it cannot execute honestly,
+    // it was never a crystal
+    const wfName = `auto-${cls}-${nameMatch[1].trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}`;
+    const sampleInput = samples[0]?.title || "sample";
+    // the verification trial runs in an ISOLATED scratch space — never the
+    // operator's real workspace. proof of execution is proof of execution;
+    // it needs no one's actual files. covered tasks run in their own
+    // workspaces at runtime — the trial is only the floor's honesty check
+    const { mkdtempSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const scratch = mkdtempSync(join(tmpdir(), "a0-autocrystal-verify-"));
+    try {
+      registerWorkflow({
+        name: wfName,
+        chain: chain.map((c) => ({ use: String(c.use) })),
+        sampleInput,
+        createdBy: "autocrystal",
+        workspace: scratch,
+      });
+    } catch (e) {
+      result.skipped.push({ taskClass: cls, reason: `execution-verification refused: ${(e as Error).message.slice(0, 100)}` });
+      continue;
+    }
+    const id = `cp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    db().prepare("INSERT INTO crystal_proposals (id, task_class, workflow_name, chain, rationale, sample_input) VALUES (?,?,?,?,?,?)").run(
+      id,
+      cls,
+      wfName,
+      JSON.stringify(chain),
+      (whyMatch?.[1] || "").trim().slice(0, 300),
+      sampleInput.slice(0, 200),
+    );
+    result.proposed.push({ taskClass: cls, workflow: wfName, proposalId: id });
+  }
+  return result;
+}
+
+// the person decides. approve: the class cover lands with the proposal as
+// evidence — the rent ends. refuse: cooldown begins, honestly recorded
+export function decideCrystalProposal(id: string, decision: "approve" | "refuse", reason = ""): { ok: boolean; reason: string } {
+  ensureAutoCrystalSchema();
+  const proposal = db().prepare("SELECT * FROM crystal_proposals WHERE id = ?").get(id) as any;
+  if (!proposal) return { ok: false, reason: "no such proposal" };
+  if (proposal.status !== "pending") return { ok: false, reason: `already ${proposal.status}` };
+  db().prepare("UPDATE crystal_proposals SET status = ?, decided_at = datetime('now'), decision_reason = ? WHERE id = ?").run(
+    decision === "approve" ? "approved" : "refused",
+    reason.slice(0, 300),
+    id,
+  );
+  if (decision === "approve") {
+    coverClass(proposal.task_class, proposal.workflow_name, [id], "person");
+    return { ok: true, reason: `crystallized — '${proposal.task_class}' runs free from now on. the rent is ended, the chain is owned` };
+  }
+  return { ok: true, reason: `refused honestly — ${COOLDOWN_DAYS}-day cooldown, the economy never nags` };
+}

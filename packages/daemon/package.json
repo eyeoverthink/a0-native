@@ -5,7 +5,8 @@
   "main": "src/server.ts",
   "dependencies": {
     "@a0/shared": "file:../shared",
-    "zod": "^3.24.1",
-    "yjs": "^13.6.33"
+    "@eyeoverthink/hdc-gate": "file:../../../npm-packages/hdc-gate",
+    "yjs": "^13.6.33",
+    "zod": "^3.24.1"
   }
 }

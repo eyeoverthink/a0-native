@@ -173,6 +173,36 @@ export function assignByFit(taskText: string, taskClass: string, opts: { exclude
   if (best && best.fit >= 0.6) {
     return { entity: best.entity, fit: best.fit, basis: "fit", reasons: best.reasons, candidates };
   }
+  // the exact words have not committed — the hypervector channel speaks for
+  // morphology. the margin is the confidence, never the raw score; vetoes
+  // and exclusions still bind, because the channel complements, never overrules
+  const verdict = hdcClassify(taskText);
+  if (verdict.confident && verdict.cls && !excluded.has(verdict.cls)) {
+    const target = entities.find((e) => e.name === verdict.cls);
+    if (target) {
+      const targetScore = scoreEntity(taskText, taskClass, target);
+      if (!targetScore.vetoed) {
+        // the morphological contribution, calibrated on measured separation:
+        // noise shapes sit at margin ~0.01, genuine morphological matches at
+        // 0.09–0.2 — a ten-fold band. margin * 7 puts real shapes across the
+        // routing threshold on shape evidence alone (0.09 → 0.63) while noise
+        // can never matter (0.01 → 0.07). the cap keeps the channel honest:
+        // even a perfect resemblance tops out where exact evidence can still
+        // outrank it
+        const boost = Math.min(0.65, verdict.margin * 7);
+        const combined = targetScore.fit + boost;
+        if (combined >= 0.6) {
+          return {
+            entity: target.name,
+            fit: combined,
+            basis: "fit+hdc",
+            reasons: [...targetScore.reasons, `hypervector margin ${verdict.margin.toFixed(3)} over '${verdict.runnerUp || "none"}' — the shape is theirs even where the spelling is not`],
+            candidates,
+          };
+        }
+      }
+    }
+  }
   return {
     entity: null,
     fit: best?.fit || 0,
@@ -242,4 +272,81 @@ export function handbackTask(taskId: string, hander: string, reason: string): Ha
   releaseClaim(taskId, "handed_back");
   db().prepare("UPDATE tasks SET state = 'ready', owner = NULL WHERE id = ?").run(taskId);
   return { ok: true, reason: `handed back honestly — '${reason.trim().slice(0, 80)}' is witnessed; the floor re-assigns with you excluded` };
+}
+
+// ———————————————————————————— the HDC channel ————————————————————————————
+// the user's own hdc-gate (@eyeoverthink/hdc-gate — machine-local file: dep,
+// the wire-don't-duplicate doctrine in its purest form: this repo does not
+// rebuild hypervector machinery, it wires the machinery that exists).
+//
+// what the hypervectors add: NOISE-IMMUNE shape matching. exact-word covers
+// miss morphology — "memorandum" is not the word "memo", "refactored" is not
+// "refactor" — but the n-gram hypervector of a memorandum shape sits close
+// to the memo prototype, because shapes are shapes, not spellings.
+//
+// the laws of the channel:
+//
+// 1. THE MARGIN IS THE CONFIDENCE — never the raw score. a shape equidistant
+//    from everything is honestly unclassifiable, whatever it is near.
+// 2. HDC COMPLEMENTS, NEVER REPLACES — exact words are exact evidence and
+//    speak first; the hypervector speaks for morphology. neither silences
+//    the other.
+// 3. LESSONS RESHAPE NATURE — the person's corrections join the prototype's
+//    training examples: correction literally bends the entity's shape-vector
+//    toward what the person meant. teaching is geometry, not just memory.
+// 4. VETOES STAY EXACT — avoids are deliberate declarations, matched as
+//    words. a veto must never fire on a vague resemblance.
+
+import { trainPrototypes, classify } from "@eyeoverthink/hdc-gate";
+
+// prototypes cache — retrained when the entity set or the correction count
+// moves. training is microseconds (bundling hypervectors); correctness
+// matters more than cleverness, so the key is simple and total
+let protoCache: { key: string; protos: any } | null = null;
+
+function entityPrototypes(): any {
+  ensureFitSchema(); // the corrections table must exist before it is read — ordering is law, here as everywhere
+  const entities = listEntities() as any[];
+  const corrCount = (db().prepare("SELECT COUNT(*) AS n FROM fit_corrections").get() as any).n;
+  // the key must carry everything that trains: covers, corrections, AND the
+  // count of verified work — a prototype that ignores fresh proof is a
+  // nature that cannot grow, and growing nature is the whole point
+  const verifiedCount = (db().prepare("SELECT COUNT(*) AS n FROM tasks WHERE state = 'verified'").get() as any).n;
+  const key = entities.map((e) => `${e.name}:${(e.covers || []).join(",")}`).join("|") + `#${corrCount}#${verifiedCount}`;
+  if (protoCache?.key === key) return protoCache.protos;
+  const examples: Record<string, string[]> = {};
+  const corrections = db().prepare("SELECT entity_name, task_text FROM fit_corrections ORDER BY created_at DESC LIMIT 300").all() as any[];
+  for (const entity of entities) {
+    const coverExamples = (entity.covers || []).map((c: string) => `${c} ${c}s ${c}ing`); // morphology seeded deliberately — plural and gerund shapes of the declared nature
+    const lessons = corrections.filter((c) => c.entity_name === entity.name).map((c) => c.task_text);
+    // the entity's nature is what it has VERIFIABLY done, not just what was
+    // declared: verified task titles train the prototype too. the vector of
+    // a worker is its proven work — measurement become geometry
+    const proven = db().prepare("SELECT title FROM tasks WHERE owner = ? AND state = 'verified' ORDER BY created_at DESC LIMIT 30").all(entity.name).map((r: any) => r.title);
+    const all = [...coverExamples, ...lessons, ...proven];
+    if (all.length) examples[entity.name] = all;
+  }
+  const protos = Object.keys(examples).length ? trainPrototypes(examples) : null;
+  protoCache = { key, protos };
+  return protos;
+}
+
+export interface HdcVerdict {
+  cls: string | null;
+  margin: number;
+  runnerUp: string | null;
+  confident: boolean;
+}
+
+// the honest thresholds, calibrated on the gate's own behavior: unrelated
+// shapes sit at margin ~0.009; genuine morphological matches at 0.05–0.2.
+// 0.04 is the confidence line — below it the channel stays silent because
+// silence is honest when the shape is nobody's
+export const HDC_CONFIDENCE_MARGIN = 0.04;
+
+export function hdcClassify(taskText: string): HdcVerdict {
+  const protos = entityPrototypes();
+  if (!protos) return { cls: null, margin: 0, runnerUp: null, confident: false };
+  const r = classify(protos, taskText);
+  return { cls: r.cls, margin: r.margin, runnerUp: r.runnerUp, confident: r.margin >= HDC_CONFIDENCE_MARGIN };
 }

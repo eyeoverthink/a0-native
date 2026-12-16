@@ -235,3 +235,56 @@ test("THE TICK INTEGRATION: handed-back work re-assigns away from the hander", a
   await new Promise((r) => setTimeout(r, 400));
   assert.ok(!owners.includes("memo-clerk"), "the hander is never re-picked — the loop cannot form");
 });
+
+test("HDC: morphology routes where spelling fails — memorandum is memo-shaped", async () => {
+  // self-contained: a fresh specialist whose nature is DECLARED covers plus
+  // its own verified work — the doctrine stands without accumulated state
+  const { composeEntity } = await import("../src/kernel/entities.ts");
+  composeEntity({ name: "dispatch-clerk", role: "worker", roster: ["cap.fs-write"], covers: ["dispatch", "bulletin"], createdBy: "person" });
+  const t = createTask({ title: "write the dispatch for the all-hands bulletin", acceptance: "x", createdBy: "person" });
+  factoryDb().prepare("UPDATE tasks SET state = 'verified', owner = 'dispatch-clerk' WHERE id = ?").run(t.id);
+  const { assignByFit, hdcClassify } = await import("../src/kernel/fit.ts");
+  // 'dispatches' / 'bulletin-board' — inflected shapes sharing no exact
+  // cover word. exact evidence is impossible; only shape can speak
+  const probe = "prepare the dispatches for the bulletin-board posting";
+  const verdict = hdcClassify(probe);
+  const assignment = assignByFit(probe, "never-seen-class");
+  assert.equal(verdict.cls, "dispatch-clerk", "the hypervector knows the shape — morphology is geometry");
+  assert.equal(assignment.entity, "dispatch-clerk", "the morphological shape routes — spelling is not shape");
+  assert.equal(assignment.basis, "fit+hdc", "the basis names the channel that spoke");
+  assert.ok(assignment.reasons.some((r) => r.includes("hypervector")), "the reason carries the margin — evidence, not magic");
+  assert.ok(verdict.margin >= 0.04, `the margin is confident: ${verdict.margin.toFixed(3)}`);
+});
+
+test("HDC: noise stays silent — the margin gate is honest about unclassifiable shapes", async () => {
+  const { hdcClassify } = await import("../src/kernel/fit.ts");
+  const verdict = hdcClassify("xyzzy plugh blorple completely unrelated shape");
+  assert.equal(verdict.confident, false, `noise margin ${verdict.margin.toFixed(3)} must stay under the confidence line`);
+  const assignment = (await import("../src/kernel/fit.ts")).assignByFit("xyzzy plugh blorple completely unrelated", "never-seen-class");
+  assert.notEqual(assignment.basis, "fit+hdc", "noise never rides the hypervector channel into an assignment");
+});
+
+test("HDC: vetoes still bind the hypervector — resemblance never triggers, but never excuses either", async () => {
+  const { assignByFit } = await import("../src/kernel/fit.ts");
+  // code-wright AVOIDS memo — even if the shape is memo-like, the veto binds.
+  // the hypervector may speak, but the declared nature outranks every channel
+  const assignment = assignByFit("the memorandum, drafted in typescript formatting", "general");
+  assert.notEqual(assignment.entity, "code-wright", "the veto binds every channel — nature declared is nature kept");
+});
+
+test("HDC: corrections reshape the geometry — lessons bend the prototype", async () => {
+  const { learnCorrection, hdcClassify } = await import("../src/kernel/fit.ts");
+  // teach an unusual shape to code-wright, then watch classification bend
+  learnCorrection("quintessential flux capacitor diagnostics", "code-wright");
+  const verdict = hdcClassify("the quintessential flux capacitor diagnostics again");
+  assert.equal(verdict.cls, "code-wright", "the lesson is geometry now — teaching bends the shape-vector itself");
+});
+
+test("HDC: proven work trains the prototype — nature is what you have verifiably done", async () => {
+  const { hdcClassify } = await import("../src/kernel/fit.ts");
+  // code-wright never declared anything about deployment — but it VERIFIED such work
+  const t = createTask({ title: "deployment pipeline rollback procedure", acceptance: "x", createdBy: "person" });
+  factoryDb().prepare("UPDATE tasks SET state = 'verified', owner = 'code-wright' WHERE id = ?").run(t.id);
+  const verdict = hdcClassify("the deployment pipeline rollback procedure needs a rerun");
+  assert.equal(verdict.cls, "code-wright", "verified work is nature — measurement become geometry, exactly as the doctrine says");
+});

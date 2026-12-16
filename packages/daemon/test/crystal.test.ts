@@ -213,3 +213,102 @@ test("THE TEACHING IS HONEST WHEN EMPTY: no lattice, no noise", async () => {
   assert.equal(typeof latticeTeaching(), "string", "always a string — never undefined noise");
   assert.ok(latticeTeaching(0) === "" || latticeTeaching(0).length >= 0, "zero limit means zero rows means empty");
 });
+
+test("AUTOCRYSTAL: a hot class drafts, execution-verifies, and proposes — the person still decides", async () => {
+  const { proposeCrystallizations, listCrystalProposals } = await import("../src/kernel/crystal.ts");
+  // the rent: 5 measured verified runs of a transform-shaped class
+  for (let i = 0; i < 5; i++) {
+    const t = createTask({ title: `normalize the memo header format ${i}`, acceptance: "x", createdBy: "person", taskClass: "header-normalizing" });
+    factoryDb().prepare("UPDATE tasks SET state = 'verified', spent_tokens = ? WHERE id = ?").run(3000 + i * 100, t.id);
+  }
+  // the model proposes a real chain — honest transform-shaped work
+  const honestModel = async () => ({ reply: 'CHAIN: [{"use": "text.trim"}, {"use": "file.write-output"}]\nNAME: header-normalizer\nWHY: the shape is pure normalization' });
+  const result = await proposeCrystallizations(honestModel as any, 10);
+  const mine = result.proposed.filter((p) => p.taskClass === "header-normalizing");
+  assert.equal(mine.length, 1, `the draft lands for the hot class — ${JSON.stringify(result.skipped.slice(0, 2))}`);
+  const proposals = listCrystalProposals("pending").filter((p) => p.task_class === "header-normalizing");
+  assert.equal(proposals.length, 1);
+  assert.equal(proposals[0].workflow_name.startsWith("auto-header-normalizing"), true);
+  // and the class stays UNCOVERED — a proposal is not a cover; only the person ends rent
+  const scan = (await import("../src/kernel/crystal.ts")).crystallizationScan().find((s) => s.taskClass === "header-normalizing");
+  assert.equal(scan.covered, false, "proposed is not crystallized — the person's yes is the cover, always");
+});
+
+test("AUTOCRYSTAL: NONE is honored — judgment work never gets a crystal", async () => {
+  const { proposeCrystallizations } = await import("../src/kernel/crystal.ts");
+  for (let i = 0; i < 5; i++) {
+    const t = createTask({ title: `assess the strategic direction ${i}`, acceptance: "x", createdBy: "person", taskClass: "strategy" });
+    factoryDb().prepare("UPDATE tasks SET state = 'verified', spent_tokens = 5000 WHERE id = ?").run(t.id);
+  }
+  const honestModel = async () => ({ reply: "NONE" });
+  const result = await proposeCrystallizations(honestModel as any, 10);
+  assert.equal(result.proposed.length, 0, "no proposal for judgment work — the economy tells the truth about what work IS");
+  assert.ok(result.skipped.some((s) => s.reason.includes("uncrystallizable")), "the skip reason is honest");
+});
+
+test("AUTOCRYSTAL: phantom chains die at execution-verification, never reach the person", async () => {
+  const { proposeCrystallizations, listCrystalProposals } = await import("../src/kernel/crystal.ts");
+  for (let i = 0; i < 5; i++) {
+    const t = createTask({ title: `phantom shape ${i}`, acceptance: "x", createdBy: "person", taskClass: "phantom-class" });
+    factoryDb().prepare("UPDATE tasks SET state = 'verified', spent_tokens = 2000 WHERE id = ?").run(t.id);
+  }
+  const lyingModel = async () => ({ reply: 'CHAIN: [{"use": "nonexistent.operation"}]\nNAME: fake\nWHY: lies' });
+  const result = await proposeCrystallizations(lyingModel as any, 10);
+  assert.equal(result.proposed.length, 0, "execution-verification refused the phantom — the person never even sees it");
+  assert.ok(result.skipped[0].reason.includes("execution-verification") || result.skipped[0].reason.includes("refused"), `honest death: ${result.skipped[0]?.reason}`);
+  assert.equal(listCrystalProposals("pending").filter((p) => p.task_class === "phantom-class").length, 0);
+});
+
+test("AUTOCRYSTAL: malformed drafts refuse, never guessed", async () => {
+  const { proposeCrystallizations } = await import("../src/kernel/crystal.ts");
+  for (let i = 0; i < 4; i++) {
+    const t = createTask({ title: `malformed shape ${i}`, acceptance: "x", createdBy: "person", taskClass: "malformed-class" });
+    factoryDb().prepare("UPDATE tasks SET state = 'verified', spent_tokens = 2000 WHERE id = ?").run(t.id);
+  }
+  const garbageModel = async () => ({ reply: "sure! here's some markdown rambling with no structure" });
+  const result = await proposeCrystallizations(garbageModel as any, 10);
+  assert.equal(result.proposed.length, 0);
+  assert.ok(result.skipped.some((s) => /malformed|uncrystallizable/.test(s.reason)), "the refusal is structural");
+});
+
+test("AUTOCRYSTAL: approval crystallizes — the cover lands with evidence", async () => {
+  const { decideCrystalProposal, listCrystalProposals, crystallizationScan } = await import("../src/kernel/crystal.ts");
+  const pending = listCrystalProposals("pending").find((p) => p.task_class === "header-normalizing");
+  assert.ok(pending, "the earlier proposal waits");
+  const result = decideCrystalProposal(pending.id, "approve");
+  assert.equal(result.ok, true);
+  assert.match(result.reason, /runs free/, "the approval says what ended");
+  const scan = crystallizationScan().find((s) => s.taskClass === "header-normalizing");
+  assert.equal(scan.covered, true, "the class is covered now — the rent ended exactly when the person said so");
+});
+
+test("AUTOCRYSTAL: refusal starts cooldown — the economy never nags", async () => {
+  const { proposeCrystallizations, decideCrystalProposal, listCrystalProposals } = await import("../src/kernel/crystal.ts");
+  for (let i = 0; i < 4; i++) {
+    const t = createTask({ title: `cooldown shape ${i}`, acceptance: "x", createdBy: "person", taskClass: "cooldown-class" });
+    factoryDb().prepare("UPDATE tasks SET state = 'verified', spent_tokens = 1000 WHERE id = ?").run(t.id);
+  }
+  const honestModel = async () => ({ reply: 'CHAIN: [{"use": "text.trim"}, {"use": "file.write-output"}]\nNAME: cd-test\nWHY: mechanical' });
+  const first = await proposeCrystallizations(honestModel as any, 10);
+  const proposal = first.proposed.find((p) => p.taskClass === "cooldown-class");
+  assert.ok(proposal, "the first proposal lands");
+  decideCrystalProposal(proposal.proposalId, "refuse", "not this shape");
+  // immediate re-propose: refused cooldown blocks
+  const second = await proposeCrystallizations(honestModel as any, 10);
+  assert.equal(second.proposed.filter((p) => p.taskClass === "cooldown-class").length, 0, "no re-ask inside cooldown");
+  assert.ok(second.skipped.some((s) => s.taskClass === "cooldown-class" && s.reason.includes("cooldown")), "the skip says why");
+});
+
+test("AUTOCRYSTAL: one pending proposal per class — never stacked asks", async () => {
+  const { proposeCrystallizations } = await import("../src/kernel/crystal.ts");
+  const honestModel = async () => ({ reply: 'CHAIN: [{"use": "text.trim"}, {"use": "file.write-output"}]\nNAME: dup-test\nWHY: mechanical' });
+  // header-normalizing already has an approved proposal — but test with a fresh class
+  for (let i = 0; i < 4; i++) {
+    const t = createTask({ title: `dupe shape ${i}`, acceptance: "x", createdBy: "person", taskClass: "dupe-class" });
+    factoryDb().prepare("UPDATE tasks SET state = 'verified', spent_tokens = 1000 WHERE id = ?").run(t.id);
+  }
+  await proposeCrystallizations(honestModel as any, 10);
+  const second = await proposeCrystallizations(honestModel as any, 10);
+  assert.equal(second.proposed.filter((p) => p.taskClass === "dupe-class").length, 0, "the second pass does not stack");
+  assert.ok(second.skipped.some((s) => s.taskClass === "dupe-class" && s.reason.includes("already waits")), "the honesty is in the reason");
+});
