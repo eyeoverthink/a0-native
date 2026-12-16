@@ -139,13 +139,14 @@ function stateColor(state: string): keyof typeof ANSI {
 }
 
 async function renderBoard() {
-  const [board, flags, skills, facts, proposals, automation] = await Promise.all([
+  const [board, flags, skills, facts, proposals, automation, wfChanges] = await Promise.all([
     api("/factory/board").catch(() => null),
     api("/factory/flags").catch(() => null),
     api("/factory/skills?status=pending").catch(() => null),
     api("/factory/facts").catch(() => null),
     api("/factory/trust/proposals").catch(() => null),
     api("/factory/automation/offers").catch(() => null),
+    api("/factory/workflow-changes?status=proposed").catch(() => null),
   ]);
   if (!board) {
     console.log(paint("red", "  the floor is unreachable — is the daemon running?"));
@@ -204,6 +205,7 @@ async function renderBoard() {
       waiting.push(paint("magenta", `      "${o.title}" — ${o.habit_key}, evidence-backed. accept or dismiss: /factory/automation/offers`));
     }
   }
+  if (wfChanges?.changes?.length) waiting.push(paint("yellow", `  ⚠ ${wfChanges.changes.length} proposed contract change(s) — workers proposing repairs; only you apply`));
   const openQuestions = board.openQuestions || [];
   if (openQuestions.length) {
     waiting.push(paint("cyan", `  ? ${openQuestions.length} question(s) — workers asking instead of guessing:`));

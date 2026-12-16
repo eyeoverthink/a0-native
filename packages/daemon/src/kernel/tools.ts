@@ -351,6 +351,37 @@ export const tools: Tool[] = [
     },
   },
   {
+    name: "workflow.propose",
+    description:
+      "Propose a permanent change to a task's contract — check spec, acceptance, or max attempts. The system reads the current state ITSELF and binds your proposal to it; the person decides; if the world moves before approval, the proposal goes stale and nothing is written. You can propose repair; you cannot apply it. Effect: write (floor state).",
+    effect: "write",
+    internal: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        taskId: { type: "string" },
+        target: { type: "string", enum: ["check_spec", "task_acceptance", "max_attempts"] },
+        targetId: { type: "string" },
+        after: { type: "string" },
+        reason: { type: "string" },
+      },
+      required: ["taskId", "target", "after", "reason"],
+    },
+    execute: async (input, ctx) => {
+      const { proposeWorkflowChange } = await import("./workflow.ts");
+      const result = proposeWorkflowChange({
+        taskId: String(input.taskId),
+        target: String(input.target) as any,
+        targetId: input.targetId ? String(input.targetId) : undefined,
+        after: String(input.after),
+        reason: String(input.reason),
+        proposedBy: ctx?.agentId || "bot",
+      });
+      if (!result.ok) throw Error(result.reason);
+      return { ...result, note: "proposed against measured reality — the person decides. if the target changes before approval, the proposal goes stale honestly" };
+    },
+  },
+  {
     name: "fact.propose",
     description:
       "Propose a fact to the truth ledger. Facts you write are proposals, never settled truth — outside-tainted turns produce outside-trust facts regardless of what you claim. Effect: write (floor state).",

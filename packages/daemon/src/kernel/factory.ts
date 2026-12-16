@@ -312,6 +312,22 @@ CREATE TABLE IF NOT EXISTS audit_risks (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS workflow_changes (
+  id TEXT PRIMARY KEY,
+  task_id TEXT REFERENCES tasks(id),
+  target TEXT NOT NULL CHECK (target IN ('check_spec','task_acceptance','max_attempts')),
+  target_id TEXT,
+  before_value TEXT NOT NULL,
+  after_value TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  proposed_by TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','approved','rejected','applied','stale')),
+  decided_by TEXT,
+  decided_at TEXT,
+  applied_at TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS automation_offers (
   id TEXT PRIMARY KEY,
   habit_key TEXT NOT NULL,

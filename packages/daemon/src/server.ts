@@ -406,7 +406,19 @@ export function createDaemon() {
         return sendJson(res, 200, { ok: true, ...performanceReport() });
       }
       // the truth ledger: facts carry provenance, acceptance is the person's
-            // automation discovery — the miner offers, the person decides
+            // workflow changes — permanent edits are proposed, before-bound, person-decided
+      if (url.pathname === "/factory/workflow-changes" && req.method === "GET") {
+        const { listWorkflowChanges } = await import("./kernel/workflow.ts");
+        return sendJson(res, 200, { ok: true, changes: listWorkflowChanges({ status: url.searchParams.get("status") || undefined }) });
+      }
+      const wfApprove = url.pathname.match(/^\/factory\/workflow-changes\/([\w-]+)\/(approve|reject)$/);
+      if (wfApprove && req.method === "POST") {
+        const { approveWorkflowChange, rejectWorkflowChange } = await import("./kernel/workflow.ts");
+        const result = wfApprove[2] === "approve" ? approveWorkflowChange(wfApprove[1], "person") : rejectWorkflowChange(wfApprove[1], "person");
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
+
+      // automation discovery — the miner offers, the person decides
       if (url.pathname === "/factory/automation/scan" && req.method === "POST") {
         const { scanHabits, ledgerOffers } = await import("./kernel/discovery.ts");
         const result = scanHabits();
