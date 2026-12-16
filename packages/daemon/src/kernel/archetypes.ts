@@ -99,15 +99,15 @@ const BRIDGE_BOUND: {
   { cnum: "C096", capId: "cap.c096-brand-safe", name: "BrandSafePromptRewriter", domain: "agency", traits: ["agency", "safety"], provides: ["mcp__sva__fraymus_rewrite_rights_safe_prompt"], description: "rights-safe prompt rewriting" },
   { cnum: "C098", capId: "cap.c098-telemetry-sanitizer", name: "TelemetrySanitizer", domain: "agency", traits: ["agency", "safety"], provides: ["mcp__sva__fraymus_build_redacted_error_report"], description: "redacted error reporting" },
   { cnum: "C100", capId: "cap.c100-team-orchestrator", name: "AutonomousTeamOrchestrator", domain: "agency", traits: ["agency", "execution", "connectivity"], provides: ["mcp__sva__fraymus_run_logic_chain", "mcp__sva__fraymus_list_agents", "mcp__sva__fraymus_health_summary"], description: "the logic-chain engine — team orchestration" },
+  { cnum: "C001", capId: "cap.c001-ed25519-identity", name: "Ed25519Identity", domain: "crypto", traits: ["truth", "tracking", "connectivity"], provides: ["mcp__sva-gate__sva_mint_receipt"], description: "receipt minting — cryptographic identity for work product" },
+  { cnum: "C003", capId: "cap.c003-receipt-proof", name: "ReceiptProof", domain: "crypto", traits: ["truth", "tracking"], provides: ["mcp__sva-gate__sva_verify_receipt"], description: "offline receipt verification — proof that does not phone home" },
+  { cnum: "C004", capId: "cap.c004-opeg-gate", name: "OpegGate", domain: "crypto", traits: ["truth", "safety"], provides: ["mcp__sva-gate__sva_opeg_check"], description: "the S0-S4 gate — commitment envelopes" },
 ];
 
 // honestly absent: canonical components with no machinery here yet. marked,
 // never papered — the master index is the map, absence is the territory's truth
 const ABSENT: Record<string, string> = {
-  C001: "Ed25519Identity — the sva-gate 6-tool server is not registered; mint/verify receipts absent",
   C002: "MerkleTree — no inclusion-proof machinery here",
-  C003: "ReceiptProof — travels with C001",
-  C004: "OpegGate — the S0-S4 gate rides the unregistered server",
   C008: "SignerQuorum — no threshold signature machinery",
   C036: "SkillVotingQuorum — skills are crystallized, not yet voted",
   C030: "ReflectionLedger — outcome checks exist in embryo; the full pre/post ledger is absent",
@@ -282,6 +282,15 @@ export function foundArchetype(archetypeId: string, actor: string): FoundingRepo
     const existing = getEntity(entityName);
     if (existing) {
       entityId = existing.id;
+      // honest staleness: the entity stands as founded — composition is a
+      // grant MOMENT, and re-founding never retro-grants silently. but when
+      // the wiring has since grown, the report must SAY so: newly wireable
+      // components are visible, and amending the grant is the person's
+      // separate, deliberate gesture — never an accident of re-founding
+      const missing = roster.filter((c) => !(existing.roster || []).includes(c));
+      if (missing.length) {
+        gaps.push({ cnum: "◌", note: `${entityName} stands as founded — ${missing.join(", ")} became wireable since. amending the grant is your deliberate gesture, never a side effect` });
+      }
     } else if (roster.length) {
       try {
         const entity = composeEntity({

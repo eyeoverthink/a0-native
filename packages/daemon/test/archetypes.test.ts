@@ -85,14 +85,22 @@ test("the alignment never lies: absent components are marked absent, never paper
 
 test("component capability seeding wires the fleet — thin bindings, never duplication", () => {
   const result = seedComponentCapabilities();
-  assert.equal(result.refused.length, 0, `with the fleet registered nothing refuses: ${JSON.stringify(result.refused)}`);
+  // the fixture fleet is deliberately PARTIAL — sva-gate is not registered
+  // here. its three components refuse honestly; everything else wires
+  const refusedCnums = result.refused.map((r) => r.cnum);
+  assert.ok(refusedCnums.includes("C001"), `C001 must refuse without its server: ${JSON.stringify(result.refused)}`);
+  assert.ok(refusedCnums.includes("C004"), "C004 refuses likewise");
+  assert.ok(!refusedCnums.includes("C012"), "sva-server components wire fine");
   const seal = getCapability("cap.c012-stream-seal");
   assert.ok(seal, "the component capability exists");
   assert.deepEqual(seal.provides, ["mcp__sva__sva_seal_stream"], "it provides exactly the binding, nothing invented");
+  // and the refused ones are ABSENT, never registered-hopefully
+  assert.equal(getCapability("cap.c001-ed25519-identity"), null, "no server, no capability — the registry never lies");
   // idempotent
   const again = seedComponentCapabilities();
   assert.equal(again.seeded, 0, "seeding twice plants nothing twice");
 });
+
 
 test("THE FOUNDING: FIRMX-02 composes as real divisions and entities with honest gaps", () => {
   const report = foundArchetype("FIRMX-02", "person");
@@ -137,6 +145,32 @@ test("entities composed by founding derive the fleet's tools — wiring, not cos
   assert.ok(tools.includes("mcp__sva__fraymus_rea_inspect_artifact"), "the inspector flows");
   // and nothing beyond the roster — power is exactly what composition granted
   assert.ok(!tools.includes("memory.search"), "no kernel memory power without the capability in the roster");
+});
+
+test("gaps close when the wiring arrives — registration is the only difference", () => {
+  // the person registers sva-gate — now its components must seed
+  registerServer({ name: "sva-gate", command: "node", args: ["x"], actor: "person" });
+  const result = seedComponentCapabilities();
+  assert.equal(result.refused.length, 0, `with the full fleet nothing refuses: ${JSON.stringify(result.refused)}`);
+  const identity = getCapability("cap.c001-ed25519-identity");
+  assert.ok(identity, "C001 exists once its server is registered");
+  assert.deepEqual(identity.provides, ["mcp__sva-gate__sva_mint_receipt"], "the binding is exact");
+});
+
+test("honest staleness: re-founding after new wiring names the amendment, never retro-grants silently", async () => {
+  // FIRMX-02 was founded BEFORE sva-gate registered — its entities lack the
+  // crypto components. re-founding now must SAY the wiring grew, and the
+  // entity must NOT silently gain power — composition is a grant moment
+  const report = foundArchetype("FIRMX-02", "person");
+  assert.equal(report.alreadyFounded, true);
+  const defense = report.divisions.find((d) => d.name === "Exploit Defense & Gate")!;
+  const staleness = defense.gaps.find((g) => g.cnum === "◌");
+  assert.ok(staleness, `the amendment note must appear: ${JSON.stringify(defense.gaps)}`);
+  assert.match(staleness.note, /deliberate gesture/);
+  // and the entity's roster is UNCHANGED — no silent retro-grant
+  const { getEntity } = await import("../src/kernel/entities.ts");
+  const entity = getEntity("firmx-02-exploit-defense-gate");
+  assert.ok(!(entity.roster || []).includes("cap.c001-ed25519-identity"), "no silent power gain — amending is the person's gesture");
 });
 
 test("unknown archetypes refuse with the map of what exists", () => {

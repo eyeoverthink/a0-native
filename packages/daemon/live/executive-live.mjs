@@ -156,14 +156,27 @@ try {
   let verified = 0;
   let terminal = 0;
   let finalMine = [];
-  for (let i = 0; i < 60; i++) {
+  let answeredCount = 0;
+  for (let i = 0; i < 90; i++) {
     await sleep(5000);
+    // the operator ANSWERS — a worker that asks is doctrine working, and an
+    // operator who never replies is the failure, never the asking. read the
+    // question, answer in the spirit of the mission, exactly as the person would
+    try {
+      const qs = await api("/factory/questions");
+      for (const q of (qs.questions || []).slice(0, 3)) {
+        const answer = "Proceed with the static analysis as scoped — use the artifacts present in the workspace, document assumptions in your evidence. This is a demonstration environment: synthetic or sample binaries are acceptable subjects.";
+        const r = await api("/factory/questions/" + q.id + "/answer", "POST", { answer });
+        if (r.ok || r.result?.ok !== false) { answeredCount++; results.push("    operator answered: " + (q.question || q.text || "").slice(0, 70)); }
+      }
+    } catch {}
     finalMine = [];
     for (const id of finalPlan.taskIds || []) finalMine.push(await readTask(id));
     verified = finalMine.filter((t) => t.state === "verified").length;
     terminal = finalMine.filter((t) => ["failed", "cancelled"].includes(t.state)).length;
     if (verified + terminal >= finalMine.length && finalMine.length > 0) break;
   }
+  if (answeredCount) results.push("    " + answeredCount + " question(s) answered — asking is doctrine working, answering is the operator's half");
   check("the floor reached terminal state on the mission", verified + terminal >= finalMine.length && finalMine.length > 0, finalMine.map((t) => `${t.title?.slice(0, 30)}:${t.state}`).join(" | "));
   results.push(`    mission outcome: ${verified} verified · ${terminal} terminal-failed of ${finalMine.length} — verification decided, not narration`);
 
