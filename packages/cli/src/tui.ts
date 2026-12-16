@@ -377,7 +377,7 @@ async function main() {
   } catch {
     console.log(paint("red", "  ○ daemon unreachable") + paint("dim", " — start it: node packages/daemon/src/server.ts"));
   }
-  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /undo <id> · /crystal · /company · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
+  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /usage · /crystal · /company · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
   console.log();
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -535,6 +535,9 @@ async function main() {
           const roleMark = e.role === "executive" ? paint("magenta", "C") : e.role === "lead" ? paint("cyan", "L") : paint("green", "W");
           console.log(`  ${roleMark} ${paint("bold", e.name)}${e.model ? paint("dim", ` · ${e.model}`) : ""}`);
           console.log(paint("dim", `    made of: ${e.capabilities.join(", ") || "nothing — a shell of a worker"}`));
+          if (e.covers?.length || e.avoids?.length) {
+            console.log(paint("dim", `    nature: ${e.covers?.length ? "covers " + e.covers.join(", ") : ""}${e.avoids?.length ? " avoids " + e.avoids.join(", ") : ""}`));
+          }
           console.log(paint("dim", `    power: ${e.tools.length ? e.tools.join(" ") : "no tools — roster grants none"}`));
           console.log(`    ${paint("green", `${e.verifiedTasks} verified`)} · ${e.spentTokens.toLocaleString()} tokens spent`);
         }
@@ -565,6 +568,40 @@ async function main() {
     }
     // the crystallization economy: what burns rent, what runs free, and the
     // cover gesture. the scan is evidence; the decision is the person's
+    if (text === "/usage") {
+      const r: any = await api("/usage/today");
+      if (!r?.ok) {
+        console.log(paint("red", "  the daemon could not answer"));
+      } else {
+        const limitText = r.limit > 0 ? ` of ${r.limit.toLocaleString()}` : " (no limit set)";
+        const stateText = r.stopped ? paint("red", "STOPPED — the gate holds new work") : r.continued ? paint("yellow", "continued today") : paint("green", "open");
+        console.log(paint("bold", "  today's spend: ") + `${r.tokens.toLocaleString()}` + paint("dim", ` tokens${limitText} — gate `) + stateText);
+        console.log(paint("dim", "  /continue lifts a stop for today · /limit N sets the daily cap (0 = off)"));
+      }
+      rl.prompt();
+      return;
+    }
+    if (text === "/continue") {
+      const r: any = await api("/usage/continue", "POST");
+      console.log(r?.ok ? paint("green", "  continued — the stop lifts until tomorrow") : paint("red", "  the daemon refused"));
+      rl.prompt();
+      return;
+    }
+    if (text.startsWith("/limit")) {
+      const arg = text.slice(6).trim();
+      const tokens = Number(arg);
+      if (!arg || Number.isNaN(tokens)) {
+        console.log(paint("dim", "  /limit N — the daily token cap for all turns together (0 = no limit)"));
+        rl.prompt();
+        return;
+      }
+      const r: any = await api("/usage/limit", "POST", { tokens });
+      console.log(r?.ok
+        ? paint("green", `  daily cap: ${r.limit > 0 ? r.limit.toLocaleString() + " tokens" : "off"}`)
+        : paint("red", `  refused: ${r?.error || "no answer"}`));
+      rl.prompt();
+      return;
+    }
     if (text === "/crystal") {
       const r: any = await api("/factory/crystal");
       if (!r?.ok) {

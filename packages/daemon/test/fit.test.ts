@@ -1,0 +1,175 @@
+// fit law tests — assignment by fit, kwant's channel-routing doctrine on the
+// factory floor. attack-first: vetoes, weak words, phantom corrections.
+process.env.A0_AGENT_HOME = mkdtempSync(join(tmpdir(), "a0-fit-home-"));
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { seedCapabilities } from "../src/kernel/capabilities.ts";
+import { composeEntity } from "../src/kernel/entities.ts";
+import { assignByFit, learnCorrection, scoreEntity, cleanEntries, words } from "../src/kernel/fit.ts";
+import { createTask, factoryDb } from "../src/kernel/factory.ts";
+
+seedCapabilities();
+
+// the test org: two specialists and a generalist shape
+composeEntity({ name: "memo-clerk", role: "worker", roster: ["cap.fs-write"], covers: ["memo", "letter"], createdBy: "person" });
+composeEntity({ name: "code-wright", role: "worker", roster: ["cap.shell"], covers: ["typescript", "refactor"], avoids: ["memo"], createdBy: "person" });
+composeEntity({ name: "plain-worker", role: "worker", roster: ["cap.fs-write"], createdBy: "person" });
+
+test("FIT: a covered shape routes to its specialist, with the basis in the open", () => {
+  const assignment = assignByFit("write the weekly memo for the board", "memo-writing");
+  assert.equal(assignment.entity, "memo-clerk", "the memo shape goes to the memo specialist");
+  assert.equal(assignment.basis, "fit");
+  assert.ok(assignment.fit >= 0.6, `fit ${assignment.fit} crosses kwant's routing threshold`);
+  assert.ok(assignment.reasons.some((r) => r.includes("covers 'memo'")), "the reason is stated — assignment explains itself or it is favoritism");
+});
+
+test("AVOIDS VETO: the declared nature outranks even a strong match", () => {
+  // 'memo' is in the text — memo-clerk covers it, but code-wright AVOIDS it.
+  // a text matching both must never land on the avoider
+  const scores = ["code-wright", "memo-clerk"].map((name) => {
+    const entity = { name, roster: [], profile: null, model: null, folder: null, role: "worker" as const, id: "", createdBy: "person",
+      covers: name === "code-wright" ? ["typescript", "refactor"] : ["memo", "letter"],
+      avoids: name === "code-wright" ? ["memo"] : [] };
+    return scoreEntity("write the memo in typescript formatting", "memo-writing", entity as any);
+  });
+  const wright = scores.find((s) => s.entity === "code-wright")!;
+  assert.equal(wright.vetoed, true, "the avoid vetoes — no score can overcome the declared nature");
+  assert.equal(wright.fit, 0);
+});
+
+test("WEAK WORDS never carry a pick — kwant's doctrine exactly", () => {
+  // 'report' and 'error' are weak — a task built only of weak matches
+  // must NOT reach threshold on those words alone
+  const assignment = assignByFit("report the error in the file", "general");
+  assert.notEqual(assignment.entity, "memo-clerk", "weak words are cheap — no pick rides them");
+});
+
+test("MEASURED PERFORMANCE SPEAKS: verified history in the class raises fit", () => {
+  // the clerk has verified memo-writing work — measurement joins the score
+  const t1 = createTask({ title: "m1", acceptance: "x", createdBy: "person", taskClass: "memo-writing" });
+  const t2 = createTask({ title: "m2", acceptance: "x", createdBy: "person", taskClass: "memo-writing" });
+  for (const t of [t1, t2]) {
+    factoryDb().prepare("UPDATE tasks SET owner = 'memo-clerk', state = 'verified', attempts = 1 WHERE id = ?").run(t.id);
+  }
+  const entity = { name: "memo-clerk", roster: [], profile: null, model: null, folder: null, role: "worker" as const, id: "", createdBy: "person", covers: [], avoids: [] };
+  const score = scoreEntity("something neutral", "memo-writing", entity as any);
+  assert.ok(score.reasons.some((r) => r.includes("Wilson-lo")), `measurement speaks in the reasons — ${score.reasons}`);
+  assert.ok(score.fit > 0, "measured performance alone contributes — truth with error bars");
+});
+
+test("NO HISTORY, NO CONTRIBUTION — never an invented prior", () => {
+  const entity = { name: "plain-worker", roster: [], profile: null, model: null, folder: null, role: "worker" as const, id: "", createdBy: "person", covers: [], avoids: [] };
+  const score = scoreEntity("anything", "never-done-class", entity as any);
+  assert.ok(!score.reasons.some((r) => r.includes("Wilson")), "silence is honest — no measurement, no voice");
+});
+
+test("BELOW THRESHOLD IS HONEST: near-fit falls to the pool with the near-miss recorded", () => {
+  // plain-worker has no covers — nothing here reaches 0.6 for anyone
+  const assignment = assignByFit("xyzzy obscure unmatchable shape", "misc");
+  assert.equal(assignment.entity, null, "no forced assignment — close is not fit");
+  assert.equal(assignment.basis, "below-threshold");
+});
+
+test("THE PERSON'S CORRECTION TEACHES: overlapping shapes route by the lesson", () => {
+  const taught = learnCorrection("quarterly pipeline metrics digest", "code-wright");
+  assert.equal(taught.learned, true);
+  // a later shape sharing the words goes to the corrected entity —
+  // even though nothing in its covers says so
+  const assignment = assignByFit("the quarterly pipeline metrics digest again", "misc");
+  assert.equal(assignment.entity, "code-wright", "the correction routes — the person is the teacher");
+  assert.equal(assignment.basis, "learned");
+  assert.ok(assignment.fit >= 0.6);
+});
+
+test("CORRECTIONS REQUIRE TARGETS THAT EXIST — teaching nowhere is refused", () => {
+  const result = learnCorrection("some text", "ghost-entity");
+  assert.equal(result.learned, false);
+  assert.match(result.reason!, /no entity named/, "the refusal says why");
+});
+
+test("corrections never rerun — learning is forward-only", () => {
+  // the correction table only grows; nothing reaches back and reassigns
+  // settled work. structural: learnCorrection returns no side effects to test
+  // except the insert itself — proven by the absence of task mutation
+  const before = factoryDb().prepare("SELECT COUNT(*) AS n FROM tasks").get() as any;
+  learnCorrection("forward-only teaching text", "memo-clerk");
+  const after = factoryDb().prepare("SELECT COUNT(*) AS n FROM tasks").get() as any;
+  assert.equal(before.n, after.n, "no task created, none rerun — the teaching is forward-only by construction");
+});
+
+test("CORRECTIONS ARE APPEND-ONLY — the teaching record cannot be rewritten", () => {
+  const row = factoryDb().prepare("SELECT id FROM fit_corrections LIMIT 1").get() as any;
+  assert.ok(row, "a correction exists to attack");
+  assert.throws(
+    () => factoryDb().prepare("UPDATE fit_corrections SET entity_name = 'code-wright' WHERE id = ?").run(row.id),
+    /append-only|abort/i,
+    "rewriting what the person taught is refused structurally",
+  );
+  assert.throws(
+    () => factoryDb().prepare("DELETE FROM fit_corrections WHERE id = ?").run(row.id),
+    /append-only|abort/i,
+    "erasing what the person taught is refused structurally",
+  );
+});
+
+test("kwant's entry hygiene: 20 entries of 60 chars, trimmed, deduped ignoring case", () => {
+  const entries = cleanEntries(["memo", "MEMO", "  letter  ", "x".repeat(70), ...Array(25).fill("filler")]);
+  assert.ok(entries.length <= 20, "capped at 20");
+  assert.equal(entries.filter((e) => e.toLowerCase() === "memo").length, 1, "case-insensitive dedupe");
+  assert.ok(entries.every((e) => e.length <= 60), "60-char bound");
+  assert.equal(entries[1], "letter", "trimmed");
+});
+
+test("word extraction: short noise drops, dedupe is structural", () => {
+  const w = words("the memo memo MEMO a an pipe");
+  assert.deepEqual(w.filter((x) => x === "memo"), ["memo"], "case-collapsed dedupe");
+  assert.ok(!w.includes("a"), "noise words under 3 chars never enter");
+});
+
+test("THE TICK INTEGRATION: fit steers real assignment, the event carries the basis", async () => {
+  const { runnerTick } = await import("../src/kernel/runner.ts");
+  const task = createTask({
+    title: "write the memo about weekly production",
+    acceptance: "memo written",
+    createdBy: "person",
+    taskClass: "memo-writing",
+  });
+  factoryDb().prepare("UPDATE tasks SET state = 'ready' WHERE id = ?").run(task.id);
+  const owners: string[] = [];
+  const spy = async (prompt: string, ws: string, workerId: string) => {
+    owners.push(workerId);
+    return { reply: "done", steps: 1, tokensUsed: 10 };
+  };
+  await runnerTick(spy as any, () => mkdtempSync(join(tmpdir(), "a0-fit-work-")));
+  await new Promise((r) => setTimeout(r, 400));
+  assert.ok(owners.includes("memo-clerk"), `fit assigned the memo shape to the memo specialist — owners: ${owners}`);
+  const event = factoryDb().prepare("SELECT * FROM task_events WHERE task_id = ? AND kind = 'fit_assigned'").get(task.id) as any;
+  assert.ok(event, "the assignment is witnessed in the append-only trail");
+  const detail = JSON.parse(event.detail);
+  assert.ok(detail.fit >= 0.6, "the fit is recorded with the decision");
+  assert.ok(detail.reasons.length, "the reasons too — assignment explains itself, forever");
+});
+
+test("THE TICK INTEGRATION: suggested owner outranks fit — declared word beats inference", async () => {
+  const { runnerTick } = await import("../src/kernel/runner.ts");
+  const task = createTask({
+    title: "memo shaped but explicitly owned",
+    acceptance: "x",
+    createdBy: "person",
+    taskClass: "memo-writing",
+  });
+  factoryDb().prepare("UPDATE tasks SET state = 'ready', suggested_owner = 'plain-worker' WHERE id = ?").run(task.id);
+  const owners: string[] = [];
+  const spy = async (prompt: string, ws: string, workerId: string) => {
+    owners.push(workerId);
+    return { reply: "done", steps: 1, tokensUsed: 10 };
+  };
+  await runnerTick(spy as any, () => mkdtempSync(join(tmpdir(), "a0-fit-work2-")));
+  await new Promise((r) => setTimeout(r, 400));
+  assert.ok(owners.includes("plain-worker"), "the declared owner wins — fit never overrides the person's or mission's word");
+  assert.ok(!owners.includes("memo-clerk"), "the specialist does not steal declared work");
+});

@@ -62,6 +62,21 @@ export async function runnerTick(
   const reasons: string[] = [];
   let picked = 0;
   let skipped = 0;
+  // the spending stop: one gate where every turn starts. when it holds, the
+  // whole tick stands down — tasks skip with ONE witnessed event per day,
+  // no failure, no attempt counted, no autofix triggered. the stop is a
+  // pause, never a punishment. crystallized work never reaches this gate:
+  // it spends nothing because it IS nothing — but even it waits, honestly,
+  // because a stopped day is the person's word about the factory running
+  // at all, and their word outranks the economy
+  const { spendGate, markTaskSkipped } = await import("./spendstop.ts");
+  const gate = spendGate();
+  if (!gate.allowed) {
+    const ready = listTasks({ state: "ready", limit: 50 }) as any[];
+    for (const task of ready) markTaskSkipped(task.id, gate.usage);
+    reasons.push(gate.reason);
+    return { picked: 0, skipped: ready.length, reasons };
+  }
   // ready work, priority order — missions and standalone both. needs_you is
   // a different state entirely, so it never appears here; that IS the law
   // working, not a check we perform
@@ -82,8 +97,24 @@ export async function runnerTick(
       reasons.push(`${task.id.slice(0, 8)}: backing off (${backoff.waitMinutes}min schedule) — recovery, not a hot loop`);
       continue;
     }
-    // ownership: suggested owner first, else the runner itself
-    const workerId = task.suggested_owner || "runner";
+    // ownership: suggested owner first; else fit decides — assignment by
+    // measured fit with the basis in the open; else the runner itself.
+    // fit never overrides a declared owner — the person's and the mission's
+    // word outranks inference, always
+    let workerId = task.suggested_owner || "";
+    if (!workerId) {
+      const { assignByFit } = await import("./fit.ts");
+      const assignment = assignByFit(`${task.title} ${task.acceptance || ""}`, task.task_class || "general");
+      if (assignment.entity) {
+        workerId = assignment.entity;
+        factoryDb().prepare("INSERT INTO task_events (task_id, actor, kind, detail, created_at) VALUES (?, 'runner', 'fit_assigned', ?, datetime('now'))").run(
+          task.id,
+          JSON.stringify({ entity: assignment.entity, fit: assignment.fit, basis: assignment.basis, reasons: assignment.reasons }),
+        );
+      } else {
+        workerId = "runner";
+      }
+    }
     active.add(task.id);
     activeCount++;
     picked++;

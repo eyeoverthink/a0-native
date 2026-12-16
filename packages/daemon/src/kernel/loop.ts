@@ -41,6 +41,21 @@ export interface LoopResult {
 }
 
 export async function runLoop(userMessage: string, history: ChatMessage[], cfg: LoopConfig): Promise<LoopResult> {
+  // the spending stop's measurement half: every finished turn counts its
+  // tokens exactly once, here, centrally — kwant's "what counts: every
+  // finished turn's fresh tokens". deterministic crystal work never passes
+  // through this function at all — free by construction, not by exception
+  const result = await runLoopInner(userMessage, history, cfg);
+  try {
+    const { recordSpend } = await import("./spendstop.ts");
+    recordSpend(result.tokensUsed || 0);
+  } catch {
+    /* measurement failure never eats the turn — the reply is the work */
+  }
+  return result;
+}
+
+async function runLoopInner(userMessage: string, history: ChatMessage[], cfg: LoopConfig): Promise<LoopResult> {
   const started = Date.now();
   const maxSteps = cfg.maxSteps ?? 8;
   const toolExecutions: LoopResult["toolExecutions"] = [];

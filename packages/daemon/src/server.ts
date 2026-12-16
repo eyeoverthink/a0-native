@@ -173,6 +173,23 @@ export function createDaemon() {
         const { feedbackNote, recordMessage } = await import("./kernel/messages.ts");
         const note = feedbackNote(sessionId);
         if (note) message = `${message}\n\n${note}`;
+        // the spending stop's second gate: the person's message is SAVED but
+        // no turn starts — kwant exactly. messages saved while stopped aren't
+        // replayed after continue; the person sends again. honest, never lossy
+        const { spendGate } = await import("./kernel/spendstop.ts");
+        const gate = spendGate();
+        if (!gate.allowed) {
+          const userMsgId = recordMessage(sessionId, "user", String(body.message || "").slice(0, 8000));
+          return sendJson(res, 200, {
+            ok: true,
+            reply: gate.reason,
+            steps: 0,
+            tokensUsed: 0,
+            spendStopped: true,
+            sessionId,
+            userMessageId: userMsgId,
+          });
+        }
         // the approval broker is live for every request — the operator answers
         // cards through /approvals while the loop awaits. fail closed on silence.
         const result = await runLoop(message, history, loopConfig(tier, projectRoot, undefined, body.profile ? String(body.profile) : undefined));
@@ -291,6 +308,8 @@ export function createDaemon() {
             profile: body.profile ? String(body.profile) : undefined,
             model: body.model ? String(body.model) : undefined,
             folder: body.folder ? String(body.folder) : undefined,
+            covers: Array.isArray(body.covers) ? body.covers.map(String) : undefined,
+            avoids: Array.isArray(body.avoids) ? body.avoids.map(String) : undefined,
             createdBy: "person",
           });
           return sendJson(res, 200, { ok: true, entity });
@@ -303,6 +322,43 @@ export function createDaemon() {
         const { retireEntity } = await import("./kernel/entities.ts");
         const retired = retireEntity(retireMatch[1], "person");
         return sendJson(res, retired ? 200 : 404, { ok: retired });
+      }
+      // fit corrections: "this should have gone to X" — the person teaches,
+      // nothing reruns, the learning is forward-only exactly as kwant
+      if (url.pathname === "/factory/fit-correct" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        if (!body.text || !body.entity) return sendJson(res, 400, { ok: false, error: "text and entity required" });
+        const { learnCorrection } = await import("./kernel/fit.ts");
+        const result = learnCorrection(String(body.text), String(body.entity));
+        return sendJson(res, result.learned ? 200 : 409, { ok: result.learned, ...result });
+      }
+      // the spending stop surface — the person's cost sovereignty, in the open
+      if (url.pathname === "/usage/today" && req.method === "GET") {
+        const { todayUsage } = await import("./kernel/spendstop.ts");
+        return sendJson(res, 200, { ok: true, ...todayUsage() });
+      }
+      if (url.pathname === "/usage/continue" && req.method === "POST") {
+        // person-only by route knowledge — the same law as the rest of the
+        // composition surface: bots hold no route tokens in this system
+        const { continueToday } = await import("./kernel/spendstop.ts");
+        return sendJson(res, 200, { ok: true, ...continueToday() });
+      }
+      if (url.pathname === "/usage/limit" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        try {
+          const { setStopLimit } = await import("./kernel/spendstop.ts");
+          setStopLimit(Number(body.tokens));
+          const { todayUsage } = await import("./kernel/spendstop.ts");
+          return sendJson(res, 200, { ok: true, ...todayUsage() });
+        } catch (err) {
+          return sendJson(res, 400, { ok: false, error: String((err as Error).message) });
+        }
+      }
+      if (url.pathname === "/factory/fit" && req.method === "POST") {
+        // dry-run scoring: what WOULD pick this work — visibility without commitment
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { assignByFit } = await import("./kernel/fit.ts");
+        return sendJson(res, 200, { ok: true, ...assignByFit(String(body.text || ""), String(body.taskClass || "general")) });
       }
       if (url.pathname === "/factory/crystal/cover-class" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}");

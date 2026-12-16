@@ -58,6 +58,11 @@ export function ensureEntitySchema(): void {
     actor TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`);
+  // covers/avoids are entity nature — kwant's routing declarations live on
+  // the entity itself, migrated here because they belong to composition
+  const cols = (db().prepare("PRAGMA table_info(entities)").all() as any[]).map((c) => c.name);
+  if (!cols.includes("covers")) db().exec("ALTER TABLE entities ADD COLUMN covers TEXT NOT NULL DEFAULT '[]'");
+  if (!cols.includes("avoids")) db().exec("ALTER TABLE entities ADD COLUMN avoids TEXT NOT NULL DEFAULT '[]'");
   migrated = true;
 }
 
@@ -69,7 +74,27 @@ export interface Entity {
   profile: string | null;
   model: string | null;
   folder: string | null;
+  covers?: string[];
+  avoids?: string[];
   createdBy: string;
+}
+
+// kwant's shape exactly: at most 20 entries of 60 characters, trimmed,
+// duplicates dropped ignoring case
+export function cleanEntries(entries: unknown): string[] {
+  if (!Array.isArray(entries)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of entries) {
+    const entry = String(raw).trim().slice(0, 60);
+    if (!entry) continue;
+    const key = entry.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(entry);
+    if (out.length >= 20) break;
+  }
+  return out;
 }
 
 // composition is a LAW GATE: every roster entry is checked against the
@@ -81,6 +106,8 @@ export function composeEntity(input: {
   profile?: string;
   model?: string;
   folder?: string;
+  covers?: string[];
+  avoids?: string[];
   createdBy: string;
 }): Entity {
   ensureEntitySchema();
@@ -94,7 +121,9 @@ export function composeEntity(input: {
     if (cap.status !== "available") throw Error(`roster entry '${capId}' is planned, not available — planned is absence, honestly, and absence composes nothing`);
   }
   const id = randomUUID();
-  db().prepare("INSERT INTO entities (id, name, role, roster, profile, model, folder, created_by, created_at) VALUES (?,?,?,?,?,?,?,?, datetime('now'))").run(
+  const covers = cleanEntries(input.covers);
+  const avoids = cleanEntries(input.avoids);
+  db().prepare("INSERT INTO entities (id, name, role, roster, profile, model, folder, covers, avoids, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?, datetime('now'))").run(
     id,
     input.name,
     input.role,
@@ -102,6 +131,8 @@ export function composeEntity(input: {
     input.profile || null,
     input.model || null,
     input.folder || null,
+    JSON.stringify(covers),
+    JSON.stringify(avoids),
     input.createdBy,
   );
   db().prepare("INSERT INTO entity_events (entity_id, kind, detail, actor, created_at) VALUES (?,?,?,?, datetime('now'))").run(
@@ -110,14 +141,14 @@ export function composeEntity(input: {
     JSON.stringify({ roster, role: input.role }),
     input.createdBy,
   );
-  return { id, name: input.name, role: input.role, roster, profile: input.profile || null, model: input.model || null, folder: input.folder || null, createdBy: input.createdBy };
+  return { id, name: input.name, role: input.role, roster, profile: input.profile || null, model: input.model || null, folder: input.folder || null, covers, avoids, createdBy: input.createdBy };
 }
 
 export function getEntity(idOrName: string): Entity | null {
   ensureEntitySchema();
   const row = db().prepare("SELECT * FROM entities WHERE (id = ? OR name = ?) AND retired_at IS NULL ORDER BY created_at DESC LIMIT 1").get(idOrName, idOrName) as any;
   if (!row) return null;
-  return { id: row.id, name: row.name, role: row.role, roster: JSON.parse(row.roster), profile: row.profile, model: row.model, folder: row.folder, createdBy: row.created_by };
+  return { id: row.id, name: row.name, role: row.role, roster: JSON.parse(row.roster), profile: row.profile, model: row.model, folder: row.folder, covers: JSON.parse(row.covers || "[]"), avoids: JSON.parse(row.avoids || "[]"), createdBy: row.created_by } as Entity;
 }
 
 export function listEntities(role?: string): Entity[] {
@@ -125,7 +156,7 @@ export function listEntities(role?: string): Entity[] {
   const rows = (role
     ? db().prepare("SELECT * FROM entities WHERE role = ? AND retired_at IS NULL ORDER BY created_at").all(role)
     : db().prepare("SELECT * FROM entities WHERE retired_at IS NULL ORDER BY created_at").all()) as any[];
-  return rows.map((row) => ({ id: row.id, name: row.name, role: row.role, roster: JSON.parse(row.roster), profile: row.profile, model: row.model, folder: row.folder, createdBy: row.created_by }));
+  return rows.map((row) => ({ id: row.id, name: row.name, role: row.role, roster: JSON.parse(row.roster), profile: row.profile, model: row.model, folder: row.folder, covers: JSON.parse(row.covers || "[]"), avoids: JSON.parse(row.avoids || "[]"), createdBy: row.created_by })) as Entity[];
 }
 
 // retirement is honest: the entity stops existing for new work but the
