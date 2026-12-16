@@ -240,6 +240,28 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 ---
 
+## 5b. The source-extraction ledger — where each app's doctrine went
+
+*so no session re-litigates what is already harvested. status as of the capstone batch (617/617 laws).*
+
+| source | what it held | status |
+|---|---|---|
+| **kwant (mission-control abstraction)** | the floor itself: state machine, verification-is-execution, outcome checks, spending stop, fit/corrections, hand-back, questions, drift, autofix, lessons, checkpoints | ✅ extracted, law-tested, live-proven — the floor IS this |
+| **fraymus-100-components** | the master index: C001-C100, FIRMX-01..05 archetypes, the fleet tool map | ✅ extracted — archetypes.ts founds real companies; survey honest about gaps (C002/C008/C036 absent crypto/governance machinery; C009/C088/C090 hardware-iOS-bound, honestly out of reach on this metal) |
+| **the fleet (sva-mcp, sva-gate, fray-*)** | 59 real tools across 5 servers | ✅ wired — MCP bridge, person-registered, booting in the real home |
+| **3-tier memory doc** | portable state + verifiable permanence | ✅ extracted as organism seed (nature, never metabolism) + chainseal (hash-chained, verified). QR/physical-shard representation itself not built — depth |
+| **Babel transmuter** | LLM-as-compiler; the machine becomes the code | ✅ the crystal economy IS this doctrine generalized. PhilosophersStone correction loop extracted (error-is-teacher, 2 corrections, NONE never corrected). control-flow branching in chains: depth |
+| **GEN 129-131 babel-reversed** | PhilosophersStone transmutation, mass absorber, hive crawler | correction loop ✅; alien-code absorption into native components: depth (MCP bridge already absorbs alien SERVERS; code-level absorption is a different machine) |
+| **agency layer** | wire-don't-duplicate doctrine, 7 layers, compartmentalization | doctrine governs everything built; the 7-layer pipeline as machinery: not force-fit — the floor's own shapes cover acquisition/persistence/verification; deniable ops deliberately not extracted |
+| **gauntlet-loop skill** | deterministic ground truth, anti-bluff, 8-brain consensus | core doctrine already floor law (verification is executable, never judged). anti-bluff content analysis + consensus multi-perspective: depth |
+| **phi-harmonic skill** | anti-lie invariant 0.618, AST mutation guards, bounded watchdog, dREAM consolidation | anti-lie ✅ embodied STRICTER (all verification executable, always). dREAM memory consolidation (decay/prune/replay): genuinely absent — memory lifecycle depth. AST guards: depth for code-generating futures |
+| **MegaChain** | content pipeline product, honest mock degradation | product-shaped, not factory machinery — the lattice already composes chains. honest-degradation-marked doctrine noted. the media domain itself is FIRMX-04, 100% composed |
+| **Ouroboros / AUTONOMOUS-AGENT-FACTORY** | live capability discovery endpoint, factory-as-MCP-server, demand surface, method mining, executive lanes | executive lane doctrine mapped (see §5). capability-discovery + self-MCP-exposure: unextracted, valuable — the factory should describe itself machine-readably. method mining: the crystal scan covers the spirit |
+| **hdc-gate** | hyperdimensional classification | ✅ wired as the fit layer's morphological channel — noise-immune spelling-free routing, calibrated margins law-tested |
+| **the user's IDE-open docs as signals** | what the user is pointing at | watched continuously — Babel and 3-tier memory were both harvested the session they appeared |
+
+---
+
 ## 6. The build order — factory-first
 
 The mistake was building agent capabilities before the factory floor existed. Corrected:

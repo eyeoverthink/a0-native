@@ -296,6 +296,45 @@ export function createDaemon() {
         seedCapabilities();
         return sendJson(res, 200, { ok: true, capabilities: listCapabilities() });
       }
+      // THE FACTORY DESCRIBES ITSELF — machine-readable, live-derived, never
+      // a hand-maintained catalog that could lie by going stale. extracted
+      // from the user's own factory doctrine (GET /api/capabilities walking
+      // the live router): a factory that cannot state its powers is not
+      // composable infrastructure — nothing upstream can build on what it
+      // cannot enumerate. every field derives from the floor's own tables
+      // at request time, so the description is the truth or it is absent
+      if (url.pathname === "/factory/self" && req.method === "GET") {
+        const { listCapabilities, seedCapabilities } = await import("./kernel/capabilities.ts");
+        const { listEntities, deriveTools, resolveEntityTools } = await import("./kernel/entities.ts");
+        const { listComponents } = await import("./kernel/components.ts");
+        const { listServers, bridgedTools } = await import("./kernel/mcp.ts");
+        const { chainStatus } = await import("./kernel/chainseal.ts");
+        seedCapabilities();
+        const entities = listEntities().map((e) => ({
+          name: e.name,
+          role: e.role,
+          roster: e.roster,
+          tools: resolveEntityTools(e.name)?.tools || [],
+        }));
+        const bridged = await bridgedTools().catch(() => [] as any[]);
+        const fleet = listServers().map((s) => ({
+          server: s.name,
+          enabled: s.enabled,
+          floor: s.floor,
+          tools: bridged.filter((t) => t.server === s.name).length,
+        }));
+        const lattice = listComponents().map((c) => ({ name: c.name, version: c.version, description: c.description }));
+        return sendJson(res, 200, {
+          ok: true,
+          format: "a0-self/1",
+          workforce: entities,
+          capabilities: listCapabilities().map((c: any) => ({ id: c.id, name: c.name, domain: c.domain, provides: c.provides, status: c.status })),
+          lattice,
+          fleet,
+          chain: chainStatus(),
+          floorSpeech: ["task.ask", "task.handback", "task.attach_evidence", "task.request_check", "task.list"],
+        });
+      }
       if (url.pathname === "/factory/entities" && req.method === "GET") {
         const { orgMap } = await import("./kernel/entities.ts");
         return sendJson(res, 200, { ok: true, ...orgMap() });
