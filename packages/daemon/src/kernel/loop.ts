@@ -142,10 +142,20 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
         if (effectiveEffect !== "irreversible") inScope = true;
       }
       const verdict = decide(effectiveEffect, cfg.tier, inScope);
-      const verdictReason = classifiedReason ? `${classifiedReason} — ${verdict.reason}` : verdict.reason;
+      let verdictReason = classifiedReason ? `${classifiedReason} — ${verdict.reason}` : verdict.reason;
 
-      let allowed = verdict.allowed;
-      if (!allowed && verdict.needsApproval) {
+      // THE PAYMENT FLOOR — unconditional, above every tier. kwant's law:
+      // "payments still ask... the same will hold at every Flight School
+      // tier". no always-this-session, no smart verdict, no task field marks
+      // a call as not-a-payment. an extra card costs a tap; a missed payment
+      // costs money
+      const { paymentFloor } = await import("./paymentfloor.ts");
+      const payment = paymentFloor(tool.name, call.arguments || {});
+      const floorActive = payment.payment;
+      if (floorActive) verdictReason = `${payment.reason} — the payment floor is unconditional`;
+
+      let allowed = verdict.allowed && !floorActive;
+      if ((!verdict.allowed && verdict.needsApproval) || floorActive) {
         const question = `Agent requests ${tool.name} (${effectiveEffect}): ${JSON.stringify(call.arguments).slice(0, 200)} — ${verdictReason}. Approve?`;
         allowed = await cfg.requestApproval(question);
       }
