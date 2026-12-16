@@ -69,13 +69,24 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
   // documented honest limit). facts written afterward are outside/proposed.
   let tainted = false;
   let tokensUsed = 0;
+  // live activity: the operator sees what this turn is doing while it does
+  // it — thinking, each tool, each wait. keyed by task, then agent, then the
+  // interactive session. steps end how they honestly end.
+  const { beginExecution, stepStart, stepEnd, endExecution } = await import("./liveactivity.ts");
+  const actKey = cfg.taskId ?? cfg.agentId ?? "interactive";
+  beginExecution(actKey, cfg.agentId ?? "the operator's assistant");
+  const finish = () => endExecution(actKey);
   while (steps < maxSteps) {
     steps++;
     let result;
+    const thinkStep = stepStart(actKey, "thinking", steps === 1 ? "Thinking" : `Thinking (step ${steps})`);
     try {
       result = await infer(cfg.mainModel, messages, declarations);
       tokensUsed += result.tokensUsed || 0;
+      stepEnd(actKey, thinkStep, "ok");
     } catch (e) {
+      stepEnd(actKey, thinkStep, "failed", String(e.message || e).slice(0, 140));
+      finish();
       return {
         reply: `My reasoning engine is unreachable (${String(e.message || e).slice(0, 140)}). I will not invent a reply. The machinery is fine — the model is not answering.`,
         steps,
@@ -87,6 +98,7 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
     }
 
     if (!result.toolCalls.length) {
+      finish();
       return { reply: result.content, steps, toolExecutions, ms: Date.now() - started,
         tokensUsed, honest: true };
     }
@@ -111,6 +123,7 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
       }
       const signature = `${call.name}:${JSON.stringify(call.arguments)}`;
       if (deniedSignatures.has(signature)) {
+        finish();
         return {
           reply: `I requested '${tool.name}' again after it was already denied. Retrying an identical denied call cannot change the law — so the loop stops here, honestly, rather than wearing at the gate. What was denied: ${JSON.stringify(call.arguments).slice(0, 160)}. If you want this action, approve it explicitly or adjust the permission tier.`,
           steps,
@@ -155,16 +168,26 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
       if (floorActive) verdictReason = `${payment.reason} — the payment floor is unconditional`;
 
       let allowed = verdict.allowed && !floorActive;
+      let approvalStep = "";
       if ((!verdict.allowed && verdict.needsApproval) || floorActive) {
         const question = `Agent requests ${tool.name} (${effectiveEffect}): ${JSON.stringify(call.arguments).slice(0, 200)} — ${verdictReason}. Approve?`;
+        approvalStep = stepStart(actKey, "approval", `Waiting for approval: ${tool.name}`, { tool: tool.name, detail: JSON.stringify(call.arguments).slice(0, 200), waiting: true });
         allowed = await cfg.requestApproval(question);
       }
       if (!allowed) {
+        // kwant's exact honesty: a tool the person said no to ends 'declined'
+        // with "you said no; nothing ran" — never 'failed', because nothing
+        // failing is different from nothing being allowed
+        if (approvalStep) stepEnd(actKey, approvalStep, "declined", "you said no; nothing ran");
         deniedSignatures.add(signature);
+        const declinedStep = stepStart(actKey, "tool", `${tool.name}`, { tool: tool.name });
+        stepEnd(actKey, declinedStep, "declined", "you said no; nothing ran");
         toolExecutions.push({ tool: tool.name, ok: false, ms: 0, effect: effectiveEffect });
         messages.push({ role: "tool", content: `denied: ${verdictReason}. the operator did not approve. do not retry the same call — report honestly what you could not do.`, tool_call_id: call.id });
         continue;
       }
+      if (approvalStep) stepEnd(actKey, approvalStep, "done", "approved — the loop proceeds under your authority");
+      const toolStep = stepStart(actKey, "tool", `${tool.name}`, { tool: tool.name, detail: JSON.stringify(call.arguments).slice(0, 200) });
       const tExec = Date.now();
       try {
         // the mutation→snapshot doctrine, automatic: before any effect beyond
@@ -207,14 +230,17 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
         if (tool.name === "shell.exec") tainted = true;
         if (tool.name === "web.fetch") tainted = true; // the world's words are outside text — always, no exceptions
         if (tool.name === "fs.read" && targetPath && !inScope) tainted = true;
+        stepEnd(actKey, toolStep, "ok");
         toolExecutions.push({ tool: tool.name, ok: true, ms: Date.now() - tExec, effect: tool.effect });
         messages.push({ role: "tool", content: JSON.stringify(output).slice(0, 6000), tool_call_id: call.id });
       } catch (e) {
+        stepEnd(actKey, toolStep, "failed", String(e.message || e).slice(0, 300));
         toolExecutions.push({ tool: tool.name, ok: false, ms: Date.now() - tExec, effect: tool.effect });
         messages.push({ role: "tool", content: `error: ${String(e.message || e).slice(0, 300)}`, tool_call_id: call.id });
       }
     }
   }
+  finish();
   return {
     reply: "I reached my step limit without finishing. That is the honest state — I would rather say so than improvise.",
     steps,

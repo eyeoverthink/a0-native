@@ -552,6 +552,13 @@ export function createDaemon() {
         return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
       }
 
+      // live activity — what workers are doing RIGHT NOW: thinking, each tool,
+      // each wait. redacted at write time, honest endings, ephemeral truth
+      if (url.pathname === "/factory/live" && req.method === "GET") {
+        const { liveActivity } = await import("./kernel/liveactivity.ts");
+        return sendJson(res, 200, { ok: true, activity: liveActivity() });
+      }
+
       // letters — camera-to-completed, text letters honestly scoped. person-facing:
       // no bot tool exists for letters anywhere in the inventory, and the function
       // layer carries no actor parameter at all — letters have exactly one owner.

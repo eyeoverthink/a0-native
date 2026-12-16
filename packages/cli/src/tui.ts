@@ -186,7 +186,7 @@ async function decideItem(item: DecisionItem, verdict: "yes" | "no" | "snooze"):
 }
 
 async function renderBoard() {
-  const [board, flags, skills, facts, proposals, automation, wfChanges, looseEnds, ideas] = await Promise.all([
+  const [board, flags, skills, facts, proposals, automation, wfChanges, looseEnds, ideas, live] = await Promise.all([
     api("/factory/board").catch(() => null),
     api("/factory/flags").catch(() => null),
     api("/factory/skills?status=pending").catch(() => null),
@@ -196,6 +196,7 @@ async function renderBoard() {
     api("/factory/workflow-changes?status=proposed").catch(() => null),
     api("/factory/loose-ends").catch(() => null),
     api("/factory/ideas").catch(() => null),
+    api("/factory/live").catch(() => null),
   ]);
   if (!board) {
     console.log(paint("red", "  the floor is unreachable — is the daemon running?"));
@@ -230,6 +231,16 @@ async function renderBoard() {
     const color = stateColor(t.state);
     const owner = t.owner ? paint("dim", ` ← ${t.owner}`) : "";
     console.log(`  ${paint(color, "●")} ${t.title.slice(0, 48).padEnd(48)} ${paint(color, t.state)}${owner}`);
+    // live activity, inline under the card it belongs to: what the worker is
+    // doing RIGHT NOW — the open step is the present tense of the factory
+    const ex = (live?.activity || []).find((a: any) => a.key === t.id);
+    if (ex) {
+      const open = ex.steps.filter((s: any) => !s.ended_at);
+      for (const s of open.slice(-2)) {
+        const verb = s.status === "waiting" ? paint("yellow", "waits") : paint("cyan", "now");
+        console.log(paint("dim", `    └ ${verb}: `) + s.title.slice(0, 56));
+      }
+    }
   }
   if ((board.tasks || []).length > 10) console.log(paint("dim", `  …and ${board.tasks.length - 10} more`));
 
