@@ -172,7 +172,7 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
         // untaint itself because the taint is decided HERE, never in arguments.
         let output: unknown;
         if (tool.name === "memory.remember") {
-          output = await tool.execute(call.arguments, { agentId: cfg.agentId });
+          output = await tool.execute(call.arguments, { agentId: cfg.agentId, projectRoot: cfg.projectRoot });
           try {
             const { writeFact } = await import("./truth.ts");
             writeFact({
@@ -186,7 +186,7 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
             /* truth-ledger failure never blocks memory — degradation is visible, not fatal */
           }
         } else {
-          output = await tool.execute(call.arguments, { agentId: cfg.agentId });
+          output = await tool.execute(call.arguments, { agentId: cfg.agentId, projectRoot: cfg.projectRoot });
         }
         // taint accrues AFTER the tool runs: shell output is the world talking,
         // out-of-scope reads are outside text. in-scope reads and writes of

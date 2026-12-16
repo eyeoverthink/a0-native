@@ -70,3 +70,18 @@ test("the workforce can SEE the floor but cannot move it illegitimately", async 
   assert.equal(names.includes("task.claim"), false, "claiming is orchestrated, never casual");
   assert.equal(names.includes("task.create"), false, "work enters through missions and the person — bots don't mint their own work");
 });
+
+test("CWD COHERENCE: shell commands execute in the mission folder, never the daemon's directory", async () => {
+  // regression law for the live-fire catch: the worker wrote integrated.txt
+  // truthfully but in the daemon's cwd — the architecture betrayed an honest
+  // worker. kwant doctrine: the mission folder is the execution context
+  const { tools } = await import("../src/kernel/tools.ts");
+  const shell = tools.find((t) => t.name === "shell.exec")!;
+  const { mkdtempSync, existsSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const ws = mkdtempSync(join(tmpdir(), "a0-cwd-law-"));
+  await shell.execute({ command: "echo x > cwd-law-probe.txt" }, { projectRoot: ws } as any);
+  assert.ok(existsSync(join(ws, "cwd-law-probe.txt")), "the command's effects land in the mission folder");
+  assert.ok(!existsSync("cwd-law-probe.txt"), "never in the daemon's own directory");
+});

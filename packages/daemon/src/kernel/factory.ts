@@ -1082,12 +1082,14 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
       if (t.mission_id) chargeDb.prepare("UPDATE missions SET spent_tokens = spent_tokens + ? WHERE id = ?").run(auditTokens, t.mission_id);
     }
     if (auditResult.audited) {
-      audit = { audited: true, reason: auditResult.reason, risksRaised: auditResult.risksRaised };
       factoryDb().prepare("INSERT INTO task_events (task_id, actor, kind, detail, created_at) VALUES (?, 'floor', 'auto_audit', ?, datetime('now'))").run(
         taskId,
         JSON.stringify({ challenger: challengerId, risksRaised: auditResult.risksRaised ?? 0, reason: auditResult.reason.slice(0, 300) }),
       );
     }
+    // the field is always present with its honest reason — 'no audit needed'
+    // and 'nothing to challenge' are answers too, never silence
+    audit = { audited: auditResult.audited, reason: auditResult.reason, risksRaised: auditResult.risksRaised };
   } catch (e) {
     // an audit failure never crashes the cycle — it is honestly noted
     audit = { audited: false, reason: `audit orchestration errored honestly: ${String((e as Error).message).slice(0, 150)}` };

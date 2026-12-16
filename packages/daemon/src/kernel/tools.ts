@@ -1,3 +1,4 @@
+import { join, isAbsolute } from "node:path";
 // tools.ts — the typed tool layer. every tool declares its effect class
 // (part of the tool, never the model), validates input, executes for real.
 // zero stubs: a tool in this file works end-to-end or is not in this file.
@@ -27,6 +28,9 @@ export interface Tool {
 // system-side truth: the loop passes it, the model cannot forge it
 export interface ToolContext {
   agentId?: string;
+  // the execution context — kwant doctrine: the mission folder is where work
+  // happens. shell commands default here; absent, they honestly admit no root
+  projectRoot?: string;
 }
 
 export const tools: Tool[] = [
@@ -59,10 +63,17 @@ export const tools: Tool[] = [
     description: "Execute a shell command. Effect: irreversible — arbitrary commands can have arbitrary consequences, so the operator confirms every one.",
     effect: "irreversible",
     inputSchema: { type: "object", properties: { command: { type: "string" }, cwd: { type: "string" } }, required: ["command"] },
-    execute: async (input) => {
+    execute: async (input, ctx) => {
       const command = String(input.command || "");
+      // the mission folder is the execution context: commands run where the
+      // work is, never in the daemon's own directory. an explicit cwd is
+      // honored; a relative one resolves against the project root — never
+      // silently against the daemon process
+      const root = ctx?.projectRoot;
+      let cwd = input.cwd ? String(input.cwd) : root;
+      if (cwd && root && !isAbsolute(cwd)) cwd = join(root, cwd);
       const out = execSync(command, {
-        cwd: input.cwd ? String(input.cwd) : undefined,
+        cwd: cwd || undefined,
         timeout: 30000,
         encoding: "utf8",
         stdio: ["pipe", "pipe", "pipe"],
