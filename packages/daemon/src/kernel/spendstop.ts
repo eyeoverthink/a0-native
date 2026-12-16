@@ -51,6 +51,8 @@ export function ensureSpendSchema(): void {
     detail TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`);
+  db().exec(`CREATE TRIGGER IF NOT EXISTS spend_events_no_update BEFORE UPDATE ON spend_events BEGIN SELECT RAISE(ABORT, 'spend_events is append-only — cost-stop evidence cannot be rewritten'); END`);
+  db().exec(`CREATE TRIGGER IF NOT EXISTS spend_events_no_delete BEFORE DELETE ON spend_events BEGIN SELECT RAISE(ABORT, 'spend_events is append-only — cost-stop evidence cannot be erased'); END`);
   migrated = true;
 }
 

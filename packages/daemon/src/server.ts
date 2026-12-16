@@ -399,7 +399,9 @@ export function createDaemon() {
         const body = JSON.parse(await readBody(req) || "{}");
         const title = String(body.title || "").slice(0, 300);
         if (!title) return sendJson(res, 400, { ok: false, error: "title required" });
-        const { createTask, addCheck, promoteIfReady } = await import("./kernel/factory.ts");
+        const encodedCoverInput = body.coverInput === undefined || body.coverInput === null ? null : JSON.stringify(body.coverInput);
+        if (encodedCoverInput && encodedCoverInput.length > 4000) return sendJson(res, 400, { ok: false, error: "coverInput must encode to at most 4000 bytes" });
+        const { createTask, addCheck, promoteIfReady, factoryDb } = await import("./kernel/factory.ts");
         const task = createTask({
           title,
           acceptance: String(body.acceptance || "").slice(0, 4000),
@@ -408,6 +410,11 @@ export function createDaemon() {
           taskClass: String(body.taskClass || "general"),
           maxAttempts: Number(body.maxAttempts) || 3,
         });
+        if (encodedCoverInput !== null) {
+          const { ensureCrystalSchema } = await import("./kernel/crystal.ts");
+          ensureCrystalSchema();
+          factoryDb().prepare("UPDATE tasks SET cover_input = ? WHERE id = ?").run(encodedCoverInput, task.id);
+        }
         // person-added checks are born approved — the person's word needs no second
         const checks = Array.isArray(body.checks) ? body.checks.slice(0, 10) : [];
         for (const c of checks) {
@@ -1003,6 +1010,19 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
     console.log(`a0-native daemon listening on http://${HOST}:${PORT}`);
     console.log(`  main model: ${cfg.mainModel} | utility: ${cfg.utilityModel}`);
     console.log(`  loopback only — the daemon hears nobody but this machine`);
+    // genesis at boot, never lazily: the capability registry and the component
+    // lattice are the organism's genome. a registry that only exists after
+    // someone looks at it means composition answers depend on who asked first —
+    // boot-order truth is no truth at all
+    try {
+      const { seedCapabilities } = await import("./kernel/capabilities.ts");
+      const { seedComponents } = await import("./kernel/components.ts");
+      const caps = seedCapabilities();
+      const comps = seedComponents();
+      if (caps.seeded || comps.seeded) console.log(`  genesis: ${caps.seeded} capabilities, ${comps.seeded} components planted`);
+    } catch {
+      /* genesis failure surfaces in the routes that need it — boot continues honest */
+    }
     // restart reconciliation, BEFORE any heartbeat fires: work in flight when
     // the process died is interrupted NOW — the truth said on time, not after
     // a slow lease timeout. then the floor is honest and the heart can beat
@@ -1059,8 +1079,17 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
           const entity = resolved.entity;
           const config = loopConfig("project_auto", ws, undefined, entity?.profile || undefined, workerId, taskId);
           if (entity) {
+            // the roster governs POWERS; floor-speech is the condition of
+            // working, never a power. task.ask / task.handback / evidence /
+            // checks are how any worker speaks to the floor — an entity
+            // without them cannot ask, cannot refuse honestly, cannot prove.
+            // they union in always, exactly as kwant's bots can always speak
+            // in their own channel whatever their role
+            const FLOOR_SPEECH = ["task.ask", "task.handback", "task.attach_evidence", "task.request_check", "task.list"];
+            const powers = resolved.tools || [];
+            const withSpeech = [...new Set([...powers, ...FLOOR_SPEECH])];
             const profileCeiling = config.allowedTools;
-            config.allowedTools = profileCeiling ? resolved.tools!.filter((t) => profileCeiling.includes(t)) : resolved.tools;
+            config.allowedTools = profileCeiling ? withSpeech.filter((t) => profileCeiling.includes(t)) : withSpeech;
             if (entity.model) config.mainModel = { provider: "ollama", model: entity.model };
           }
           const result = await runLoop(prompt, [], config);

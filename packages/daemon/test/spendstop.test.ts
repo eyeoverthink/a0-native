@@ -8,7 +8,9 @@ import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ensureSpendSchema, recordSpend, todayUsage, spendGate, continueToday, setStopLimit, getStopLimit, markTaskSkipped } from "../src/kernel/spendstop.ts";
-import { createTask, factoryDb } from "../src/kernel/factory.ts";
+import { createTask, addCheck, getTask, factoryDb } from "../src/kernel/factory.ts";
+import { seedComponents, registerWorkflow } from "../src/kernel/components.ts";
+import { coverTask, ensureCrystalSchema } from "../src/kernel/crystal.ts";
 
 ensureSpendSchema();
 
@@ -45,6 +47,21 @@ test("the stop notice is witnessed ONCE per day — visible without being noise"
   spendGate();
   const notices = factoryDb().prepare("SELECT COUNT(*) AS n FROM spend_events WHERE kind = 'stop_notice' AND day = ?").get(new Date().toISOString().slice(0, 10)) as any;
   assert.equal(notices.n, 1, "one notice per day, never spam per turn");
+});
+
+test("SPEND EVENTS ARE APPEND-ONLY — cost-stop evidence cannot be rewritten", () => {
+  const row = factoryDb().prepare("SELECT id FROM spend_events LIMIT 1").get() as any;
+  assert.ok(row, "a spend event exists to attack");
+  assert.throws(
+    () => factoryDb().prepare("UPDATE spend_events SET kind = 'nothing-happened' WHERE id = ?").run(row.id),
+    /append-only|abort/i,
+    "rewriting cost-stop evidence is refused structurally",
+  );
+  assert.throws(
+    () => factoryDb().prepare("DELETE FROM spend_events WHERE id = ?").run(row.id),
+    /append-only|abort/i,
+    "erasing cost-stop evidence is refused structurally",
+  );
 });
 
 test("CONTINUE TODAY: the person lifts the stop — for today only", () => {
@@ -87,6 +104,37 @@ test("SKIPS ARE NOT FAILURES: the held task carries one witnessed event, no atte
   assert.match(detail.note, /not a failure/, "the witness says what a skip IS — a pause, never a punishment");
   const row = factoryDb().prepare("SELECT attempts, state FROM tasks WHERE id = ?").get(task.id) as any;
   assert.equal(row.attempts, 0, "no attempt counted — the skip never spent anything");
+});
+
+test("CRYSTAL WORK RUNS FREE THROUGH A STOPPED DAY — the economy's incentive is structural", async () => {
+  seedComponents();
+  ensureCrystalSchema();
+  const WORK = mkdtempSync(join(tmpdir(), "a0-spend-crystal-work-"));
+  registerWorkflow({
+    name: "stopped-day-writer",
+    chain: [{ use: "text.trim" }, { use: "file.write-output" }],
+    sampleInput: "  proof  ",
+    createdBy: "person",
+    workspace: WORK,
+  });
+  const task = createTask({ title: "Produce output.txt containing FREE", acceptance: "output.txt contains FREE", createdBy: "person", taskClass: "stopped-crystal" });
+  addCheck(task.id, { kind: "file_contains", spec: { path: "output.txt", text: "FREE" }, requestedBy: "person" });
+  coverTask(task.id, "stopped-day-writer", "  FREE  ", "person");
+  factoryDb().prepare("UPDATE tasks SET state = 'ready' WHERE id = ?").run(task.id);
+
+  setStopLimit(1); // today's measured spend already exceeds this — inference is stopped
+  let inferenceCalled = false;
+  const spy = async () => {
+    inferenceCalled = true;
+    return { reply: "should never happen", steps: 1, tokensUsed: 5 };
+  };
+  const { runnerTick } = await import("../src/kernel/runner.ts");
+  const report = await runnerTick(spy as any, () => WORK);
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(report.picked, 1, "covered deterministic work is still work the factory owns — the stop prices inference, not ownership");
+  assert.equal(inferenceCalled, false, "zero inference — the crystal never pays the stopped meter");
+  assert.equal(getTask(task.id)!.state, "verified", "the floor verifies the free work exactly like paid work");
+  setStopLimit(0);
 });
 
 test("recordSpend is restart-safe truth: totals live in the table, not memory", () => {

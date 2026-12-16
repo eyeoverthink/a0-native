@@ -83,6 +83,18 @@ test("REFUSAL SHAPES: rumor workflows and missing fields refuse honestly", async
   assert.equal(missing.status, 400, "missing fields are a client error, honestly");
 });
 
+test("TASK CREATION CARRIES COVER INPUT AS DATA — the API never drops the payload silently", async () => {
+  const r = await api("/factory/tasks", "POST", {
+    title: "covered creation",
+    acceptance: "x",
+    taskClass: "route-standing",
+    coverInput: "exact payload",
+  });
+  assert.equal(r.status, 200, `task created: ${JSON.stringify(r.body).slice(0, 120)}`);
+  const row = factoryDb().prepare("SELECT cover_input FROM tasks WHERE id = ?").get(r.body.task.id) as any;
+  assert.equal(JSON.parse(row.cover_input), "exact payload", "the payload persists as data — input is not a silent dead field");
+});
+
 test("class cover through the API: the standing decision, evidence-cited", async () => {
   const r = await api("/factory/crystal/cover-class", "POST", { taskClass: "route-standing", workflow: "route-writer", evidence: ["t1", "t2"] });
   assert.equal(r.status, 200);

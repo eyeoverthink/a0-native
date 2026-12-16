@@ -108,6 +108,21 @@ test("THE ORG ANSWERS FROM DATA: cost and verification joined to composition", (
   assert.ok(clerk.capabilities.includes("ComponentLattice"), "the roster shows in plain names");
 });
 
+test("ENTITY EVENTS ARE APPEND-ONLY — org history cannot be rewritten", () => {
+  const row = factoryDb().prepare("SELECT id FROM entity_events LIMIT 1").get() as any;
+  assert.ok(row, "an entity event exists to attack");
+  assert.throws(
+    () => factoryDb().prepare("UPDATE entity_events SET kind = 'never-happened' WHERE id = ?").run(row.id),
+    /append-only|abort/i,
+    "rewriting org history is refused structurally",
+  );
+  assert.throws(
+    () => factoryDb().prepare("DELETE FROM entity_events WHERE id = ?").run(row.id),
+    /append-only|abort/i,
+    "erasing org history is refused structurally",
+  );
+});
+
 test("retirement is honest: gone for new work, history forever", () => {
   assert.equal(retireEntity("floor-lead", "person"), true);
   assert.equal(getEntity("floor-lead"), null, "retired entities resolve to nothing");

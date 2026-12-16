@@ -173,3 +173,65 @@ test("THE TICK INTEGRATION: suggested owner outranks fit — declared word beats
   assert.ok(owners.includes("plain-worker"), "the declared owner wins — fit never overrides the person's or mission's word");
   assert.ok(!owners.includes("memo-clerk"), "the specialist does not steal declared work");
 });
+
+test("HAND-BACK: honest incapacity returns the work, witnessed, ownerless", async () => {
+  const { handbackTask, handbackExclusions } = await import("../src/kernel/fit.ts");
+  const task = createTask({ title: "hand-me-back shape", acceptance: "x", createdBy: "person" });
+  factoryDb().prepare("UPDATE tasks SET state = 'working', owner = 'sys-wright' WHERE id = ?").run(task.id);
+  const result = handbackTask(task.id, "sys-wright", "this is memo work, not shell work — not my area");
+  assert.equal(result.ok, true, "the first hand-back is honest incapacity, honored");
+  const row = factoryDb().prepare("SELECT state, owner FROM tasks WHERE id = ?").get(task.id) as any;
+  assert.equal(row.state, "ready", "back to the pool");
+  assert.equal(row.owner, null, "ownerless — who hands back holds nothing");
+  assert.deepEqual(handbackExclusions(task.id), ["sys-wright"], "the exclusion is the append-only truth");
+  const event = factoryDb().prepare("SELECT detail FROM task_events WHERE task_id = ? AND kind = 'handed_back'").get(task.id) as any;
+  assert.ok(JSON.parse(event.detail).reason.includes("memo work"), "the reason is witnessed — the person reads WHY");
+});
+
+test("ONE HOP IS THE LAW: the second hand-back refuses, exactly as kwant", async () => {
+  const { handbackTask } = await import("../src/kernel/fit.ts");
+  const task = createTask({ title: "hot potato shape", acceptance: "x", createdBy: "person" });
+  factoryDb().prepare("UPDATE tasks SET state = 'working', owner = 'sys-wright' WHERE id = ?").run(task.id);
+  handbackTask(task.id, "sys-wright", "first hop — honest");
+  factoryDb().prepare("UPDATE tasks SET state = 'working', owner = 'memo-clerk' WHERE id = ?").run(task.id);
+  const second = handbackTask(task.id, "memo-clerk", "me neither");
+  assert.equal(second.ok, false, "the potato stops here — no hot-potato routing");
+  assert.match(second.reason!, /one hop is the law/, "the refusal teaches the honest alternatives");
+});
+
+test("hand-back requires ownership, reason, and work in hand — never abandonment", async () => {
+  const { handbackTask } = await import("../src/kernel/fit.ts");
+  const task = createTask({ title: "guarded handback", acceptance: "x", createdBy: "person" });
+  factoryDb().prepare("UPDATE tasks SET state = 'working', owner = 'memo-clerk' WHERE id = ?").run(task.id);
+  const noReason = handbackTask(task.id, "memo-clerk", "");
+  assert.equal(noReason.ok, false, "reasonless hand-back is abandonment — refused");
+  const wrongOwner = handbackTask(task.id, "sys-wright", "not even mine");
+  assert.equal(wrongOwner.ok, false, "you cannot hand back what you do not hold");
+  const ghost = handbackTask("no-such-task", "memo-clerk", "x");
+  assert.equal(ghost.ok, false);
+});
+
+test("the exclusion holds in assignment: the hander-back is never re-picked", async () => {
+  const { assignByFit } = await import("../src/kernel/fit.ts");
+  // memo-clerk covers 'memo' — without exclusion it wins; excluded, the shape falls through
+  const normal = assignByFit("write the memo", "memo-writing");
+  assert.equal(normal.entity, "memo-clerk", "baseline: the specialist wins");
+  const excluded = assignByFit("write the memo", "memo-writing", { exclude: ["memo-clerk"] });
+  assert.notEqual(excluded.entity, "memo-clerk", "the exclusion is structural — honest incapacity must not loop");
+});
+
+test("THE TICK INTEGRATION: handed-back work re-assigns away from the hander", async () => {
+  const { runnerTick } = await import("../src/kernel/runner.ts");
+  const { handbackTask } = await import("../src/kernel/fit.ts");
+  const task = createTask({ title: "write the memo for the newsletter", acceptance: "x", createdBy: "person", taskClass: "memo-writing" });
+  factoryDb().prepare("UPDATE tasks SET state = 'working', owner = 'memo-clerk' WHERE id = ?").run(task.id);
+  handbackTask(task.id, "memo-clerk", "demonstrating the re-pick");
+  const owners: string[] = [];
+  const spy = async (prompt: string, ws: string, workerId: string) => {
+    owners.push(workerId);
+    return { reply: "done", steps: 1, tokensUsed: 3 };
+  };
+  await runnerTick(spy as any, () => mkdtempSync(join(tmpdir(), "a0-hb-work-")));
+  await new Promise((r) => setTimeout(r, 400));
+  assert.ok(!owners.includes("memo-clerk"), "the hander is never re-picked — the loop cannot form");
+});

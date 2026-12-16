@@ -123,6 +123,13 @@ export function classCover(taskClass: string): { workflow_id: string } | null {
   return (db().prepare("SELECT workflow_id FROM class_covers WHERE task_class = ?").get(taskClass) as any) || null;
 }
 
+// the cover that would execute this task if picked now: task-level first,
+// then the person's standing class decision. this is a read-only routing
+// truth — it never assigns, witnesses, or mutates anything
+export function coverForTask(task: { workflow_cover?: string | null; task_class?: string | null }): string | null {
+  return task.workflow_cover || classCover(task.task_class || "general")?.workflow_id || null;
+}
+
 // the savings estimate: the class's measured historical average tokens,
 // excluding crystal runs themselves (they cost zero — counting them would
 // dilute the very baseline the savings are measured against). no history →

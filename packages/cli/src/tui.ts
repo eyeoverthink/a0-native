@@ -195,7 +195,7 @@ async function decideItem(item: DecisionItem, verdict: "yes" | "no" | "snooze"):
 }
 
 async function renderBoard() {
-  const [board, flags, skills, facts, proposals, automation, wfChanges, looseEnds, ideas, live] = await Promise.all([
+  const [board, flags, skills, facts, proposals, automation, wfChanges, looseEnds, ideas, live, crystalData] = await Promise.all([
     api("/factory/board").catch(() => null),
     api("/factory/flags").catch(() => null),
     api("/factory/skills?status=pending").catch(() => null),
@@ -206,6 +206,7 @@ async function renderBoard() {
     api("/factory/loose-ends").catch(() => null),
     api("/factory/ideas").catch(() => null),
     api("/factory/live").catch(() => null),
+    api("/factory/crystal").catch(() => null),
   ]);
   if (!board) {
     console.log(paint("red", "  the floor is unreachable — is the daemon running?"));
@@ -231,6 +232,17 @@ async function renderBoard() {
     const costLine = `  cost: ${board.cost.spentTokens.toLocaleString()} tokens spent`;
     const over = board.cost.overBudget ? paint("red", ` · ${board.cost.overBudget} task(s) OVER BUDGET`) : "";
     console.log(paint("dim", costLine) + over);
+  }
+  // the rent is truth — you do not dismiss truth, you end it by crystallizing.
+  // uncovered repetition burning measured tokens surfaces unprompted, always
+  if (crystalData?.scan?.length) {
+    const renting = crystalData.scan.filter((s) => !s.covered).slice(0, 3);
+    if (renting.length) {
+      console.log(paint("yellow", "  THE RENT") + paint("dim", " — repetition the economy could own (/crystal for the scan)"));
+      for (const s of renting) {
+        console.log(paint("dim", `    ${s.taskClass}: ${s.verifiedCount}x verified, ${s.totalTokens.toLocaleString()} tokens burned — a covering workflow ends this`));
+      }
+    }
   }
   console.log();
 
@@ -377,7 +389,7 @@ async function main() {
   } catch {
     console.log(paint("red", "  ○ daemon unreachable") + paint("dim", " — start it: node packages/daemon/src/server.ts"));
   }
-  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /usage · /crystal · /company · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
+  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /teach · /usage · /crystal · /company · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
   console.log();
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -599,6 +611,25 @@ async function main() {
       console.log(r?.ok
         ? paint("green", `  daily cap: ${r.limit > 0 ? r.limit.toLocaleString() + " tokens" : "off"}`)
         : paint("red", `  refused: ${r?.error || "no answer"}`));
+      rl.prompt();
+      return;
+    }
+    if (text.startsWith("/teach")) {
+      // the correction gesture: "this shape belongs to X". forward-only
+      // teaching — nothing reruns; the next shape like this routes right
+      const rest = text.slice(6).trim();
+      const sep = rest.indexOf(" ");
+      if (!rest || sep < 1) {
+        console.log(paint("dim", "  /teach <entity> <shape words> — e.g. /teach memo-clerk weekly newsletter digest"));
+        rl.prompt();
+        return;
+      }
+      const entity = rest.slice(0, sep);
+      const shape = rest.slice(sep + 1).trim();
+      const r: any = await api("/factory/fit-correct", "POST", { text: shape, entity });
+      console.log(r?.ok
+        ? paint("green", `  learned — shapes like '${shape.slice(0, 50)}' route to ${entity} from now on`)
+        : paint("red", `  refused: ${r?.reason || r?.error || "no answer"}`));
       rl.prompt();
       return;
     }

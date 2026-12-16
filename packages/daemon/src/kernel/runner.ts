@@ -24,7 +24,7 @@
 
 import { randomUUID } from "node:crypto";
 import { factoryDb, listTasks, runTaskCycle } from "./factory.ts";
-import { runCoveredTask, classCover, ensureCrystalSchema } from "./crystal.ts";
+import { runCoveredTask, coverForTask, ensureCrystalSchema } from "./crystal.ts";
 
 const MAX_CONCURRENT = 2;
 const BACKOFF_MINUTES = [1, 5, 25];
@@ -62,26 +62,23 @@ export async function runnerTick(
   const reasons: string[] = [];
   let picked = 0;
   let skipped = 0;
-  // the spending stop: one gate where every turn starts. when it holds, the
-  // whole tick stands down — tasks skip with ONE witnessed event per day,
-  // no failure, no attempt counted, no autofix triggered. the stop is a
-  // pause, never a punishment. crystallized work never reaches this gate:
-  // it spends nothing because it IS nothing — but even it waits, honestly,
-  // because a stopped day is the person's word about the factory running
-  // at all, and their word outranks the economy
+  // the spending stop: one gate where every INFERENCE turn starts. when it
+  // holds, uncovered work skips with ONE witnessed event per day, no failure,
+  // no attempt counted, no autofix triggered. the stop is a pause, never a
+  // punishment. crystallized work is different in kind, not degree: it spends
+  // no inference because it IS no inference, so the stopped meter does not
+  // own it. the economy's incentive is structural — owned work keeps moving
   const { spendGate, markTaskSkipped } = await import("./spendstop.ts");
   const gate = spendGate();
-  if (!gate.allowed) {
-    const ready = listTasks({ state: "ready", limit: 50 }) as any[];
-    for (const task of ready) markTaskSkipped(task.id, gate.usage);
-    reasons.push(gate.reason);
-    return { picked: 0, skipped: ready.length, reasons };
-  }
-  // ready work, priority order — missions and standalone both. needs_you is
-  // a different state entirely, so it never appears here; that IS the law
-  // working, not a check we perform
   const ready = (listTasks({ state: "ready", limit: 50 }) as any[]).sort((a, b) => (b.priority || 0) - (a.priority || 0));
+  if (!gate.allowed) reasons.push(`${gate.reason} — inference is held; covered deterministic work still runs`);
   for (const task of ready) {
+    const coverId = coverForTask(task);
+    if (!gate.allowed && !coverId) {
+      markTaskSkipped(task.id, gate.usage);
+      skipped++;
+      continue;
+    }
     if (activeCount >= MAX_CONCURRENT) {
       skipped++;
       reasons.push(`${task.id.slice(0, 8)}: slots full — the bound holds`);
@@ -103,8 +100,11 @@ export async function runnerTick(
     // word outranks inference, always
     let workerId = task.suggested_owner || "";
     if (!workerId) {
-      const { assignByFit } = await import("./fit.ts");
-      const assignment = assignByFit(`${task.title} ${task.acceptance || ""}`, task.task_class || "general");
+      const { assignByFit, handbackExclusions } = await import("./fit.ts");
+      // who handed this shape back stays out of the re-pick — the exclusion
+      // is the hand-back's whole point: honest incapacity must not loop
+      const exclusions = handbackExclusions(task.id);
+      const assignment = assignByFit(`${task.title} ${task.acceptance || ""}`, task.task_class || "general", { exclude: exclusions });
       if (assignment.entity) {
         workerId = assignment.entity;
         factoryDb().prepare("INSERT INTO task_events (task_id, actor, kind, detail, created_at) VALUES (?, 'runner', 'fit_assigned', ?, datetime('now'))").run(
@@ -128,7 +128,6 @@ export async function runnerTick(
         // covers are the person's standing decision, applied at pick time;
         // task-level covers are direct. uncovered work pays the model —
         // and its measured cost becomes the crystallization evidence
-        const coverId = task.workflow_cover || classCover(task.task_class || "general")?.workflow_id;
         if (coverId) {
           ensureCrystalSchema();
           if (!task.workflow_cover) {

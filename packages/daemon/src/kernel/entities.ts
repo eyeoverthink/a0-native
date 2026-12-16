@@ -58,6 +58,8 @@ export function ensureEntitySchema(): void {
     actor TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`);
+  db().exec(`CREATE TRIGGER IF NOT EXISTS entity_events_no_update BEFORE UPDATE ON entity_events BEGIN SELECT RAISE(ABORT, 'entity_events is append-only — org history cannot be rewritten'); END`);
+  db().exec(`CREATE TRIGGER IF NOT EXISTS entity_events_no_delete BEFORE DELETE ON entity_events BEGIN SELECT RAISE(ABORT, 'entity_events is append-only — org history cannot be erased'); END`);
   // covers/avoids are entity nature — kwant's routing declarations live on
   // the entity itself, migrated here because they belong to composition
   const cols = (db().prepare("PRAGMA table_info(entities)").all() as any[]).map((c) => c.name);

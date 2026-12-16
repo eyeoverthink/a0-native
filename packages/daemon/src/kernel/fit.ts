@@ -24,7 +24,7 @@
 //    default pool with the near-miss recorded. nothing is forced onto a
 //    worker it does not fit
 
-import { factoryDb } from "./factory.ts";
+import { factoryDb, releaseClaim } from "./factory.ts";
 import { listEntities, ensureEntitySchema, cleanEntries, type Entity } from "./entities.ts";
 export { cleanEntries } from "./entities.ts";
 import { scorecard } from "./trust.ts";
@@ -138,10 +138,12 @@ export interface Assignment {
 
 // the pick. kwant's thresholds: 0.6 routes; below it the pool decides with
 // the near-miss honestly recorded
-export function assignByFit(taskText: string, taskClass: string): Assignment {
+export function assignByFit(taskText: string, taskClass: string, opts: { exclude?: string[] } = {}): Assignment {
   ensureFitSchema();
-  const entities = listEntities() as any[];
-  if (!entities.length) return { entity: null, fit: 0, basis: "no-entities", reasons: ["no composed entities — the default pool takes everything"], candidates: [] };
+  const excluded = new Set(opts.exclude || []);
+  const all = listEntities() as any[];
+  const entities = all.filter((e) => !excluded.has(e.name));
+  if (!entities.length) return { entity: null, fit: 0, basis: "no-entities", reasons: [excluded.size ? "every composed entity handed this shape back — the person's pool takes it" : "no composed entities — the default pool takes everything"], candidates: [] };
   // learned corrections speak first — the person's own teaching outranks
   // inference from declared nature. share ≥2 words and 60% of the shorter
   const taskWords = words(taskText);
@@ -153,7 +155,7 @@ export function assignByFit(taskText: string, taskClass: string): Assignment {
     const shorter = Math.min(corrWords.length, taskWords.length) || 1;
     if (shared.length >= 2 && shared.length / shorter >= 0.6) {
       const entity = entities.find((e) => e.name === correction.entity_name);
-      if (entity) {
+      if (entity && !excluded.has(entity.name)) {
         return {
           entity: entity.name,
           fit: 0.6 + Math.min(0.4, (shared.length / shorter) * 0.4),
@@ -190,4 +192,54 @@ export function learnCorrection(taskText: string, entityName: string): { learned
   if (!taskText.trim()) return { learned: false, reason: "empty text carries no shape to learn" };
   db().prepare("INSERT INTO fit_corrections (task_text, entity_name, created_at) VALUES (?,?, datetime('now'))").run(taskText.slice(0, 500), entityName);
   return { learned: true };
+}
+
+// ———————————————————————————— the hand-back ————————————————————————————
+// kwant: "a routed bot can call hand_back {reason} ('not my area'). the
+// message goes on once to the next member that fits, else the lead. a
+// message takes at most one hop; a second hand_back is refused."
+// factory-shaped: honest incapacity beats repeated failure. a worker who
+// knows the work is not theirs says so ONCE, witnessed, with the reason —
+// and never picks that shape up again. the second hand-back refuses:
+// at that point the honest moves are asking the person or failing honestly.
+
+export interface HandbackResult {
+  ok: boolean;
+  reason: string;
+}
+
+// who already handed this task back — the exclusion the re-pick must hold.
+// the append-only trail is the only truth consulted
+export function handbackExclusions(taskId: string): string[] {
+  const rows = db()
+    .prepare("SELECT detail FROM task_events WHERE task_id = ? AND kind = 'handed_back' ORDER BY id")
+    .all(taskId) as any[];
+  return rows.map((r) => JSON.parse(r.detail || "{}").hander).filter(Boolean);
+}
+
+export function handbackTask(taskId: string, hander: string, reason: string): HandbackResult {
+  if (!reason?.trim()) return { ok: false, reason: "a hand-back without a reason is just abandonment — say WHY this is not yours" };
+  const task = db().prepare("SELECT * FROM tasks WHERE id = ?").get(taskId) as any;
+  if (!task) return { ok: false, reason: "no such task" };
+  if (task.owner !== hander) return { ok: false, reason: `not yours to hand back — ${task.owner || "nobody"} holds it` };
+  if (!["working", "ready"].includes(task.state)) return { ok: false, reason: `the task is ${task.state} — hand-back belongs to work in hand` };
+  const hops = handbackExclusions(taskId).length;
+  if (hops >= 1) {
+    // kwant's law exactly: a message takes at most one hop. the second
+    // hand-back is refused — the worker's honest moves are task.ask or
+    // honest failure, never hot-potato
+    return { ok: false, reason: "one hop is the law — this task already changed hands once. ask the person (task.ask), or fail honestly, but the potato stops here" };
+  }
+  db().prepare("INSERT INTO task_events (task_id, actor, kind, detail, created_at) VALUES (?, ?, 'handed_back', ?, datetime('now'))").run(
+    taskId,
+    hander,
+    JSON.stringify({ hander, reason: reason.trim().slice(0, 500) }),
+  );
+  // back to ready, ownerless — the runner re-picks with the hander excluded.
+  // the lease releases through the claims machinery, never by editing around
+  // it: who hands back holds nothing, and the release is witnessed like every
+  // other
+  releaseClaim(taskId, "handed_back");
+  db().prepare("UPDATE tasks SET state = 'ready', owner = NULL WHERE id = ?").run(taskId);
+  return { ok: true, reason: `handed back honestly — '${reason.trim().slice(0, 80)}' is witnessed; the floor re-assigns with you excluded` };
 }

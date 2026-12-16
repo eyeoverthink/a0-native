@@ -356,6 +356,28 @@ export const tools: Tool[] = [
     },
   },
   {
+    name: "task.handback",
+    description:
+      "Hand this task back honestly when it is not your area — say WHY. The floor re-assigns with you excluded; the hand-back is witnessed. ONE hop is the law: if the task already changed hands, this refuses, and your honest moves are task.ask or honest failure. Never use this to dodge hard work inside your nature — the reason is read by the person. Effect: write (floor state).",
+    effect: "write",
+    internal: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        reason: { type: "string" },
+      },
+      required: ["reason"],
+    },
+    execute: async (input, ctx) => {
+      const { handbackTask } = await import("./fit.ts");
+      if (!ctx?.agentId) throw Error("identity unknown — a hand-back must be attributable, like everything");
+      if (!ctx.taskId) throw Error("no task in context — you can only hand back work you are actually working");
+      const result = handbackTask(ctx.taskId, ctx.agentId, String(input.reason || ""));
+      if (!result.ok) throw Error(result.reason);
+      return { handed: true, note: result.reason + " — stop working this task now; it is no longer yours" };
+    },
+  },
+  {
     name: "idea.drop",
     description:
       "Notice something outside your task? Leave ONE sentence in the person's idea jar and carry on — instead of fixing it unasked or stopping to ask. Noticing is welcome; acting on it is not yours. Bounded: 500 chars, one per turn, five per day, duplicates refused. Effect: write (the person's jar).",
