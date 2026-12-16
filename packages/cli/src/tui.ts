@@ -405,7 +405,7 @@ async function main() {
   } catch {
     console.log(paint("red", "  ○ daemon unreachable") + paint("dim", " — start it: node packages/daemon/src/server.ts"));
   }
-  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /teach · /usage · /crystal · /company · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
+  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /teach · /usage · /crystal · /seed · /company · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
   console.log();
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -690,6 +690,33 @@ async function main() {
         } else {
           console.log(paint("red", `  refused: ${r?.error || "unknown"}`));
         }
+      }
+      rl.prompt();
+      return;
+    }
+    if (text === "/seed") {
+      // the resurrection gesture: nature — never metabolism — written as one
+      // inspectable file the operator can carry, print, or plant elsewhere
+      const r: any = await api("/factory/seed");
+      if (!r?.ok) {
+        console.log(paint("red", `  seed export failed: ${r?.error || "no answer"}`));
+      } else {
+        const { writeFileSync } = await import("node:fs");
+        const { homedir } = await import("node:os");
+        const { join } = await import("node:path");
+        const stamp = new Date().toISOString().slice(0, 10);
+        const file = join(homedir(), `organism-seed-${stamp}.json`);
+        writeFileSync(file, JSON.stringify(r.seed, null, 2));
+        console.log(paint("bold", "  the seed") + paint("dim", " — nature, not metabolism; scan → parse → expand → live system"));
+        console.log(`    written: ${paint("cyan", file)}`);
+        console.log(`    master hash: ${paint("dim", r.seed.masterHash.slice(0, 16) + "…")}`);
+        const entries = Object.entries(r.preview.counts as Record<string, number>);
+        if (entries.length) {
+          console.log(paint("dim", "    carries: " + entries.map(([t, n]) => `${n} ${t}`).join(" · ")));
+        } else {
+          console.log(paint("dim", "    carries nothing yet — compose the company first (/company)"));
+        }
+        console.log(paint("dim", "    plant elsewhere: POST /factory/seed/plant with this file as { seed } — integrity verified, merges never duplicate"));
       }
       rl.prompt();
       return;

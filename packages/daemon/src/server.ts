@@ -323,6 +323,23 @@ export function createDaemon() {
         const retired = retireEntity(retireMatch[1], "person");
         return sendJson(res, retired ? 200 : 404, { ok: retired });
       }
+      // the organism seed: export carries nature, never metabolism; planting
+      // is the person's gesture exactly as composition is
+      if (url.pathname === "/factory/seed" && req.method === "GET") {
+        const { exportSeed, seedPreview } = await import("./kernel/organism.ts");
+        return sendJson(res, 200, { ok: true, seed: exportSeed(), preview: seedPreview() });
+      }
+      if (url.pathname === "/factory/seed/preview" && req.method === "GET") {
+        const { seedPreview } = await import("./kernel/organism.ts");
+        return sendJson(res, 200, { ok: true, preview: seedPreview() });
+      }
+      if (url.pathname === "/factory/seed/plant" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        if (!body.seed) return sendJson(res, 400, { ok: false, error: "seed required — the resurrection needs its nature" });
+        const { importSeed } = await import("./kernel/organism.ts");
+        const report = importSeed(body.seed, "person");
+        return sendJson(res, report.ok ? 200 : 409, report);
+      }
       // fit corrections: "this should have gone to X" — the person teaches,
       // nothing reruns, the learning is forward-only exactly as kwant
       if (url.pathname === "/factory/fit-correct" && req.method === "POST") {
