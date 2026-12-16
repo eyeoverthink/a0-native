@@ -250,6 +250,32 @@ export function createDaemon() {
           return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
         }
       }
+      // the truth ledger: facts carry provenance, acceptance is the person's
+      if (url.pathname === "/factory/facts" && req.method === "GET") {
+        const { recallFacts } = await import("./kernel/truth.ts");
+        return sendJson(res, 200, { ok: true, ...recallFacts(url.searchParams.get("q") || undefined, 50) });
+      }
+      if (url.pathname === "/factory/facts" && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        if (!body.subject || !body.content) return sendJson(res, 400, { ok: false, error: "subject and content required" });
+        const { writeFact } = await import("./kernel/truth.ts");
+        // facts written through the person surface are the person's — born accepted
+        const fact = writeFact({ subject: String(body.subject), content: String(body.content), createdBy: "person", tainted: false });
+        return sendJson(res, 200, { ok: true, ...fact });
+      }
+      const factAcceptMatch = url.pathname.match(/^\/factory\/facts\/([\w-]+)\/accept$/);
+      if (factAcceptMatch && req.method === "POST") {
+        const { acceptFact } = await import("./kernel/truth.ts");
+        const result = acceptFact(factAcceptMatch[1], "person");
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
+      const factDisputeMatch = url.pathname.match(/^\/factory\/facts\/([\w-]+)\/dispute$/);
+      if (factDisputeMatch && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        const { disputeFact } = await import("./kernel/truth.ts");
+        const done = disputeFact(factDisputeMatch[1], "person", String(body.note || ""));
+        return sendJson(res, done ? 200 : 404, { ok: done });
+      }
       // the C-level: divisions, mission planning, draft-commit, reports.
       // executives plan — only the person commits.
       if (url.pathname === "/factory/divisions" && req.method === "POST") {

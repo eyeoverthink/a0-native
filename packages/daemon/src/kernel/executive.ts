@@ -19,25 +19,9 @@ import { scorecard, currentLevel } from "./trust.ts";
 import { openFlags } from "./drift.ts";
 import { randomUUID } from "node:crypto";
 
-const MISSION_SCHEMA = `
-CREATE TABLE IF NOT EXISTS divisions (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  goal TEXT NOT NULL DEFAULT '',
-  executive TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','closed')),
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-`;
-
-let schemaReady = false;
+// the schema lives in factory.ts — one floor, one schema, initialized once.
 function db() {
-  const d = factoryDb();
-  if (!schemaReady) {
-    d.exec(MISSION_SCHEMA);
-    schemaReady = true;
-  }
-  return d;
+  return factoryDb();
 }
 
 export function createDivision(name: string, goal: string, executive: string): string {

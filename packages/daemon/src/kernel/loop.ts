@@ -56,6 +56,11 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
   // in retry loops are stopped mechanically rather than by hoping they read
   // the denial message.
   const deniedSignatures = new Set<string>();
+  // turn taint: outside text contaminates. shell output is always outside —
+  // it is whatever the world printed; out-of-scope file reads are outside
+  // too. once tainted, the turn stays tainted (coarse per-turn granularity,
+  // documented honest limit). facts written afterward are outside/proposed.
+  let tainted = false;
   while (steps < maxSteps) {
     steps++;
     let result;
@@ -153,7 +158,32 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
             messages.push({ role: "tool", content: `witness: pre-mutation snapshot failed — the mutation proceeds without a safety net`, tool_call_id: call.id });
           }
         }
-        const output = await tool.execute(call.arguments);
+        // truth-ledger wiring, system-side: memory.remember also writes a fact
+        // whose trust is derived from the turn's taint — the model cannot
+        // untaint itself because the taint is decided HERE, never in arguments.
+        let output: unknown;
+        if (tool.name === "memory.remember") {
+          output = await tool.execute(call.arguments);
+          try {
+            const { writeFact } = await import("./truth.ts");
+            writeFact({
+              subject: String(call.arguments.tag || "note"),
+              content: String(call.arguments.content || ""),
+              createdBy: "bot",
+              tainted,
+              sourceNote: "memory.remember",
+            });
+          } catch {
+            /* truth-ledger failure never blocks memory — degradation is visible, not fatal */
+          }
+        } else {
+          output = await tool.execute(call.arguments);
+        }
+        // taint accrues AFTER the tool runs: shell output is the world talking,
+        // out-of-scope reads are outside text. in-scope reads and writes of
+        // our own artifacts do not taint.
+        if (tool.name === "shell.exec") tainted = true;
+        if (tool.name === "fs.read" && targetPath && !inScope) tainted = true;
         toolExecutions.push({ tool: tool.name, ok: true, ms: Date.now() - tExec, effect: tool.effect });
         messages.push({ role: "tool", content: JSON.stringify(output).slice(0, 6000), tool_call_id: call.id });
       } catch (e) {

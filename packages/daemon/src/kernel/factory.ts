@@ -196,6 +196,42 @@ CREATE TABLE IF NOT EXISTS trust_proposals (
 CREATE TRIGGER IF NOT EXISTS trust_grants_no_delete BEFORE DELETE ON trust_grants
 BEGIN SELECT RAISE(ABORT, 'trust history never deletes — revocation yes, erasure no'); END;
 
+-- divisions: the C-level's areas of responsibility
+CREATE TABLE IF NOT EXISTS divisions (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  goal TEXT NOT NULL DEFAULT '',
+  executive TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','closed')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- truth: provenance-aware memory, information-flow control
+CREATE TABLE IF NOT EXISTS facts (
+  id TEXT PRIMARY KEY,
+  subject TEXT NOT NULL,
+  content TEXT NOT NULL,
+  trust TEXT NOT NULL CHECK (trust IN ('person','bot','outside')),
+  status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','accepted','disputed','superseded')),
+  created_by TEXT NOT NULL,
+  source_note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  decided_by TEXT,
+  decided_at TEXT
+);
+CREATE TABLE IF NOT EXISTS fact_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  fact_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TRIGGER IF NOT EXISTS fact_events_no_delete BEFORE DELETE ON fact_events
+BEGIN SELECT RAISE(ABORT, 'fact_events is append-only — belief revision is history too'); END;
+CREATE TRIGGER IF NOT EXISTS fact_events_no_update BEFORE UPDATE ON fact_events
+BEGIN SELECT RAISE(ABORT, 'fact_events is append-only'); END;
+
 -- management: typed delegations, carry-on recovery, lead review
 CREATE TABLE IF NOT EXISTS delegations (
   id TEXT PRIMARY KEY,
@@ -650,7 +686,14 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
   let steps = 0;
   let stopped: string | undefined;
   try {
-    const result = await execute(contractPrompt(getTask(taskId)!), workspace);
+    const currentTask = getTask(taskId)!;
+    // lessons: memory the workforce cannot write — derived from the floor's
+    // own records, injection-hardened, holdout-measured. the block is empty
+    // (byte-identical prompt) when nothing applies.
+    const { lessonsForPrompt, ledgerLessons } = await import("./lessons.ts");
+    const lessons = lessonsForPrompt(workerId, currentTask.task_class, taskId);
+    ledgerLessons(taskId, currentTask.mission_id, lessons);
+    const result = await execute(contractPrompt(currentTask) + lessons.block, workspace);
     workReply = result.reply;
     steps = result.steps;
     stopped = result.stopped;

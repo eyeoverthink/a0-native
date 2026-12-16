@@ -112,8 +112,19 @@ export const tools: Tool[] = [
     inputSchema: { type: "object", properties: { projectRoot: { type: "string" }, query: { type: "string" }, limit: { type: "number" } } },
     execute: async (input) => {
       const root = String(input.projectRoot || process.cwd());
+      // the truth ledger surfaces with memory: facts carry provenance labels —
+      // outside-proposed truth is visible but never presented as settled
+      let facts: unknown[] = [];
+      try {
+        const { recallFacts } = await import("./truth.ts");
+        facts = recallFacts(input.query ? String(input.query) : undefined, Number(input.limit) || 10).facts
+          .map((f) => ({ subject: f.subject, content: f.content.slice(0, 300), trust: f.trust, status: f.status, label: f.label }));
+      } catch {
+        /* truth-ledger unavailable — file memory still answers */
+      }
       return {
         entries: recall(root, input.query ? String(input.query) : undefined, Number(input.limit) || 10),
+        facts,
         stats: memoryStats(root),
       };
     },
