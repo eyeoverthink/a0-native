@@ -9,6 +9,7 @@ import { isAbsolute, resolve } from "node:path";
 import { infer, type ChatMessage, type ModelEndpoint } from "./router.ts";
 import { getTool } from "./tools.ts";
 import { decide, insideScope, type Tier } from "./permissions.ts";
+import { classifyShell } from "./shellrisk.ts";
 
 export interface LoopConfig {
   mainModel: ModelEndpoint;
@@ -107,18 +108,34 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
       // construction (kwant doctrine: self-tools never card). everything else
       // without a path is outside — fail closed.
       const targetPath = typeof call.arguments.path === "string" ? call.arguments.path : "";
-      const inScope = targetPath ? insideScope(cfg.projectRoot, targetPath) : tool.internal === true;
-      const verdict = decide(tool.effect, cfg.tier, inScope);
+      let inScope = targetPath ? insideScope(cfg.projectRoot, targetPath) : tool.internal === true;
+      // per-command risk classification: shell.exec is declared irreversible
+      // as a ceiling, but the gate re-classifies each command adversarially —
+      // pure reads are observation, provably in-scope simple writes are writes,
+      // everything else stays the operator's. the classification is part of
+      // the system, never the model — the model cannot argue a command safer.
+      let effectiveEffect = tool.effect;
+      let classifiedReason = "";
+      if (tool.name === "shell.exec" && typeof call.arguments.command === "string") {
+        const shellVerdict = classifyShell(String(call.arguments.command), cfg.projectRoot);
+        effectiveEffect = shellVerdict.effect;
+        classifiedReason = shellVerdict.reason;
+        // the classifier proves scope containment lexically for write-class
+        // commands — reads do not care about scope at all
+        if (effectiveEffect !== "irreversible") inScope = true;
+      }
+      const verdict = decide(effectiveEffect, cfg.tier, inScope);
+      const verdictReason = classifiedReason ? `${classifiedReason} — ${verdict.reason}` : verdict.reason;
 
       let allowed = verdict.allowed;
       if (!allowed && verdict.needsApproval) {
-        const question = `Agent requests ${tool.name} (${tool.effect}): ${JSON.stringify(call.arguments).slice(0, 200)} — ${verdict.reason}. Approve?`;
+        const question = `Agent requests ${tool.name} (${effectiveEffect}): ${JSON.stringify(call.arguments).slice(0, 200)} — ${verdictReason}. Approve?`;
         allowed = await cfg.requestApproval(question);
       }
       if (!allowed) {
         deniedSignatures.add(signature);
-        toolExecutions.push({ tool: tool.name, ok: false, ms: 0, effect: tool.effect });
-        messages.push({ role: "tool", content: `denied: ${verdict.reason}. the operator did not approve. do not retry the same call — report honestly what you could not do.`, tool_call_id: call.id });
+        toolExecutions.push({ tool: tool.name, ok: false, ms: 0, effect: effectiveEffect });
+        messages.push({ role: "tool", content: `denied: ${verdictReason}. the operator did not approve. do not retry the same call — report honestly what you could not do.`, tool_call_id: call.id });
         continue;
       }
       const tExec = Date.now();
