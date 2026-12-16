@@ -678,6 +678,23 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
       }
       return runLoop(job.task, [], loopConfig(job.tier || "ask", ws, undefined, job.profile));
     };
+    // the mission runner: THE FACTORY MOVES ITSELF. ready work is picked up,
+    // worked, verified — unpumped. bounded concurrency, honest ownership,
+    // the tick never crashing the daemon. this is the difference between
+    // a tool you crank and a factory that runs
+    setInterval(async () => {
+      try {
+        const { runnerTick } = await import("./kernel/runner.ts");
+        const executor = async (prompt: string, ws: string, workerId: string) => {
+          const result = await runLoop(prompt, [], loopConfig("project_auto", ws, undefined, undefined, workerId));
+          return { reply: result.reply, steps: result.steps, tokensUsed: result.tokensUsed };
+        };
+        const result = await runnerTick(executor, () => process.cwd());
+        if (result.picked) console.log(`  runner: ${result.picked} task(s) picked up — the board moves`);
+      } catch {
+        /* the pacemaker never crashes the heart */
+      }
+    }, 45_000);
     // waiting rechecks: due not-ready-yet checks run again — costing nothing,
     // on schedule, one honest run at a time
     setInterval(async () => {
