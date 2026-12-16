@@ -195,6 +195,20 @@ CREATE TABLE IF NOT EXISTS trust_proposals (
 );
 CREATE TRIGGER IF NOT EXISTS trust_grants_no_delete BEFORE DELETE ON trust_grants
 BEGIN SELECT RAISE(ABORT, 'trust history never deletes — revocation yes, erasure no'); END;
+
+-- management: typed delegations, carry-on recovery, lead review
+CREATE TABLE IF NOT EXISTS delegations (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  lead TEXT NOT NULL,
+  worker TEXT NOT NULL,
+  context TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','completed','failed','interrupted')),
+  carry_count INTEGER NOT NULL DEFAULT 0,
+  continue_lead INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  finished_at TEXT
+);
 `;
 
 let dbInstance: DatabaseSync | null = null;
