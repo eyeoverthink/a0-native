@@ -271,6 +271,11 @@ export function createDaemon() {
         const result = await runFoundry(executor);
         return sendJson(res, 200, { ok: true, ...result });
       }
+      // the performance market: report-only oversight. nothing routes on it.
+      if (url.pathname === "/factory/market" && req.method === "GET") {
+        const { performanceReport } = await import("./kernel/market.ts");
+        return sendJson(res, 200, { ok: true, ...performanceReport() });
+      }
       // the truth ledger: facts carry provenance, acceptance is the person's
       if (url.pathname === "/factory/facts" && req.method === "GET") {
         const { recallFacts } = await import("./kernel/truth.ts");

@@ -160,12 +160,20 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 | **drift detection** | ✅ **BUILT** | a0-native drift.ts | truth shelf-life, flags never move state, fork-forward |
 | **trust progression substrate** | ✅ **BUILT** | a0-native trust.ts | measurement-derived, person-gated, instant revocation |
 | **skills lifecycle** | ✅ **BUILT** | a0-native skills.ts | propose→review→enable, steering-scan hygiene |
-| management layer (handoffs) | ❌ | kwant §16 | delegations, carry-on resumption, lead review |
-| lessons | ❌ | kwant §23 | derived-only + holdout measurement |
-| truth ledger (taint) | ❌ | kwant §21 | after memory matures |
-| performance market | ⚠️ partial | trust.ts scorecards | Wilson intervals, cost attribution, report-only separation |
-| skill foundry | ❌ | kwant §19 | auto-draft from repeated verified work, dry-run replay |
-| executives | ❌ | nowhere yet | after the floor produces enough verified truth |
+| management layer (handoffs) | ✅ **BUILT** | a0-native management.ts | 9 law tests — theater-lead detection, carry-on, anti-self-dealing |
+| lessons | ✅ **BUILT** | a0-native lessons.ts | derived-only + deterministic holdout measurement, injection hygiene |
+| truth ledger (taint) | ✅ **BUILT + LOOP-PROVEN** | a0-native truth.ts | taint proven through the real loop; model-unforgeable; deterministic contradictions |
+| performance market | ✅ **BUILT** | a0-native market.ts | Wilson intervals matching kwant's battery; structurally no routing primitives |
+| skill foundry | ✅ **BUILT** | a0-native foundry.ts | evidence-only clustering, person-gated, anti-nagging cooldowns |
+| executives | ✅ **LIVE-PROVEN** | a0-native executive.ts | full ladder live: division→plan→commit→verified, real model end-to-end |
+| TUI factory board | ✅ **BUILT** | a0-native cli tui.ts | /board — states in plain language, WAITING ON YOU in one place |
+
+### genuinely future depth
+
+- dry-run replay in scratch folders (kwant foundry §19's deepest machinery — the person's review is currently the gate, evidence-cited; replay would add machine-generated evidence)
+- surgical per-task restore in time travel (kwant checkpoint doctrine)
+- hand-off recovery depth, dev-mode, frontend surfaces, life-sources — kwant extraction second-pass items
+- cost attribution in the performance market
 
 ---
 
