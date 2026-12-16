@@ -4,7 +4,8 @@
   "type": "module",
   "main": "src/server.ts",
   "dependencies": {
-    "@a0/shared": "*",
-    "zod": "^3.24.1"
+    "@a0/shared": "file:../shared",
+    "zod": "^3.24.1",
+    "yjs": "^13.6.33"
   }
 }

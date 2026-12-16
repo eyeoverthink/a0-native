@@ -143,6 +143,27 @@ export function createDaemon() {
         const answered = answerApproval(approvalMatch[1], body.approved === true);
         return sendJson(res, answered ? 200 : 404, { ok: answered, id: approvalMatch[1] });
       }
+      // cowork sync: peers exchange Yjs updates as base64 over HTTP. polling
+      // transport v1 — convergence is transport-independent and proven in tests.
+      const coworkMatch = url.pathname.match(/^\/cowork\/([\w-]+)\/(state|update)$/);
+      if (coworkMatch) {
+        const [, docName, action] = coworkMatch;
+        const projectRoot = url.searchParams.get("projectRoot") || process.cwd();
+        const { applyRemoteUpdate, encodeStateAsUpdate } = await import("./kernel/cowork.ts");
+        if (action === "update" && req.method === "POST") {
+          const body = JSON.parse(await readBody(req) || "{}");
+          const update = Buffer.from(String(body.update || ""), "base64");
+          if (!update.length) return sendJson(res, 400, { ok: false, error: "update (base64) required" });
+          const result = applyRemoteUpdate(projectRoot, docName, new Uint8Array(update));
+          return sendJson(res, 200, { ok: true, ...result });
+        }
+        if (action === "state" && req.method === "GET") {
+          const svParam = url.searchParams.get("stateVector");
+          const sv = svParam ? new Uint8Array(Buffer.from(svParam, "base64")) : undefined;
+          const update = encodeStateAsUpdate(projectRoot, docName, sv);
+          return sendJson(res, 200, { ok: true, update: Buffer.from(update).toString("base64") });
+        }
+      }
       if (url.pathname === "/subagent" && req.method === "POST") {
         const body = JSON.parse(await readBody(req) || "{}");
         const task = String(body.task || "").slice(0, 4000);

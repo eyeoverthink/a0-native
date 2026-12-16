@@ -7,6 +7,7 @@ import { execSync } from "node:child_process";
 import type { EffectClass } from "./permissions.ts";
 import { snapshot, listSnapshots, diff as timeDiff, rollback } from "./timetravel.ts";
 import { remember, recall, memoryStats } from "./memory.ts";
+import { edit as coworkEdit, read as coworkRead, listDocs as coworkList, type EditOp } from "./cowork.ts";
 
 export interface Tool {
   name: string;
@@ -109,6 +110,46 @@ export const tools: Tool[] = [
         stats: memoryStats(root),
       };
     },
+  },
+  {
+    name: "cowork.read",
+    description: "Read a cowork document — the shared markdown you and the operator edit together. Effect: read.",
+    effect: "read",
+    inputSchema: { type: "object", properties: { projectRoot: { type: "string" }, name: { type: "string" } }, required: ["name"] },
+    execute: async (input) => {
+      const root = String(input.projectRoot || process.cwd());
+      return coworkRead(root, String(input.name));
+    },
+  },
+  {
+    name: "cowork.edit",
+    description: "Edit a cowork document with insert/delete/replace operations. Merges conflict-free with concurrent operator edits — your edits never clobber theirs. Effect: write.",
+    effect: "write",
+    inputSchema: {
+      type: "object",
+      properties: {
+        projectRoot: { type: "string" },
+        name: { type: "string" },
+        ops: { type: "array", items: { type: "object" } },
+      },
+      required: ["name", "ops"],
+    },
+    execute: async (input) => {
+      const root = String(input.projectRoot || process.cwd());
+      const ops = (Array.isArray(input.ops) ? input.ops : []) as EditOp[];
+      if (!ops.length) throw Error("cowork.edit requires at least one op");
+      for (const op of ops) {
+        if (!["insert", "delete", "replace"].includes(op.kind)) throw Error(`unknown op kind: ${op.kind}`);
+      }
+      return coworkEdit(root, String(input.name), ops);
+    },
+  },
+  {
+    name: "cowork.list",
+    description: "List cowork documents witnessed on disk. Effect: read.",
+    effect: "read",
+    inputSchema: { type: "object", properties: {} },
+    execute: async () => ({ docs: coworkList() }),
   },
 ];
 
