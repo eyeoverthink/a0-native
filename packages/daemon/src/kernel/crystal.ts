@@ -304,8 +304,23 @@ export function listCrystalProposals(status = "pending"): any[] {
   return db().prepare("SELECT * FROM crystal_proposals WHERE status = ? ORDER BY created_at DESC LIMIT 50").all(status) as any[];
 }
 
-function proposalPrompt(taskClass: string, samples: { title: string; acceptance: string }[], inventory: string): string {
+function proposalPrompt(taskClass: string, samples: { title: string; acceptance: string }[], inventory: string, correction?: { draft: string; error: string }): string {
   const shapes = samples.map((s, i) => `${i + 1}. task: ${s.title}\n   acceptance: ${s.acceptance}`.slice(0, 300)).join("\n");
+  // the correction cycle — the PhilosophersStone pattern, extracted from the
+  // user's own Babel doctrine: the draft beats itself against the execution
+  // error until it compiles or the cycle budget dies. the error is the
+  // teacher; nothing else changes about the ask
+  const correctionBlock = correction
+    ? `
+YOUR PREVIOUS DRAFT FAILED execution-verification. the exact failure:
+${correction.error}
+
+the failed draft:
+${correction.draft}
+
+Correct the chain — use only components that exist in the inventory, with shapes that actually execute. Answer in the same format, or NONE if the class is judgment work after all.
+`
+    : "";
   return `You are assessing whether a repeated class of work is a DETERMINISTIC TRANSFORM — something a fixed chain of components can do with zero inference.
 
 The class: ${taskClass}
@@ -314,7 +329,7 @@ ${shapes}
 
 Available components (name — input→output):
 ${inventory}
-
+${correctionBlock}
 A chain receives the task's specification text as its input and must produce the artifact deterministically. Most work is NOT crystallizable — it needs judgment. Answer NONE if this class needs any judgment, creativity, or case-by-case reading.
 
 If — and only if — the class is a pure transform, answer EXACTLY in this format:
@@ -372,71 +387,95 @@ export async function proposeCrystallizations(execute: (prompt: string) => Promi
       result.skipped.push({ taskClass: cls, reason: `the drafting budget for this pass is spent (${limit}) — attention next pass, never dropped` });
       continue;
     }
-    drafted++; // the inference call is the resource — spent whether the draft lives or dies
     const samples = (db().prepare("SELECT title, acceptance FROM tasks WHERE task_class = ? AND state = 'verified' ORDER BY created_at DESC LIMIT 5").all(cls) as any[]);
-    let draft: string;
-    try {
-      const r = await execute(proposalPrompt(cls, samples, inventory));
-      draft = r.reply;
-    } catch (e) {
-      result.skipped.push({ taskClass: cls, reason: `drafting failed honestly: ${(e as Error).message.slice(0, 80)}` });
-      continue;
+    // the correction cycle — PhilosophersStone, the user's own Babel doctrine:
+    // the draft beats itself against the execution error until it compiles
+    // or the cycle budget dies. two corrections maximum, each consuming the
+    // SAME inference pool as fresh drafts — the economy never burns more
+    // finding rent than rent costs. NONE is never corrected: a judgment is
+    // the answer, not a failure
+    const MAX_CORRECTIONS = 2;
+    let correction: { draft: string; error: string } | undefined;
+    let proposedHere = false;
+    let terminalReason = "";
+    for (let cycle = 0; cycle <= MAX_CORRECTIONS && !proposedHere; cycle++) {
+      if (drafted >= limit) {
+        terminalReason = `the drafting budget died mid-correction — the economy's discipline holds even against itself`;
+        break;
+      }
+      drafted++; // every inference call is the resource — initial or correction, spent either way
+      let draft: string;
+      try {
+        const r = await execute(proposalPrompt(cls, samples, inventory, correction));
+        draft = r.reply;
+      } catch (e) {
+        terminalReason = `drafting failed honestly: ${(e as Error).message.slice(0, 80)}`;
+        break;
+      }
+      // NONE is an honest answer — most work is judgment, and saying so is the
+      // economy telling the truth. a judgment is NEVER corrected — correcting
+      // 'this needs judgment' would be the economy arguing with its own honesty
+      if (!/CHAIN:/i.test(draft)) {
+        terminalReason = "the model judged this shape uncrystallizable — judgment work, honestly";
+        break;
+      }
+      const chainMatch = draft.match(/CHAIN:\s*(\[.*?\])/s);
+      const nameMatch = draft.match(/NAME:\s*(.+)/);
+      const whyMatch = draft.match(/WHY:\s*(.+)/);
+      if (!chainMatch || !nameMatch) {
+        correction = { draft: draft.slice(0, 400), error: "your output did not carry CHAIN:/NAME:/WHY: in the required format" };
+        terminalReason = "draft malformed after corrections — refused, not guessed";
+        continue;
+      }
+      let chain: any[];
+      try {
+        chain = JSON.parse(chainMatch[1]);
+        if (!Array.isArray(chain) || !chain.length || chain.length > 8) throw Error("chain shape invalid");
+      } catch {
+        correction = { draft: draft.slice(0, 400), error: "the CHAIN json was malformed or empty — produce a valid json array of 1-8 steps" };
+        terminalReason = "chain json malformed after corrections — refused, not repaired";
+        continue;
+      }
+      // EXECUTION-VERIFIED or dead: the draft registers against a REAL sample —
+      // the actual input shape of verified work. if it cannot execute honestly,
+      // it was never a crystal
+      const wfName = `auto-${cls}-${nameMatch[1].trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}`;
+      const sampleInput = samples[0]?.title || "sample";
+      // the verification trial runs in an ISOLATED scratch space — never the
+      // operator's real workspace. proof of execution is proof of execution;
+      // it needs no one's actual files. covered tasks run in their own
+      // workspaces at runtime — the trial is only the floor's honesty check
+      const { mkdtempSync } = await import("node:fs");
+      const { join } = await import("node:path");
+      const { tmpdir } = await import("node:os");
+      const scratch = mkdtempSync(join(tmpdir(), "a0-autocrystal-verify-"));
+      try {
+        registerWorkflow({
+          name: wfName,
+          chain: chain.map((c) => ({ use: String(c.use) })),
+          sampleInput,
+          createdBy: "autocrystal",
+          workspace: scratch,
+        });
+      } catch (e) {
+        // THE ERROR IS THE TEACHER — the exact refusal feeds the next draft
+        correction = { draft: draft.slice(0, 400), error: (e as Error).message.slice(0, 200) };
+        terminalReason = `execution-verification refused after corrections: ${(e as Error).message.slice(0, 100)}`;
+        continue;
+      }
+      const id = `cp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      db().prepare("INSERT INTO crystal_proposals (id, task_class, workflow_name, chain, rationale, sample_input) VALUES (?,?,?,?,?,?)").run(
+        id,
+        cls,
+        wfName,
+        JSON.stringify(chain),
+        (whyMatch?.[1] || "").trim().slice(0, 300),
+        sampleInput.slice(0, 200),
+      );
+      result.proposed.push({ taskClass: cls, workflow: wfName, proposalId: id });
+      proposedHere = true;
     }
-    // NONE is an honest answer — most work is judgment, and saying so is the economy telling the truth
-    if (!/CHAIN:/i.test(draft)) {
-      result.skipped.push({ taskClass: cls, reason: "the model judged this shape uncrystallizable — judgment work, honestly" });
-      continue;
-    }
-    const chainMatch = draft.match(/CHAIN:\s*(\[.*?\])/s);
-    const nameMatch = draft.match(/NAME:\s*(.+)/);
-    const whyMatch = draft.match(/WHY:\s*(.+)/);
-    if (!chainMatch || !nameMatch) {
-      result.skipped.push({ taskClass: cls, reason: "draft malformed — refused, not guessed" });
-      continue;
-    }
-    let chain: any[];
-    try {
-      chain = JSON.parse(chainMatch[1]);
-      if (!Array.isArray(chain) || !chain.length || chain.length > 8) throw Error("chain shape invalid");
-    } catch {
-      result.skipped.push({ taskClass: cls, reason: "chain json malformed — refused, not repaired" });
-      continue;
-    }
-    // EXECUTION-VERIFIED or dead: the draft registers against a REAL sample —
-    // the actual input shape of verified work. if it cannot execute honestly,
-    // it was never a crystal
-    const wfName = `auto-${cls}-${nameMatch[1].trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}`;
-    const sampleInput = samples[0]?.title || "sample";
-    // the verification trial runs in an ISOLATED scratch space — never the
-    // operator's real workspace. proof of execution is proof of execution;
-    // it needs no one's actual files. covered tasks run in their own
-    // workspaces at runtime — the trial is only the floor's honesty check
-    const { mkdtempSync } = await import("node:fs");
-    const { join } = await import("node:path");
-    const { tmpdir } = await import("node:os");
-    const scratch = mkdtempSync(join(tmpdir(), "a0-autocrystal-verify-"));
-    try {
-      registerWorkflow({
-        name: wfName,
-        chain: chain.map((c) => ({ use: String(c.use) })),
-        sampleInput,
-        createdBy: "autocrystal",
-        workspace: scratch,
-      });
-    } catch (e) {
-      result.skipped.push({ taskClass: cls, reason: `execution-verification refused: ${(e as Error).message.slice(0, 100)}` });
-      continue;
-    }
-    const id = `cp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    db().prepare("INSERT INTO crystal_proposals (id, task_class, workflow_name, chain, rationale, sample_input) VALUES (?,?,?,?,?,?)").run(
-      id,
-      cls,
-      wfName,
-      JSON.stringify(chain),
-      (whyMatch?.[1] || "").trim().slice(0, 300),
-      sampleInput.slice(0, 200),
-    );
-    result.proposed.push({ taskClass: cls, workflow: wfName, proposalId: id });
+    if (!proposedHere) result.skipped.push({ taskClass: cls, reason: terminalReason || "uncrystallizable — honestly" });
   }
   return result;
 }

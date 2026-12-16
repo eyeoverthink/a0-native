@@ -312,3 +312,57 @@ test("AUTOCRYSTAL: one pending proposal per class — never stacked asks", async
   assert.equal(second.proposed.filter((p) => p.taskClass === "dupe-class").length, 0, "the second pass does not stack");
   assert.ok(second.skipped.some((s) => s.taskClass === "dupe-class" && s.reason.includes("already waits")), "the honesty is in the reason");
 });
+
+test("PHILOSOPHERSSTONE: the error is the teacher — corrections carry the exact failure forward", async () => {
+  const { proposeCrystallizations } = await import("../src/kernel/crystal.ts");
+  for (let i = 0; i < 5; i++) {
+    const t = createTask({ title: `compile the dispatch tables ${i}`, acceptance: "x", createdBy: "person", taskClass: "dispatch-compiling" });
+    factoryDb().prepare("UPDATE tasks SET state = 'verified', spent_tokens = 2500 WHERE id = ?").run(t.id);
+  }
+  // the model first hallucinates a phantom component, then — TAUGHT BY THE
+  // ERROR — corrects to real ones. the loop's whole point in one executor
+  const prompts: string[] = [];
+  let calls = 0;
+  const learningModel = async (prompt: string) => {
+    // class-scoped counting — the scan drafts every hot class in the shared
+    // test database, and only this class's calls evidence the correction loop
+    if (!prompt.includes("dispatch-compiling")) return { reply: "NONE" };
+    prompts.push(prompt);
+    calls++;
+    if (calls === 1) return { reply: 'CHAIN: [{"use": "nonexistent.operation"}]\nNAME: dispatch\nWHY: first try' };
+    return { reply: 'CHAIN: [{"use": "text.trim"}, {"use": "file.write-output"}]\nNAME: dispatch\nWHY: corrected' };
+  };
+  const result = await proposeCrystallizations(learningModel as any, 10);
+  assert.equal(calls, 2, "the correction cycle fired exactly once");
+  assert.ok(prompts[1].includes("PREVIOUS DRAFT FAILED"), "the second prompt carries the failure forward — the error is the teacher");
+  assert.ok(prompts[1].includes("nonexistent.operation"), "the failed draft rides along for correction");
+  const mine = result.proposed.filter((p) => p.taskClass === "dispatch-compiling");
+  assert.equal(mine.length, 1, "the corrected chain proposes — the loop turned a phantom into a crystal");
+});
+
+test("PHILOSOPHERSSTONE: NONE is never corrected — a judgment is the answer, not a failure", async () => {
+  const { proposeCrystallizations } = await import("../src/kernel/crystal.ts");
+  for (let i = 0; i < 5; i++) {
+    const t = createTask({ title: `weigh the acquisition offer ${i}`, acceptance: "x", createdBy: "person", taskClass: "judgment-calls" });
+    factoryDb().prepare("UPDATE tasks SET state = 'verified', spent_tokens = 6000 WHERE id = ?").run(t.id);
+  }
+  let calls = 0;
+  const honestModel = async (prompt: string) => { if (prompt.includes("judgment-calls")) calls++; return { reply: "NONE — this needs judgment" }; };
+  const result = await proposeCrystallizations(honestModel as any, 10);
+  assert.equal(calls, 1, "exactly one call for the judgment class — correcting 'this needs judgment' would be the economy arguing with its own honesty");
+  assert.equal(result.proposed.length, 0);
+});
+
+test("PHILOSOPHERSSTONE: the correction cap holds — persistent garbage dies after two corrections", async () => {
+  const { proposeCrystallizations } = await import("../src/kernel/crystal.ts");
+  for (let i = 0; i < 5; i++) {
+    const t = createTask({ title: `broken shape ${i}`, acceptance: "x", createdBy: "person", taskClass: "always-broken" });
+    factoryDb().prepare("UPDATE tasks SET state = 'verified', spent_tokens = 2000 WHERE id = ?").run(t.id);
+  }
+  let calls = 0;
+  const garbageModel = async (prompt: string) => { if (prompt.includes("always-broken")) calls++; return { reply: 'CHAIN: [{"use": "nonexistent.operation"}]\nNAME: x\nWHY: never learns' }; };
+  const result = await proposeCrystallizations(garbageModel as any, 10);
+  assert.equal(calls, 3, `initial + two corrections for this class, then honest death — got ${calls}`);
+  assert.equal(result.proposed.length, 0, "uncorrectable garbage never reaches the person");
+  assert.ok(result.skipped.some((s) => s.taskClass === "always-broken" && s.reason.includes("refused after corrections")), `honest terminal reason: ${result.skipped[0]?.reason}`);
+});
