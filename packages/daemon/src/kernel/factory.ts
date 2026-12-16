@@ -389,6 +389,13 @@ export function factoryDb(): DatabaseSync {
       const has = dbInstance.prepare("SELECT 1 FROM pragma_table_info('outcome_checks') WHERE name = ?").get(name);
       if (!has) dbInstance.exec(`ALTER TABLE outcome_checks ADD COLUMN ${col}`);
     }
+    // skill meta: the foundry's drafts carry their evidence — example task ids,
+    // the class they generalize — so replay can test them against the original
+    // judgment. JSON, honestly simple
+    {
+      const has = dbInstance.prepare("SELECT 1 FROM pragma_table_info('skills') WHERE name = 'meta'").get();
+      if (!has) dbInstance.exec("ALTER TABLE skills ADD COLUMN meta TEXT");
+    }
     // quote-verification columns on facts: a fact citing a source carries the
     // exact words and where they live — verified against the page itself,
     // never trusted from the writer. quote_status: unverified by default,

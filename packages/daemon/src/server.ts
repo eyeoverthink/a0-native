@@ -406,7 +406,21 @@ export function createDaemon() {
         return sendJson(res, 200, { ok: true, ...performanceReport() });
       }
       // the truth ledger: facts carry provenance, acceptance is the person's
-            const undoMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)\/undo$/);
+            const replayMatch = url.pathname.match(/^\/factory\/skills\/([\w-]+)\/replay$/);
+      if (replayMatch && req.method === "POST") {
+        try {
+          const { replaySkillDraft } = await import("./kernel/replay.ts");
+          const executor = async (prompt: string, ws: string) => {
+            const result = await runLoop(prompt, [], loopConfig("project_auto", ws, async () => false));
+            return { reply: result.reply, steps: result.steps, tokensUsed: result.tokensUsed };
+          };
+          const report = await replaySkillDraft(replayMatch[1], executor);
+          return sendJson(res, 200, { ok: true, ...report });
+        } catch (e) {
+          return sendJson(res, 409, { ok: false, error: String((e as Error).message).slice(0, 300) });
+        }
+      }
+      const undoMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)\/undo$/);
       if (undoMatch && req.method === "POST") {
         try {
           const { undoTask } = await import("./kernel/checkpoints.ts");

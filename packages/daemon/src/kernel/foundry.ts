@@ -151,6 +151,13 @@ export async function runFoundry(execute: LoopExecutor): Promise<FoundryResult> 
       result.skipped.push({ worker: cluster.worker, taskClass: cluster.taskClass, reason: proposal.error });
       continue;
     }
+    // the draft carries its evidence — replay tests the procedure against the
+    // original tasks' own judgment, and it can only do that if the examples
+    // are recorded honestly at draft time
+    db().prepare("UPDATE skills SET meta = ? WHERE id = ?").run(
+      JSON.stringify({ taskClass: cluster.taskClass, evidenceIds: cluster.evidenceTaskIds }),
+      proposal.id,
+    );
     db().prepare("INSERT INTO foundry_events (worker, task_class, kind, detail) VALUES (?,?, 'drafted', ?)").run(
       cluster.worker,
       cluster.taskClass,
