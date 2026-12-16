@@ -13,6 +13,12 @@ export interface Tool {
   name: string;
   description: string;
   effect: EffectClass;
+  // internal: effects confined to agent-internal state — memory, the skills
+  // board, the factory floor. never project files, never the outside world.
+  // internal writes are in-scope by construction (kwant doctrine: self-tools
+  // that change only the board never card) — they are still writes: journaled,
+  // tier-visible, and irreversible-classified tools are unaffected.
+  internal?: boolean;
   inputSchema: Record<string, unknown>;
   execute: (input: Record<string, unknown>) => Promise<unknown>;
 }
@@ -90,8 +96,9 @@ export const tools: Tool[] = [
   },
   {
     name: "memory.remember",
-    description: "Write a memory entry — append-only, file-first, on disk in the operator's home. Effect: write.",
+    description: "Write a memory entry — append-only, file-first, on disk in the operator's home. Effect: write — internal, agent-own state.",
     effect: "write",
+    internal: true,
     inputSchema: { type: "object", properties: { projectRoot: { type: "string" }, content: { type: "string" }, tag: { type: "string" } }, required: ["content"] },
     execute: async (input) => {
       const root = String(input.projectRoot || process.cwd());
@@ -150,6 +157,35 @@ export const tools: Tool[] = [
     effect: "read",
     inputSchema: { type: "object", properties: {} },
     execute: async () => ({ docs: coworkList() }),
+  },
+
+  {
+    name: "skill.propose",
+    description: "Propose a learned skill — a written procedure that worked, for the operator to review. Pending skills never reach prompts; only the person enables. A skill is text only: it grants nothing. Effect: write — internal, the skills board.",
+    effect: "write",
+    internal: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        description: { type: "string" },
+        body: { type: "string" },
+        evidenceTaskId: { type: "string" },
+      },
+      required: ["name", "body"],
+    },
+    execute: async (input) => {
+      const { proposeSkill } = await import("./skills.ts");
+      const result = proposeSkill({
+        name: String(input.name || ""),
+        description: input.description ? String(input.description) : "",
+        body: String(input.body || ""),
+        proposedBy: "worker",
+        evidenceTaskId: input.evidenceTaskId ? String(input.evidenceTaskId) : undefined,
+      });
+      if (result.error) throw Error(result.error);
+      return { ...result, law: "pending until the person enables — a skill is text, never permission" };
+    },
   },
 ];
 

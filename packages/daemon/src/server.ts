@@ -206,6 +206,21 @@ export function createDaemon() {
         promoteIfReady(task.id);
         return sendJson(res, 200, { ok: true, task });
       }
+      // the skills board: the workforce proposes, the person decides.
+      // a skill is text only — enabling changes no permission, ever.
+      if (url.pathname === "/factory/skills" && req.method === "GET") {
+        const { listSkills } = await import("./kernel/skills.ts");
+        return sendJson(res, 200, { ok: true, skills: listSkills(url.searchParams.get("status") || undefined) });
+      }
+      const skillReviewMatch = url.pathname.match(/^\/factory\/skills\/([\w-]+)\/review$/);
+      if (skillReviewMatch && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        const decision = ["enable", "disable", "reject"].includes(body.decision) ? body.decision : null;
+        if (!decision) return sendJson(res, 400, { ok: false, error: "decision must be enable|disable|reject" });
+        const { reviewSkill } = await import("./kernel/skills.ts");
+        const skill = reviewSkill(skillReviewMatch[1], decision as "enable" | "disable" | "reject");
+        return sendJson(res, skill ? 200 : 404, skill ? { ok: true, skill } : { ok: false, error: "no such skill" });
+      }
       const factoryTaskMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)(\/run|\/verify|\/checks)?$/);
       if (factoryTaskMatch) {
         const [, taskId, action] = factoryTaskMatch;

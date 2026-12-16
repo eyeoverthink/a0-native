@@ -47,6 +47,33 @@ Node ≥ 24 runs the TypeScript directly (type-stripping). **No build step anywh
 
 `packages/daemon/test/approval-live.mjs` is the repeatable end-to-end integration harness for the approval gate — it fires a real chat, polls the broker, approves the card, and verifies real execution.
 
+## The factory floor — done means checked
+
+The system is not a chatbot with tools. It is a **factory of composable components** (see `docs/FACTORY.md`) and the factory floor is live: work is cards through honest states — `backlog/ready/working/review/verified/failed` — and **nothing is done because someone says so**. The laws, enforced in SQLite triggers and the state machine simultaneously:
+
+- **The independence law.** `review → verified` requires at least one passing check *not by the owner*. A worker cannot verify itself — not even with person-approved checks, not even when every check passes.
+- **Anti-self-dealing.** A check the owner adds starts unapproved, always. Unapproved checks never execute.
+- **Evidence is witnessed.** The system hashes files itself — a bot's own hash is ignored. Evidence alone never verifies anything.
+- **Verification is execution.** Checks really run: `command`, `file_exists`, `file_contains`, `file_sha256` — executed by the floor in the mission folder, output excerpted into evidence automatically.
+- **Leases expire.** Claims are exclusive and time-bounded; zombie work returns to the pool with attempts counted; exhaustion blocks honestly.
+- **The audit trail cannot be rewritten.** `task_events` is append-only — UPDATE/DELETE abort at the database trigger level, even for the system itself.
+- **The person is a check.** Work can also be verified by the operator's own eyes — `personVerify` is a first-class check kind.
+
+The defining test — **the lying worker**: claims completion, writes nothing. The floor runs the check, the check fails, the work never verifies, and *the false claim itself is preserved in the ledger as evidence*.
+
+```bash
+# put work on the board with an executable acceptance check
+curl -X POST http://127.0.0.1:7777/factory/tasks -d '{"title":"write status.txt containing operational","acceptance":"status.txt exists with the word operational","checks":[{"kind":"file_contains","spec":{"path":"status.txt","text":"operational"}}]}'
+
+# a worker (the real agent loop) claims it, does it, hands in — the floor checks
+curl -X POST http://127.0.0.1:7777/factory/tasks/<id>/run -d '{"workspace":"D:/path/to/workspace","tier":"project_auto"}'
+
+# the board reads truthfully
+curl http://127.0.0.1:7777/factory/board
+```
+
+`test/factory.test.ts` (12 law tests) + `test/factory-cycle.test.ts` (6 cycle tests incl. the lying worker) + `test/factory-live.mjs` (the repeatable live-fire: real daemon, real model, real floor).
+
 ## Run it
 
 ```bash

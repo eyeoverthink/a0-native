@@ -5,6 +5,7 @@
 // and every tool execution passes the permission gate — the model requests,
 // the law decides, the operator owns irreversibility.
 
+import { isAbsolute, resolve } from "node:path";
 import { infer, type ChatMessage, type ModelEndpoint } from "./router.ts";
 import { getTool } from "./tools.ts";
 import { decide, insideScope, type Tier } from "./permissions.ts";
@@ -82,6 +83,15 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
         messages.push({ role: "tool", content: `error: no such tool '${call.name}' — it does not exist, do not invent it`, tool_call_id: call.id });
         continue;
       }
+      // path coherence, before anything else: relative paths resolve against
+      // the project root — the mission folder is the execution context.
+      // without this the scope check and the execution disagree about where
+      // a write lands: the gate tests one path, the tool writes another.
+      // resolution happens BEFORE the signature so semantically identical
+      // calls in different spellings are the same call to the repeat law.
+      if (typeof call.arguments?.path === "string" && call.arguments.path && !isAbsolute(call.arguments.path)) {
+        call.arguments = { ...call.arguments, path: resolve(cfg.projectRoot, call.arguments.path) };
+      }
       const signature = `${call.name}:${JSON.stringify(call.arguments)}`;
       if (deniedSignatures.has(signature)) {
         return {
@@ -92,9 +102,12 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
           honest: true,
         };
       }
-      // scope check for path-carrying tools
+      // scope check for path-carrying tools. internal tools — memory, the
+      // skills board — have effects confined to agent-own state: in-scope by
+      // construction (kwant doctrine: self-tools never card). everything else
+      // without a path is outside — fail closed.
       const targetPath = typeof call.arguments.path === "string" ? call.arguments.path : "";
-      const inScope = targetPath ? insideScope(cfg.projectRoot, targetPath) : false;
+      const inScope = targetPath ? insideScope(cfg.projectRoot, targetPath) : tool.internal === true;
       const verdict = decide(tool.effect, cfg.tier, inScope);
 
       let allowed = verdict.allowed;
