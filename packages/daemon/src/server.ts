@@ -406,6 +406,12 @@ export function createDaemon() {
         return sendJson(res, 200, { ok: true, ...performanceReport() });
       }
       // the truth ledger: facts carry provenance, acceptance is the person's
+            const verifyQuoteMatch = url.pathname.match(/^\/factory\/facts\/([\w-]+)\/verify-quote$/);
+      if (verifyQuoteMatch && req.method === "POST") {
+        const { verifyFactQuote } = await import("./kernel/truth.ts");
+        const result = await verifyFactQuote(verifyQuoteMatch[1]);
+        return sendJson(res, 200, { ok: true, ...result });
+      }
       if (url.pathname === "/factory/facts" && req.method === "GET") {
         const { recallFacts } = await import("./kernel/truth.ts");
         return sendJson(res, 200, { ok: true, ...recallFacts(url.searchParams.get("q") || undefined, 50) });

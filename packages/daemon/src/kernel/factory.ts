@@ -378,6 +378,15 @@ export function factoryDb(): DatabaseSync {
       const has = dbInstance.prepare("SELECT 1 FROM pragma_table_info('outcome_checks') WHERE name = ?").get(name);
       if (!has) dbInstance.exec(`ALTER TABLE outcome_checks ADD COLUMN ${col}`);
     }
+    // quote-verification columns on facts: a fact citing a source carries the
+    // exact words and where they live — verified against the page itself,
+    // never trusted from the writer. quote_status: unverified by default,
+    // honestly one of verified/refuted/unverifiable after the check runs
+    for (const col of ["source_url TEXT", "quote TEXT", "quote_status TEXT NOT NULL DEFAULT 'none'", "quote_link TEXT"]) {
+      const name = col.split(" ")[0];
+      const has = dbInstance.prepare("SELECT 1 FROM pragma_table_info('facts') WHERE name = ?").get(name);
+      if (!has) dbInstance.exec(`ALTER TABLE facts ADD COLUMN ${col}`);
+    }
   }
   return dbInstance;
 }

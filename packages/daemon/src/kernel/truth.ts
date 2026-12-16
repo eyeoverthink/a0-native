@@ -52,6 +52,8 @@ export function writeFact(input: {
   createdBy: string;
   tainted: boolean;
   sourceNote?: string;
+  sourceUrl?: string;
+  quote?: string;
 }): { id: string; trust: string; status: string } {
   const d = db();
   const id = randomUUID();
@@ -62,7 +64,7 @@ export function writeFact(input: {
   const trust = isPerson ? "person" : input.tainted ? "outside" : "bot";
   const status = isPerson ? "accepted" : "proposed";
   d.prepare(
-    "INSERT INTO facts (id, subject, content, trust, status, created_by, source_note, decided_by, decided_at) VALUES (?,?,?,?,?,?,?,?,?)",
+    "INSERT INTO facts (id, subject, content, trust, status, created_by, source_note, decided_by, decided_at, source_url, quote, quote_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
   ).run(
     id,
     input.subject.slice(0, 200),
@@ -73,11 +75,49 @@ export function writeFact(input: {
     String(input.sourceNote || "").slice(0, 300),
     isPerson ? "person" : null,
     isPerson ? new Date().toISOString() : null,
+    input.sourceUrl ? String(input.sourceUrl).slice(0, 500) : null,
+    input.quote ? String(input.quote).slice(0, 1000) : null,
+    input.quote && input.sourceUrl ? "unverified" : "none",
   );
   factEvent(id, "written", input.createdBy, { trust, tainted: input.tainted });
   // contradiction scan — deterministic, immediate
   scanContradictions(id);
   return { id, trust, status };
+}
+
+// ———————————————————————————— quote verification ————————————————————————————
+// the epistemic upgrade: a fact quoting a source can be checked against the
+// page ITSELF. three honest verdicts — verified is evidence-grade provenance,
+// refuted is a fabrication signal, unverifiable is bounded honesty. the person
+// still decides acceptance: a true quote doesn't make a true claim. but a
+// REFUTED quote is never hidden — it is recorded where the person will see it.
+
+export async function verifyFactQuote(factId: string): Promise<{ verdict: string; reason: string }> {
+  const d = db();
+  const fact = d.prepare("SELECT * FROM facts WHERE id = ?").get(factId) as any;
+  if (!fact) return { verdict: "unverifiable", reason: "no such fact" };
+  if (!fact.source_url || !fact.quote) return { verdict: "unverifiable", reason: "no citation on this fact — nothing to verify against" };
+  const { verifyQuoteFromUrl } = await import("./citefetch.ts");
+  const result = await verifyQuoteFromUrl(fact.source_url, fact.quote);
+  d.prepare("UPDATE facts SET quote_status = ?, quote_link = ? WHERE id = ?").run(
+    result.verdict === "verified" ? "verified" : result.verdict === "refuted" ? "refuted" : "unverifiable",
+    result.citation?.link || null,
+    factId,
+  );
+  factEvent(factId, `quote_${result.verdict}`, "kwant", {
+    reason: result.reason.slice(0, 400),
+    link: result.citation?.link || null,
+  });
+  if (result.verdict === "refuted") {
+    // the fabrication signal surfaces where it cannot be missed: a refuted
+    // quote disputes the fact's evidence, visibly, until the person judges.
+    // the claim itself may still be true — but THESE words were not on THAT
+    // page, and the record now says so permanently
+    factEvent(factId, "fabrication_signal", "kwant", {
+      note: "the quoted words are not on the cited page — evidence of fabrication or misquoting. the person judges the fact; the signal never hides",
+    });
+  }
+  return { verdict: result.verdict, reason: result.reason };
 }
 
 // ———————————————————————————— acceptance ————————————————————————————

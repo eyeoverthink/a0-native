@@ -345,14 +345,37 @@ export const tools: Tool[] = [
       "Propose a fact to the truth ledger. Facts you write are proposals, never settled truth — outside-tainted turns produce outside-trust facts regardless of what you claim. Effect: write (floor state).",
     effect: "write",
     internal: true,
-    inputSchema: { type: "object", properties: { subject: { type: "string" }, content: { type: "string" } }, required: ["subject", "content"] },
+    inputSchema: {
+      type: "object",
+      properties: {
+        subject: { type: "string" },
+        content: { type: "string" },
+        sourceUrl: { type: "string" },
+        quote: { type: "string" },
+      },
+      required: ["subject", "content"],
+    },
     execute: async (input) => {
       const { writeFact } = await import("./truth.ts");
       // taint is the LOOP's knowledge, never the model's argument — the loop
       // annotates tainted turns itself for memory.remember. a fact proposed
       // through this tool is bot-trust by construction; outside contamination
-      // flows through the loop path, which is the honest channel
-      return writeFact({ subject: String(input.subject), content: String(input.content), createdBy: "bot", tainted: false, sourceNote: "fact.propose tool" });
+      // flows through the loop path, which is the honest channel.
+      // a quote is a claim checkable against the page itself — quote exactly
+      // or not at all; misquotes are refuted as fabrication signals
+      const fact = writeFact({
+        subject: String(input.subject),
+        content: String(input.content),
+        createdBy: "bot",
+        tainted: false,
+        sourceNote: "fact.propose tool",
+        sourceUrl: input.sourceUrl ? String(input.sourceUrl) : undefined,
+        quote: input.quote ? String(input.quote) : undefined,
+      });
+      return {
+        ...fact,
+        note: fact.status === "proposed" && input.quote ? "quote recorded UNVERIFIED — the person or the verifier checks it against the page itself" : undefined,
+      };
     },
   },
   {
