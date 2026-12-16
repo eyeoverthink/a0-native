@@ -53,6 +53,9 @@ function loadSystemPrompt(): string {
 }
 
 const sessions = new Map<string, ChatMessage[]>();
+// answer turns inherit the session's last-used config — a 👍 meaning
+// "yes, go ahead" continues the work in the work's own terms
+const sessionConfigs = new Map<string, { tier: Tier; projectRoot: string; profile?: string }>();
 const cfg = loadConfig();
 
 // the approval broker: irreversible and write actions the tier does not
@@ -159,18 +162,27 @@ export function createDaemon() {
       if (url.pathname === "/chat" && req.method === "POST") {
         const body = JSON.parse(await readBody(req) || "{}");
         const sessionId = String(body.sessionId || "default");
-        const message = String(body.message || "").slice(0, 8000);
+        let message = String(body.message || "").slice(0, 8000);
         if (!message) return sendJson(res, 400, { ok: false, error: "message required" });
         const tier = (["ask", "project_auto", "full_agency"].includes(body.tier) ? body.tier : "ask") as Tier;
         const projectRoot = String(body.projectRoot || process.cwd());
+        sessionConfigs.set(sessionId, { tier, projectRoot, profile: body.profile ? String(body.profile) : undefined });
         const history = sessions.get(sessionId) || [];
+        // the reactions doctrine: feedback the person left on the assistant's
+        // messages rides the next turn — exactly once, never approving anything
+        const { feedbackNote, recordMessage } = await import("./kernel/messages.ts");
+        const note = feedbackNote(sessionId);
+        if (note) message = `${message}\n\n${note}`;
         // the approval broker is live for every request — the operator answers
         // cards through /approvals while the loop awaits. fail closed on silence.
         const result = await runLoop(message, history, loopConfig(tier, projectRoot, undefined, body.profile ? String(body.profile) : undefined));
         history.push({ role: "user", content: message }, { role: "assistant", content: result.reply });
         if (history.length > 30) history.splice(0, history.length - 30);
         sessions.set(sessionId, history);
-        return sendJson(res, 200, { ok: true, ...result, sessionId });
+        // the persistent record — reactions need messages with ids that survive
+        const userMsgId = recordMessage(sessionId, "user", String(body.message || "").slice(0, 8000));
+        const assistantMsgId = recordMessage(sessionId, "assistant", result.reply);
+        return sendJson(res, 200, { ok: true, ...result, sessionId, messageId: assistantMsgId, userMessageId: userMsgId });
       }
       if (url.pathname === "/approvals" && req.method === "GET") {
         return sendJson(res, 200, {
@@ -550,6 +562,36 @@ export function createDaemon() {
         const decision = looseMatch[2] === "snooze" ? "snoozed" : looseMatch[2] === "mute" ? "muted" : "done";
         const result = decideCase(looseMatch[1], decision as any, "person", Number(body.days) || 3);
         return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
+
+      // reactions — 👍/👎 on the assistant's messages. a 👍 on a question
+      // just asked ANSWERS it with a turn; everything else is feedback the
+      // next turn carries once. NEVER an approval — no linkage exists at all
+      const reactionMatch = url.pathname.match(/^\/factory\/messages\/([\w-]+)\/reaction$/);
+      if (reactionMatch && req.method === "PUT") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { react, answerPrompt } = await import("./kernel/messages.ts");
+        const result = react(reactionMatch[1], body.reaction ?? null);
+        if (!result.ok) return sendJson(res, result.error === "unknown message" ? 404 : 400, result);
+        if (!result.answered) return sendJson(res, 200, { ok: true, answered: false });
+        // the answer turn: the reaction IS the record — no message from the
+        // person is added; the turn runs in the session's own terms
+        const msg = result.message;
+        const cfgSnapshot = sessionConfigs.get(msg.session_id) || { tier: "ask" as Tier, projectRoot: process.cwd() };
+        const history = sessions.get(msg.session_id) || [];
+        const { recordMessage } = await import("./kernel/messages.ts");
+        const prompt = answerPrompt(msg);
+        const turn = await runLoop(prompt, history, loopConfig(cfgSnapshot.tier, cfgSnapshot.projectRoot, undefined, cfgSnapshot.profile));
+        history.push({ role: "user", content: prompt }, { role: "assistant", content: turn.reply });
+        if (history.length > 30) history.splice(0, history.length - 30);
+        sessions.set(msg.session_id, history);
+        const replyId = recordMessage(msg.session_id, "assistant", turn.reply);
+        return sendJson(res, 200, { ok: true, answered: true, reply: turn.reply, messageId: replyId });
+      }
+      if (url.pathname === "/factory/messages" && req.method === "GET") {
+        const sessionId = String(url.searchParams.get("session") || "default");
+        const { sessionMessages } = await import("./kernel/messages.ts");
+        return sendJson(res, 200, { ok: true, messages: sessionMessages(sessionId) });
       }
 
       // bot actions — the register of workforce changes to the system.

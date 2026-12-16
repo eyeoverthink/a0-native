@@ -33,6 +33,7 @@ interface ChatState {
   inFlight: boolean;
   awaitingApproval: { id: string; question: string } | null;
   seenApprovals: Set<string>;
+  lastMessageId?: string;
 }
 
 const state: ChatState = {
@@ -114,6 +115,10 @@ async function sendChat(message: string) {
     console.log();
     console.log(paint("cyan", "agent") + paint("dim", ` (${result.steps} steps, ${Math.round((result.ms || 0) / 1000)}s)`));
     console.log(result.reply || paint("dim", "(empty reply)"));
+    if (result.messageId) {
+      state.lastMessageId = result.messageId;
+      console.log(paint("dim", "  /+ or /- reacts — a 👍 on a question means yes, go ahead (it never approves anything)"));
+    }
     const te = result.toolExecutions || [];
     if (te.length) {
       const summary = te.map((t: any) => `${t.tool}:${t.ok ? paint("green", "ok") : paint("red", "denied")}`).join("  ");
@@ -433,6 +438,33 @@ async function main() {
         pendingDecisions.splice(idx, 1); // settled leaves the inbox — renumbering is the next render's business
       } catch (e: any) {
         console.log(paint("red", `  the decision could not land — ${String(e?.message || e).slice(0, 120)}`));
+      }
+      rl.prompt();
+      return;
+    }
+    if (text === "/+" || text === "/-") {
+      // the feel gesture: react to the assistant's last message. a 👍 on a
+      // question it just asked ANSWERS it — yes, go ahead. everything else
+      // is feedback the next turn hears once. never an approval, ever.
+      if (!state.lastMessageId) {
+        console.log(paint("dim", "  nothing to react to yet — talk to the agent first"));
+        rl.prompt();
+        return;
+      }
+      const reaction = text === "/+" ? "up" : "down";
+      const r: any = await api(`/factory/messages/${state.lastMessageId}/reaction`, "PUT", { reaction });
+      if (!r?.ok) {
+        console.log(paint("red", `  refused: ${r?.error || "the daemon is unreachable"}`));
+      } else if (r.answered) {
+        // the answer turn ran — the reply lands here, as kwant intends:
+        // no message from the person; the reaction is the record
+        console.log(paint("dim", reaction === "up" ? "  👍 — yes, go ahead" : "  👎 — no, don't"));
+        console.log();
+        console.log(paint("cyan", "agent"));
+        console.log(r.reply || paint("dim", "(empty reply)"));
+        if (r.messageId) state.lastMessageId = r.messageId;
+      } else {
+        console.log(paint("dim", `  ${reaction === "up" ? "👍" : "👎"} noted — the agent hears it once, next turn. never an approval: cards keep their own buttons`));
       }
       rl.prompt();
       return;
