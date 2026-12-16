@@ -336,8 +336,33 @@ async function main() {
 
   const poller = setInterval(pollApprovals, 700);
 
+  // letter capture mode: /letter starts it, lines accumulate, a lone "." sends.
+  // letters are multiline by nature — the gesture respects that
+  let letterBuf: string[] | null = null;
+
   rl.on("line", async (line) => {
     const text = line.trim();
+
+    if (letterBuf !== null) {
+      if (text === ".") {
+        const letterText = letterBuf.join("\n");
+        letterBuf = null;
+        rl.setPrompt(paint("magenta", "you "));
+        const r: any = await api("/factory/letters", "POST", { text: letterText });
+        console.log(
+          r.case_id
+            ? paint("green", `  reading — /letters shows what it found. nothing is ever sent; drafts are yours to copy`)
+            : paint("red", `  refused: ${r.error}`),
+        );
+        rl.prompt();
+        return;
+      }
+      letterBuf.push(line); // the raw line, whitespace honest — quotes verify against exactly this
+      rl.setPrompt(paint("dim", "… "));
+      rl.prompt();
+      return;
+    }
+
     if (!text) return rl.prompt();
 
     // an awaiting card captures the next input as the operator's verdict
@@ -383,6 +408,49 @@ async function main() {
         pendingDecisions.splice(idx, 1); // settled leaves the inbox — renumbering is the next render's business
       } catch (e: any) {
         console.log(paint("red", `  the decision could not land — ${String(e?.message || e).slice(0, 120)}`));
+      }
+      rl.prompt();
+      return;
+    }
+    if (text === "/letter") {
+      // the person pastes a letter — capture mode until a lone "."
+      letterBuf = [];
+      console.log(paint("dim", "  paste the letter — a line with just . finishes it"));
+      rl.setPrompt(paint("dim", "… "));
+      rl.prompt();
+      return;
+    }
+    if (text === "/letters") {
+      const r: any = await api("/factory/letters");
+      if (!r?.letters?.length) {
+        console.log(paint("dim", "  no letters yet — /letter starts one"));
+      } else {
+        for (const l of r.letters.slice(0, 10)) {
+          const mark = l.status === "read" ? paint("green", "read") : l.status === "running" ? paint("yellow", "reading…") : paint("red", l.status);
+          console.log(`  ${mark}  ${l.title}`);
+        }
+        // the detail of the freshest read letter — fields, uncertainty, reminders
+        const first = r.letters.find((l: any) => l.status === "read");
+        if (first) {
+          const v: any = await api(`/factory/letters/${first.case_id}`);
+          if (v?.fields) {
+            const f = v.fields;
+            const show = (label: string, field: any) => {
+              if (!field) return;
+              const flag = field.uncertain ? paint("yellow", " ?uncertain") : field.auto ? paint("dim", " auto") : "";
+              console.log(paint("dim", `    ${label}: `) + `${field.value}${flag}`);
+            };
+            console.log(paint("dim", `  ── ${v.case_id.slice(0, 8)}`));
+            show("sender", f.sender);
+            show("request", f.request);
+            show("deadline", f.deadline);
+            for (const a of f.amounts || []) show("amount", a);
+            if (v.reminders?.length) {
+              const pending = v.reminders.filter((r: any) => !r.fired_at);
+              if (pending.length) console.log(paint("dim", `    reminders: ${pending.length} scheduled — they surface as counts, never words`));
+            }
+          }
+        }
       }
       rl.prompt();
       return;

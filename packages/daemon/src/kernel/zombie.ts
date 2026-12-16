@@ -24,6 +24,7 @@
 
 import { randomUUID } from "node:crypto";
 import { factoryDb } from "./factory.ts";
+import { onCaseStateChange } from "./letters.ts";
 
 const QUESTION_STALE_HOURS = 24; // kwant uses days for mail; the floor moves faster — a day-old unanswered question on the floor is already a loose end
 const WORKING_STALE_HOURS = 12; // claimed but silent — either zombie work or very slow work, worth the person's eye either way
@@ -168,6 +169,11 @@ export function decideCase(id: string, decision: "done" | "snoozed" | "muted", a
     return { ok: true, reason: `snoozed ${days} days — it returns on its date, honest time, not never` };
   }
   db.prepare("UPDATE zombie_cases SET state = ? WHERE id = ?").run(decision, id);
+  // letters: a settled or muted letter's reminders go silent with it —
+  // done means done, the deadline stops mattering when the case does
+  try {
+    onCaseStateChange(id, decision);
+  } catch { /* non-letter cases carry no reminders — the hook is a no-op for them */ }
   return { ok: true, reason: decision === "done" ? "settled — the loop closes" : "muted — your silence, permanent until you say otherwise" };
 }
 

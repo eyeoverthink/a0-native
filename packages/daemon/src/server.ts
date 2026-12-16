@@ -552,6 +552,39 @@ export function createDaemon() {
         return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
       }
 
+      // letters — camera-to-completed, text letters honestly scoped. person-facing:
+      // no bot tool exists for letters anywhere in the inventory, and the function
+      // layer carries no actor parameter at all — letters have exactly one owner.
+      if (url.pathname === "/factory/letters" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { dropLetter } = await import("./kernel/letters.ts");
+        const result = dropLetter(String(body.text || ""), { provider: "ollama", model: cfg.mainModel });
+        return sendJson(res, "error" in result ? result.status : 202, result);
+      }
+      if (url.pathname === "/factory/letters" && req.method === "GET") {
+        const { listLetters } = await import("./kernel/letters.ts");
+        return sendJson(res, 200, { ok: true, letters: listLetters() });
+      }
+      const letterGet = url.pathname.match(/^\/factory\/letters\/([\w-]+)$/);
+      if (letterGet && req.method === "GET") {
+        const { getLetter } = await import("./kernel/letters.ts");
+        const view = getLetter(letterGet[1]);
+        return sendJson(res, view ? 200 : 404, view ?? { error: "unknown letter" });
+      }
+      if (letterGet && req.method === "DELETE") {
+        const { getLetter, deleteLetter } = await import("./kernel/letters.ts");
+        const existing = getLetter(letterGet[1]);
+        if (existing?.status === "running") return sendJson(res, 409, { error: "the letter is being read" });
+        return sendJson(res, deleteLetter(letterGet[1]) ? 200 : 404, { deleted: true });
+      }
+      const letterPatch = url.pathname.match(/^\/factory\/letters\/([\w-]+)\/fields\/([\w_]+)$/);
+      if (letterPatch && req.method === "PATCH") {
+        const body = JSON.parse((await readBody(req)) || "null");
+        const { patchField } = await import("./kernel/letters.ts");
+        const result = patchField(letterPatch[1], letterPatch[2], body);
+        return sendJson(res, "error" in result ? result.status : 200, result);
+      }
+
       // MCP capability — external capability joins under the same gate
       if (url.pathname === "/factory/mcp/servers" && req.method === "GET") {
         const { listServers } = await import("./kernel/mcp.ts");
@@ -775,7 +808,7 @@ export function createDaemon() {
 
 if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
   const server = createDaemon();
-  server.listen(PORT, HOST, () => {
+  server.listen(PORT, HOST, async () => {
     console.log(`a0-native daemon listening on http://${HOST}:${PORT}`);
     console.log(`  main model: ${cfg.mainModel} | utility: ${cfg.utilityModel}`);
     console.log(`  loopback only — the daemon hears nobody but this machine`);
@@ -787,6 +820,11 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
       if (recon.workingTasks || recon.delegationsInterrupted) {
         console.log(`  restart reconciliation: ${recon.workingTasks} working, ${recon.delegationsInterrupted} delegation(s) interrupted — the truth said on time`);
       }
+      // letters stuck mid-read when the process died reconcile too — a letter
+      // never says "running" forever
+      const { reconcileLetters } = await import("./kernel/letters.ts");
+      const stuck = reconcileLetters();
+      if (stuck) console.log(`  letter reconciliation: ${stuck} letter(s) honestly unreadable — the restart is admitted`);
     } catch {
       /* reconciliation failing never stops the daemon — the lease machinery is the honest backstop */
     }
@@ -843,6 +881,16 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
         const { recheckWaitingChecks } = await import("./kernel/factory.ts");
         const result = recheckWaitingChecks(() => process.cwd());
         if (result.rechecked) console.log(`  waiting: ${result.rechecked} check(s) rechecked${result.expired ? `, ${result.expired} ran out of patience honestly` : ""}`);
+        // letter reminders ride the same minute — nearest-due-only per case,
+        // count-only surfaces: never a sender, never an amount, never a word
+        const { tickReminders } = await import("./kernel/letters.ts");
+        const letters = tickReminders();
+        if (letters.fired) {
+          const parts: string[] = [];
+          if (letters.due_today) parts.push(`${letters.due_today} due today`);
+          for (const [days, n] of Object.entries(letters.due_in_days)) parts.push(`${n} due in ${days} day(s)`);
+          console.log(`  letter deadlines: ${parts.join(", ")} — loose ends has them`);
+        }
       } catch {
         /* the tick never crashes the daemon */
       }
