@@ -165,6 +165,12 @@ export function executivePrompt(division: { name: string; goal: string }, truth:
     `- "taskClass": the class of work (affects trust measurement)`,
     `- "checks": array of executable checks, e.g. {"kind": "file_exists", "spec": {"path": "output.txt"}}`,
     ``,
+    `THE CHECK DISCIPLINE — earned by failure:`,
+    `- checks verify OUTPUTS your workers will produce, never inputs. a check for an input file's existence verifies nothing about the work`,
+    `- you do not know what input artifacts exist. if the mission needs specific inputs, say so in the task's acceptance text — the person reads it before committing, and provides them or refuses`,
+    `- every check path is workspace-relative: "output/report.txt", never absolute`,
+    `- workers write files and report through evidence. a mission whose checks cannot be satisfied by files workers write is a mission designed to fail — design verification you would pass`,
+    ``,
     `Reply with ONLY the JSON array. Your plan is a DRAFT — the person decides whether it runs.`,
   ].join("\n");
 }
