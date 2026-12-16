@@ -115,6 +115,10 @@ async function sendChat(message: string) {
     console.log();
     console.log(paint("cyan", "agent") + paint("dim", ` (${result.steps} steps, ${Math.round((result.ms || 0) / 1000)}s)`));
     console.log(result.reply || paint("dim", "(empty reply)"));
+    // failover is never silent — the operator sees which model actually answered
+    for (const notice of result.failoverNotices || []) {
+      console.log(paint("yellow", `  ⚠ ${notice}`));
+    }
     if (result.messageId) {
       state.lastMessageId = result.messageId;
       console.log(paint("dim", "  /+ or /- reacts — a 👍 on a question means yes, go ahead (it never approves anything)"));
@@ -271,6 +275,12 @@ async function renderBoard() {
     }
   }
   if (wfChanges?.changes?.length) waiting.push(paint("yellow", `  ⚠ ${wfChanges.changes.length} proposed contract change(s) — workers proposing repairs; only you apply`));
+  // letter deadlines surface count-only — the privacy law holds even in the
+  // person's own inbox: counts are what the eye needs, never words
+  const ld = board.letterDeadlines;
+  if (ld?.due_this_week) {
+    waiting.push(paint("yellow", `  ✉ ${ld.due_this_week} letter deadline(s) this week${ld.due_today ? `, ${ld.due_today} due TODAY` : ""} — /letters has them`));
+  }
   if (looseEnds?.cases?.length) {
     waiting.push(paint("red", `  ⚠ ${looseEnds.cases.length} loose end(s) — things started but never finished:`));
     for (const c of looseEnds.cases.slice(0, 3)) waiting.push(paint("red", `      ${c.title}`));

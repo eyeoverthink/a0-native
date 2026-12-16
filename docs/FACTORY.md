@@ -143,7 +143,7 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 ## 5. What exists vs what must be built — the honest gap map
 
-*Updated through the operator-surface sessions — every pillar below is REAL, law-tested, most live-proven. 482/482 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live, repeatedly. The factory is running machinery, not a direction.*
+*Updated through the operator-surface sessions — every pillar below is REAL, law-tested, most live-proven. 490/490 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live, repeatedly. The factory is running machinery, not a direction.*
 
 | factory element | exists today | where | status |
 |---|---|---|---|
@@ -207,6 +207,8 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 | **bot actions** | ✅ **BUILT** | a0-native botactions.ts | the workforce changes the system: applied-immediately with before/after register, undo is person-only and STACK-ORDERED, the turn cap is ten, secrets never actionable, outcome fields untouchable |
 | **the generation layer** | ✅ **BUILT** | a0-native devmode.ts | model-written card text under the 30-calls/day honesty budget — commit messages are adversarial input, toolless by construction, failure keeps deterministic parts |
 | **reactions + persistent chat** | ✅ **BUILT** | a0-native messages.ts | kwant's feel doctrine whole: a 👍 on a question answers it, NEVER approves (structural), told-exactly-once feedback, frame neutralization against quote injection |
+| **model failover** | ✅ **BUILT** | a0-native router.ts + loop.ts | llm-profiles essence scoped honestly: the operator names a comma-ordered chain; dead endpoints fail over before the first token; every switch is visible in result, live activity, and TUI; total failure names every attempt |
+| **letter deadline board surface** | ✅ **BUILT** | a0-native letters.ts + server.ts + tui.ts | count-only forever: nearest-per-case dedupe, open letters only, no sender/amount/word ever reaches the board — privacy holds even in the operator's own inbox |
 
 ### genuinely future depth
 

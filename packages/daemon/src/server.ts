@@ -240,7 +240,10 @@ export function createDaemon() {
         // adversarial findings are board-level truth — an unanswered risk is
         // never invisible, and silence is never a pass
         const { openQuestions } = await import("./kernel/questions.ts");
-        return sendJson(res, 200, { ok: true, ...board(), openRisks: openRisks(), openQuestions: openQuestions() });
+        // letter deadlines ride the board count-only — never a sender,
+        // never an amount, never a word. the privacy law holds even here
+        const { deadlineCounts } = await import("./kernel/letters.ts");
+        return sendJson(res, 200, { ok: true, ...board(), openRisks: openRisks(), openQuestions: openQuestions(), letterDeadlines: deadlineCounts() });
       }
       if (url.pathname === "/factory/risks" && req.method === "GET") {
         const { openRisks } = await import("./kernel/auditor.ts");

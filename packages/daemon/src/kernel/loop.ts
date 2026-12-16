@@ -37,6 +37,7 @@ export interface LoopResult {
   toolExecutions: { tool: string; ok: boolean; ms: number; effect: string }[];
   ms: number;
   honest: boolean; // false only if the loop could not reach inference at all
+  failoverNotices?: string[]; // visibility is law: every model switch is said
 }
 
 export async function runLoop(userMessage: string, history: ChatMessage[], cfg: LoopConfig): Promise<LoopResult> {
@@ -76,14 +77,25 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
   const actKey = cfg.taskId ?? cfg.agentId ?? "interactive";
   beginExecution(actKey, cfg.agentId ?? "the operator's assistant");
   const finish = () => endExecution(actKey);
+  // failover: the chain is the operator's order — one model is a chain of
+  // one and nothing changes. a switch is NEVER silent: the notice is law
+  const { inferWithFailover, parseChain } = await import("./router.ts");
+  const chain = parseChain(cfg.mainModel.model, cfg.mainModel.provider, cfg.mainModel.endpoint);
+  const failoverNotices: string[] = [];
   while (steps < maxSteps) {
     steps++;
     let result;
     const thinkStep = stepStart(actKey, "thinking", steps === 1 ? "Thinking" : `Thinking (step ${steps})`);
     try {
-      result = await infer(cfg.mainModel, messages, declarations);
+      const r = await inferWithFailover(chain, messages, declarations);
+      if (r.failedOver.length) {
+        failoverNotices.push(`model failover: ${r.failedOver.join(", ")} unreachable — ${r.answeredBy} answered instead`);
+        stepEnd(actKey, thinkStep, "ok", `failover: answered by ${r.answeredBy}`);
+      } else {
+        stepEnd(actKey, thinkStep, "ok");
+      }
+      result = r;
       tokensUsed += result.tokensUsed || 0;
-      stepEnd(actKey, thinkStep, "ok");
     } catch (e) {
       stepEnd(actKey, thinkStep, "failed", String(e.message || e).slice(0, 140));
       finish();
@@ -94,13 +106,14 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
         ms: Date.now() - started,
         tokensUsed,
         honest: false,
+        failoverNotices,
       };
     }
 
     if (!result.toolCalls.length) {
       finish();
       return { reply: result.content, steps, toolExecutions, ms: Date.now() - started,
-        tokensUsed, honest: true };
+        tokensUsed, honest: true, failoverNotices };
     }
 
     // the model asked for tools — each passes the gate
@@ -131,6 +144,7 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
           ms: Date.now() - started,
         tokensUsed,
           honest: true,
+          failoverNotices,
         };
       }
       // scope check for path-carrying tools. internal tools — memory, the
@@ -248,5 +262,6 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
     ms: Date.now() - started,
         tokensUsed,
     honest: true,
+    failoverNotices,
   };
 }

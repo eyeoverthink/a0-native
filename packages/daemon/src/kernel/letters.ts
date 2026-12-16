@@ -436,6 +436,28 @@ export function tickReminders(now: Date = new Date()): { due_today: number; due_
   return counts;
 }
 
+// the board surface — COUNT-ONLY, forever: never a sender, never an amount,
+// never a word of any letter. the count of open letters whose unfired
+// reminders fall within the week — the person's eye is what the count is for
+export function deadlineCounts(now: Date = new Date()): { due_today: number; due_this_week: number } {
+  ensureLetterSchema();
+  const db = factoryDb();
+  const weekOut = new Date(now.getTime() + 7 * 86_400_000).toISOString();
+  const rows = db.prepare(
+    `SELECT r.offset_days, r.due_at, r.case_id FROM letter_reminders r
+     JOIN zombie_cases z ON z.id = r.case_id
+     WHERE r.fired_at IS NULL AND z.state = 'open' AND r.due_at <= ?`,
+  ).all(weekOut) as any[];
+  // nearest-per-case — the count is of LETTERS, not of reminder rows
+  const cases = new Map<string, any>();
+  for (const r of rows) {
+    if (!cases.has(r.case_id) || r.offset_days < cases.get(r.case_id).offset_days) cases.set(r.case_id, r);
+  }
+  let dueToday = 0;
+  for (const r of cases.values()) if (r.offset_days === 0 || r.due_at <= now.toISOString()) dueToday++;
+  return { due_today: dueToday, due_this_week: cases.size };
+}
+
 // case lifecycle hooks — done/dismiss/reopen move reminders with the case
 export function onCaseStateChange(caseId: string, state: string): void {
   ensureLetterSchema();

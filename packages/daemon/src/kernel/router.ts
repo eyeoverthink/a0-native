@@ -83,3 +83,56 @@ export async function infer(
     tokensUsed: (data.prompt_eval_count || 0) + (data.eval_count || 0),
   };
 }
+
+// ———————————————————————————— failover ————————————————————————————
+// kwant's llm-profiles doctrine, scoped to what is honest here: "when the
+// profile is out of usage or signed out, and nothing has been shown or done
+// yet in the turn, the turn moves to the next enabled profile — the chat
+// shows a notice." for a0-native's local-first shape the failure mode is
+// simpler and meaner: the endpoint is down, or the model isn't there.
+//
+// the laws:
+//   1. FAILOVER IS VISIBLE — the result carries which model actually answered
+//      and which ones failed before it. a silent failover is a hidden cloud
+//      fallback wearing local clothes; the doctrine forbids it exactly here
+//   2. NOTHING IS RETRIEVED MID-THOUGHT — failover happens before the first
+//      token, per call. a call that answered is never re-asked elsewhere:
+//      the model that spoke is the model that spoke
+//   3. THE ORDER IS THE OPERATOR'S — the chain is configuration, never
+//      discovery. the router never invents a fallback the person didn't name
+//   4. TOTAL FAILURE IS HONEST — when every endpoint fails, the error names
+//      every attempt. the loop decides what honesty looks like, never the
+//      transport — that law is unchanged
+
+export interface FailoverResult extends InferenceResult {
+  answeredBy: string; // the model that actually answered — visibility is law
+  failedOver: string[]; // the endpoints that failed first, in order — empty means the first choice answered
+}
+
+export async function inferWithFailover(
+  chain: ModelEndpoint[],
+  messages: ChatMessage[],
+  tools: { name: string; description: string; inputSchema: Record<string, unknown> }[] = [],
+): Promise<FailoverResult> {
+  if (!chain.length) throw Error("an empty chain is not a chain — the operator names the order or there is nothing to try");
+  const failures: string[] = [];
+  const errors: string[] = [];
+  for (const ep of chain) {
+    try {
+      const result = await infer(ep, messages, tools);
+      return { ...result, answeredBy: ep.model, failedOver: [...failures] };
+    } catch (e) {
+      failures.push(ep.model);
+      errors.push(`${ep.model}: ${String((e as Error).message || e).slice(0, 120)}`);
+    }
+  }
+  throw Error(`every endpoint in the chain failed — ${errors.join("; ")}`.slice(0, 400));
+}
+
+// chain parsing: "model-a, model-b" in config is the operator's order.
+// one name is a chain of one — failover never invents what wasn't named.
+// the endpoint carries to every entry: one server can serve many models,
+// and dropping it would strand the chain away from the configured host
+export function parseChain(spec: string, provider = "ollama", endpoint?: string): ModelEndpoint[] {
+  return spec.split(",").map((s) => s.trim()).filter(Boolean).map((model) => ({ provider, model, endpoint }));
+}

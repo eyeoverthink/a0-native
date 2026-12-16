@@ -347,6 +347,32 @@ test("THE PRIVACY LAW: no word of the letter ever reaches the logs", async () =>
   assert.ok(lines.length > 0, "the read did log — ids and counts are fine");
 });
 
+test("the board surface is COUNT-ONLY — deadlines counted per-letter, never per-row", async () => {
+  const { deadlineCounts } = await import("../src/kernel/letters.ts");
+  const db = factoryDb();
+  const caseId = "test-letter-counts";
+  db.prepare("INSERT OR REPLACE INTO zombie_cases (id, source, conv_key, kind, title, evidence, draft, state, created_at) VALUES (?,?,?,?,?,?,?, 'open', datetime('now'))")
+    .run(caseId, "document", `letter:${caseId}`, "document_request", "Letter", "", "");
+  const iso = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  db.prepare("INSERT OR REPLACE INTO letters (case_id, status, note, text, fields_json, created_at, updated_at) VALUES (?,?,?,?,?,datetime('now'),datetime('now'))")
+    .run(caseId, "read", null, "x", JSON.stringify({
+      sender: null, request: null, reply_to: null,
+      deadline: { value: iso, quote: "x", uncertain: false, confirmed: true },
+      references: [], amounts: [], checklist: [],
+    }));
+  const baseline = deadlineCounts().due_this_week;
+  scheduleReminders(caseId);
+  const counts = deadlineCounts();
+  // one letter with three reminder rows counts ONCE — the count is of letters
+  const rowsForCase = db.prepare("SELECT COUNT(*) n FROM letter_reminders WHERE case_id = ? AND fired_at IS NULL").get(caseId) as any;
+  assert.ok(rowsForCase.n >= 2, "multiple reminder rows exist — the test only means something if dedupe is real");
+  assert.equal(counts.due_this_week, baseline + 1, "three reminder rows, ONE letter counted — nearest-per-case dedupe");
+  // and a done letter does not count
+  db.prepare("UPDATE zombie_cases SET state = 'done' WHERE id = ?").run(caseId);
+  const after = deadlineCounts();
+  assert.equal(after.due_this_week, baseline, "done letters leave the count — done means done");
+});
+
 test("letters list surfaces in loose-end shape — case identity throughout", async () => {
   const { ep, close } = await stubModel(GOOD_ANSWER);
   const dropped = dropLetter(WATER_BILL, ep);

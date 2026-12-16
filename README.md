@@ -78,6 +78,9 @@ curl http://127.0.0.1:7777/factory/board
 
 ```bash
 # the daemon (needs ollama serving your main model, default fraymus-genesis:latest)
+# model failover: comma-separate your order in ~/.agent/config.toml —
+#   model = "fraymus-genesis:latest,llama3.2:latest"
+# a dead endpoint fails over to the next — never silently; the notice shows
 node packages/daemon/src/server.ts
 
 # the operator console, in another terminal
