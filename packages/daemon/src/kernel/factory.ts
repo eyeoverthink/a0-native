@@ -814,6 +814,7 @@ export interface RunCycleResult {
   checkResults: { id: string; status: string }[];
   steps?: number;
   stopped?: string;
+  audit?: { audited: boolean; reason: string; risksRaised?: number };
 }
 
 export interface LoopExecutor {
@@ -902,7 +903,41 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
     }
   }
   const verdict = evaluateVerification(taskId);
-  return { taskId, verdict: verdict.verdict, reason: verdict.reason, workReply, checkResults, steps, stopped };
+
+  // scrutiny follows measurement: low-confidence or high-impact work earns an
+  // automatic adversarial audit. the audit never blocks verification — it is
+  // parallel scrutiny whose unresolved risks list for the person. the
+  // challenger is a different identity than the owner, rotated honestly
+  let audit: { audited: boolean; reason: string; risksRaised?: number } | undefined;
+  try {
+    const { autoAudit } = await import("./auditor.ts");
+    const challengerId = `challenger-${taskId.slice(0, 8)}`;
+    let auditTokens = 0;
+    const auditResult = await autoAudit(taskId, challengerId, async (prompt) => {
+      const r = await execute(prompt, workspace);
+      auditTokens += r.tokensUsed ?? 0;
+      return r.reply ?? "";
+    });
+    // scrutiny is cost too — the challenger inference charges against the
+    // same honest accounting. hiding it would make audits look free
+    if (auditTokens > 0) {
+      const chargeDb = factoryDb();
+      chargeDb.prepare("UPDATE tasks SET spent_tokens = spent_tokens + ? WHERE id = ?").run(auditTokens, taskId);
+      const t = getTask(taskId)!;
+      if (t.mission_id) chargeDb.prepare("UPDATE missions SET spent_tokens = spent_tokens + ? WHERE id = ?").run(auditTokens, t.mission_id);
+    }
+    if (auditResult.audited) {
+      audit = { audited: true, reason: auditResult.reason, risksRaised: auditResult.risksRaised };
+      factoryDb().prepare("INSERT INTO task_events (task_id, actor, kind, detail, created_at) VALUES (?, 'floor', 'auto_audit', ?, datetime('now'))").run(
+        taskId,
+        JSON.stringify({ challenger: challengerId, risksRaised: auditResult.risksRaised ?? 0, reason: auditResult.reason.slice(0, 300) }),
+      );
+    }
+  } catch (e) {
+    // an audit failure never crashes the cycle — it is honestly noted
+    audit = { audited: false, reason: `audit orchestration errored honestly: ${String((e as Error).message).slice(0, 150)}` };
+  }
+  return { taskId, verdict: verdict.verdict, reason: verdict.reason, workReply, checkResults, steps, stopped, audit };
 }
 
 // the person's verify press: a person-kind check, born passed — the person IS

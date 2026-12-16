@@ -183,7 +183,14 @@ export function createDaemon() {
       // work as cards through honest states. done means checked, never claimed.
       if (url.pathname === "/factory/board" && req.method === "GET") {
         const { board } = await import("./kernel/factory.ts");
-        return sendJson(res, 200, { ok: true, ...board() });
+        const { openRisks } = await import("./kernel/auditor.ts");
+        // adversarial findings are board-level truth — an unanswered risk is
+        // never invisible, and silence is never a pass
+        return sendJson(res, 200, { ok: true, ...board(), openRisks: openRisks() });
+      }
+      if (url.pathname === "/factory/risks" && req.method === "GET") {
+        const { openRisks } = await import("./kernel/auditor.ts");
+        return sendJson(res, 200, { ok: true, risks: openRisks() });
       }
       if (url.pathname === "/factory/tasks" && req.method === "POST") {
         const body = JSON.parse(await readBody(req) || "{}");

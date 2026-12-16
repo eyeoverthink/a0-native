@@ -167,6 +167,23 @@ export function taskAudits(taskId: string): AuditView[] {
 }
 
 // the prompt the challenger receives — adversarial by construction
+
+// the person-facing surface: every unresolved risk on the floor, in one list.
+// WAITING ON YOU includes adversarial findings — silence is never a pass,
+// and an unanswered risk is never invisible
+export function openRisks(): { riskId: string; auditId: string; taskId: string; taskTitle: string; risk: string; evidence: string; raisedBy: string; createdAt: string }[] {
+  const d = factoryDb();
+  return d.prepare(`
+    SELECT r.id AS riskId, r.audit_id AS auditId, a.task_id AS taskId, t.title AS taskTitle,
+           r.risk, r.evidence, a.challenger AS raisedBy, r.created_at AS createdAt
+    FROM audit_risks r
+    JOIN audits a ON a.id = r.audit_id
+    JOIN tasks t ON t.id = a.task_id
+    WHERE r.stance = 'open'
+    ORDER BY r.created_at ASC
+  `).all() as any[];
+}
+
 export function challengePrompt(task: { title: string; acceptance: string }, workProduct: string, evidenceList: { id: string; label: string }[]): string {
   const ev = evidenceList.map((e) => `- ${e.id}: ${e.label}`).join("\n") || "(no evidence attached)";
   return [
@@ -191,4 +208,79 @@ export function challengePrompt(task: { title: string; acceptance: string }, wor
     `RISK: <what may be wrong> | EVIDENCE: <what you looked at and saw> | IDS: <comma-separated evidence ids or none>`,
     `(one line per risk, at most ${MAX_RISKS}) — or exactly: NO RISKS FOUND`,
   ].join("\n");
+}
+
+// ———————————————————————————— orchestration ————————————————————————————
+// kwant doctrine: high-impact or low-confidence work gets challenged on
+// hand-in, automatically. the machinery decides WHEN to audit; the model
+// only decides WHAT the risks are — and even then, evidence-mandatory.
+
+import { currentLevel } from "./trust.ts";
+
+export function parseChallengeReply(reply: string): { risk: string; evidence: string; evidenceIds?: string[] }[] | "none" | "malformed" {
+  const text = reply.trim();
+  if (/NO RISKS FOUND/i.test(text)) return "none";
+  const risks: { risk: string; evidence: string; evidenceIds?: string[] }[] = [];
+  for (const line of text.split("\n")) {
+    const m = line.match(/RISK:\s*(.+?)\s*\|\s*EVIDENCE:\s*(.+?)(?:\s*\|\s*IDS:\s*(.+?))?\s*$/i);
+    if (!m) continue;
+    const ids = m[3] && !/none/i.test(m[3]) ? m[3].split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+    risks.push({ risk: m[1].trim(), evidence: m[2].trim(), evidenceIds: ids });
+  }
+  if (!risks.length) return "malformed";
+  return risks.slice(0, MAX_RISKS);
+}
+
+export interface AutoAuditResult {
+  audited: boolean;
+  reason: string;
+  auditId?: string;
+  risksRaised?: number;
+}
+
+// should this task be audited? low-confidence owners and high priorities earn
+// scrutiny — trust measurement deciding where adversarial attention goes
+export function shouldAudit(taskId: string): { audit: boolean; reason: string } {
+  const task = getTask(taskId);
+  if (!task || !task.owner) return { audit: false, reason: "no owner — nothing to audit" };
+  const level = currentLevel(task.owner, task.task_class);
+  if (level === "observe") return { audit: true, reason: `owner ${task.owner} is observe-tier in ${task.task_class} — low-confidence work earns adversarial review` };
+  if ((task.priority ?? 1) >= 3) return { audit: true, reason: `priority ${task.priority} — high-impact work earns adversarial review` };
+  return { audit: false, reason: `${task.owner} is ${level} in ${task.task_class}, priority ${task.priority ?? 1} — measured trust, no audit needed` };
+}
+
+// the full orchestration: open, challenge with the model, raise what parses.
+// the challenger identity is never the owner — the floor rotates challengers
+export async function autoAudit(taskId: string, challengerId: string, execute: (prompt: string) => Promise<string>): Promise<AutoAuditResult> {
+  const verdict = shouldAudit(taskId);
+  if (!verdict.audit) return { audited: false, reason: verdict.reason };
+  const opened = openAudit(taskId, challengerId);
+  if (!opened.ok) return { audited: false, reason: opened.reason };
+  const task = getTask(taskId)!;
+  const evidenceRows = factoryDb().prepare("SELECT id, label FROM evidence WHERE task_id = ?").all(taskId) as any[];
+  const workReport = evidenceRows.find((e) => e.label.includes("work report"));
+  const excerptRow = factoryDb().prepare("SELECT excerpt FROM evidence WHERE task_id = ? AND label LIKE '%work report%' ORDER BY created_at DESC LIMIT 1").get(taskId) as any;
+  const prompt = challengePrompt(
+    { title: task.title, acceptance: task.acceptance },
+    excerptRow?.excerpt || "(no work report attached)",
+    evidenceRows.map((e) => ({ id: e.id, label: e.label })),
+  );
+  let reply: string;
+  try {
+    reply = await execute(prompt);
+  } catch (e) {
+    return { audited: true, auditId: opened.auditId, reason: `challenger inference failed honestly: ${String((e as Error).message).slice(0, 100)} — the audit stays open for a retry` };
+  }
+  const parsed = parseChallengeReply(reply);
+  if (parsed === "malformed") {
+    return { audited: true, auditId: opened.auditId, reason: "challenge reply malformed — recorded as no valid challenge, NOT as a pass" };
+  }
+  const risks = parsed === "none" ? [] : parsed;
+  const raised = raiseRisks(opened.auditId!, risks);
+  return {
+    audited: true,
+    auditId: opened.auditId,
+    risksRaised: raised.raised,
+    reason: `${verdict.reason}. ${raised.reason}`,
+  };
 }

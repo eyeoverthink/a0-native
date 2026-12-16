@@ -191,6 +191,10 @@ async function renderBoard() {
   if (unconfirmed.length) waiting.push(paint("yellow", `  ⚠ ${unconfirmed.length} fact(s) from outside text — unconfirmed until you accept`));
   const disputed = (facts?.facts || []).filter((f: any) => f.status === "disputed");
   if (disputed.length) waiting.push(paint("red", `  ✗ ${disputed.length} disputed fact(s) — contradiction only you can settle`));
+  // adversarial findings are never invisible — silence is never a pass, and
+  // an unanswered challenge is yours to close, not the system's
+  const openRisks = board.openRisks || [];
+  if (openRisks.length) waiting.push(paint("red", `  ⚔ ${openRisks.length} open audit risk(s) — the swarm challenged work; only you close risks`));
   console.log();
   if (waiting.length) {
     console.log(paint("bold", "  WAITING ON YOU:"));

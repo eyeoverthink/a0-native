@@ -23,7 +23,9 @@ test("measured tokens charge the task — cost is accounting, not vibes", async 
   const executor = async () => ({ reply: "worked", steps: 1, tokensUsed: 4200 });
   await runTaskCycle(taskId, "worker-metered", WORK, executor as any);
   const after = getTask(taskId)!;
-  assert.equal(after.spent_tokens, 4200, "the charge is the measured truth");
+  // 4200 for the work + 4200 for the audit challenge: observe-tier work earns
+  // automatic scrutiny, and scrutiny is honestly priced — never hidden as free
+  assert.equal(after.spent_tokens, 8400, "the charge is the measured truth: work + scrutiny, both visible");
 });
 
 test("charges roll up to the mission — allocation is visible at every level", async () => {
@@ -35,7 +37,8 @@ test("charges roll up to the mission — allocation is visible at every level", 
   const executor = async () => ({ reply: "worked", steps: 1, tokensUsed: 1500 });
   await runTaskCycle(taskId, "worker-rollup", WORK, executor as any);
   const mission = db.prepare("SELECT spent_tokens FROM missions WHERE id = ?").get(missionId) as any;
-  assert.equal(mission.spent_tokens, 1500, "the mission ledger carries the sum");
+  // work + audit scrutiny both roll up — the mission ledger hides nothing
+  assert.equal(mission.spent_tokens, 3000, "the mission ledger carries the sum, scrutiny included");
 });
 
 test("BUDGET EXHAUSTION: claims refuse when nothing is left to spend", async () => {
@@ -62,11 +65,14 @@ test("overshoot honesty: one turn CAN overshoot — recorded visibly, never hidd
   const executor = async () => ({ reply: "one expensive turn", steps: 1, tokensUsed: 250 });
   await runTaskCycle(taskId, "worker-overshoot", WORK, executor as any);
   const task = getTask(taskId)!;
-  assert.equal(task.spent_tokens, 250, "the true cost is recorded — not clamped to budget");
+  // 250 for the work + 250 for the audit scrutiny — observe-tier work is
+  // automatically challenged and scrutiny is honestly priced. total 500,
+  // against a budget of 100: nothing clamped, nothing hidden
+  assert.equal(task.spent_tokens, 500, "the true cost is recorded — work + scrutiny, never clamped to budget");
   const events = factoryDb().prepare("SELECT * FROM task_events WHERE task_id = ? AND kind = 'budget_exceeded'").all(taskId) as any[];
   assert.equal(events.length, 1, "the overshoot is ledgered as an event");
   const detail = JSON.parse(events[0].detail);
-  assert.equal(detail.overshoot, 150, "the overshoot amount is exact truth");
+  assert.equal(detail.overshoot, 150, "the event records the exact crossing moment — work alone already broke the budget");
 });
 
 test("zero budget means unlimited — honest absence of a ceiling", async () => {
