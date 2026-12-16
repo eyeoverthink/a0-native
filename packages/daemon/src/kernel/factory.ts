@@ -1038,6 +1038,23 @@ export interface LoopExecutor {
   (prompt: string, workspace: string, taskId?: string): Promise<{ reply: string; steps: number; stopped?: string; tokensUsed?: number }>;
 }
 
+// the lattice teaching: workers who don't know the crystals exist will
+// re-derive them at full inference cost — "teach the agents the new skills"
+// is the doctrine, and the brief is where the teaching lands. bounded and
+// count-aware: the inventory is means, not noise
+export function latticeTeaching(limit = 8): string {
+  const rows = factoryDb().prepare("SELECT name, input_type, output_type FROM workflows ORDER BY created_at DESC LIMIT ?").all(limit) as any[];
+  if (!rows.length) return "";
+  const list = rows.map((w) => `  - ${w.name} (${w.input_type}→${w.output_type})`).join("\n");
+  return [
+    `THE LATTICE — crystallized capability, owned not rented:`,
+    list,
+    `If a workflow covers this work, run it with component.run — it costs ZERO inference and the floor verifies`,
+    `its output exactly as it verifies yours. If you catch yourself repeating a deterministic procedure,`,
+    `component.compose crystallizes it — execution-verified at registration, owned by everyone after you.`,
+  ].join("\n");
+}
+
 // the acceptance-shaped prompt: the worker sees the contract, not just a wish.
 export function contractPrompt(task: Task): string {
   return [
@@ -1046,6 +1063,7 @@ export function contractPrompt(task: Task): string {
     `TITLE: ${task.title}`,
     task.acceptance ? `ACCEPTANCE (what 'done' means — it will be CHECKED, not believed): ${task.acceptance}` : ``,
     ``,
+    latticeTeaching(),
     `YOUR MEANS: you have fs.write (create/overwrite files), fs.read, shell.exec and other tools.`,
     `For creating or editing files ALWAYS use fs.write — shell commands may require approval you cannot wait for.`,
     `Paths are relative to your workspace; write outputs there. You NEVER need any ids — not the task id, not yours:`,

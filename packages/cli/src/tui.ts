@@ -353,6 +353,17 @@ async function renderBoard() {
   } else {
     console.log(paint("green", "  nothing waiting on you — the floor is clean"));
   }
+  // the crystallization economy — visible or it is not an economy. what the
+  // models figured out becomes property instead of rent; this is the ledger
+  const crystal = board.crystal;
+  if (crystal && (crystal.deterministicRuns > 0 || crystal.tokensSpent > 0)) {
+    const share = crystal.deterministicShare === null ? "unmeasured" : `${Math.round(crystal.deterministicShare * 100)}%`;
+    const saved = crystal.estimatedTokensSaved > 0 ? `~${crystal.estimatedTokensSaved.toLocaleString()} tokens saved (est)` : "savings unmeasured yet";
+    console.log(
+      paint("cyan", `  ◇ crystal: ${crystal.deterministicRuns} deterministic run(s) · ${saved} · ${share} of verified work runs free`) +
+        paint("dim", ` — /crystal`),
+    );
+  }
   console.log(paint("dim", `  ${line}`));
 }
 
@@ -366,7 +377,7 @@ async function main() {
   } catch {
     console.log(paint("red", "  ○ daemon unreachable") + paint("dim", " — start it: node packages/daemon/src/server.ts"));
   }
-  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /undo <id> · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
+  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /undo <id> · /crystal · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
   console.log();
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -503,6 +514,53 @@ async function main() {
       letterBuf = [];
       console.log(paint("dim", "  paste the letter — a line with just . finishes it"));
       rl.setPrompt(paint("dim", "… "));
+      rl.prompt();
+      return;
+    }
+    // the crystallization economy: what burns rent, what runs free, and the
+    // cover gesture. the scan is evidence; the decision is the person's
+    if (text === "/crystal") {
+      const r: any = await api("/factory/crystal");
+      if (!r?.ok) {
+        console.log(paint("red", `  crystal scan failed: ${r?.error || "no answer"}`));
+      } else {
+        const s = r.sheet;
+        console.log(paint("bold", "  the balance sheet") + paint("dim", " — measured or honestly null, never invented"));
+        console.log(`    tokens spent on inference:  ${s.tokensSpent.toLocaleString()}`);
+        console.log(`    deterministic runs:         ${s.deterministicRuns}  (zero inference — owned capability)`);
+        console.log(`    estimated tokens saved:     ${s.estimatedTokensSaved.toLocaleString()}${s.unestimatedRuns ? `  (+${s.unestimatedRuns} run(s) honestly unmeasured)` : ""}`);
+        console.log(`    deterministic share:        ${s.deterministicShare === null ? "unmeasured" : Math.round(s.deterministicShare * 100) + "% of verified work runs free"}`);
+        if (r.scan?.length) {
+          console.log(paint("bold", "  where the rent is") + paint("dim", " — verified repetition burning measured tokens"));
+          for (const c of r.scan.slice(0, 6)) {
+            const mark = c.covered ? paint("green", "CRYSTALLIZED") : paint("yellow", "rented");
+            console.log(`    ${mark}  ${c.taskClass}: ${c.verifiedCount}x verified, ${c.totalTokens.toLocaleString()} tokens total`);
+            if (!c.covered) console.log(paint("dim", `        e.g. "${(c.sampleTitles[0] || "").slice(0, 60)}" — a workflow that covers this class ends the rent`));
+          }
+        }
+        if (r.workflows?.length) {
+          console.log(paint("bold", "  the lattice") + paint("dim", ` — ${r.workflows.length} verified composition(s)`));
+          for (const w of r.workflows.slice(0, 5)) console.log(`    ${paint("cyan", w.name)}  ${w.input_type}→${w.output_type}  ${paint("dim", w.created_by)}`);
+        }
+        console.log(paint("dim", "  cover a task: /cover <taskId> <workflow> · cover a class: /coverclass <class> <workflow>"));
+      }
+      rl.prompt();
+      return;
+    }
+    if (text.startsWith("/cover ") || text.startsWith("/coverclass ")) {
+      const isClass = text.startsWith("/coverclass ");
+      const parts = text.slice(isClass ? 12 : 7).trim().split(/\s+/);
+      if (parts.length < 2) {
+        console.log(paint("dim", isClass ? "  /coverclass <task-class> <workflow-name>" : "  /cover <taskId> <workflow-name> — the workflow must already exist in the lattice"));
+      } else {
+        const [target, workflow] = parts;
+        const r: any = await api(isClass ? "/factory/crystal/cover-class" : "/factory/crystal/cover", isClass ? "POST" : "POST", isClass ? { taskClass: target, workflow } : { taskId: target, workflow });
+        if (r?.ok) {
+          console.log(paint("green", `  covered — ${r.workflow} now owns ${isClass ? "the class" : "the task"}. future runs cost zero inference; the floor's checks still decide`));
+        } else {
+          console.log(paint("red", `  refused: ${r?.error || "unknown"}`));
+        }
+      }
       rl.prompt();
       return;
     }

@@ -24,6 +24,7 @@
 
 import { randomUUID } from "node:crypto";
 import { factoryDb, listTasks, runTaskCycle } from "./factory.ts";
+import { runCoveredTask, classCover, ensureCrystalSchema } from "./crystal.ts";
 
 const MAX_CONCURRENT = 2;
 const BACKOFF_MINUTES = [1, 5, 25];
@@ -90,9 +91,27 @@ export async function runnerTick(
     // the tick itself never awaits the work: it is a pacemaker, not a worker
     void (async () => {
       try {
-        // the mission folder wins; the caller's default only fills the void —
-        // work lands in its own folder, never loose where it doesn't belong
-        await runTaskCycle(task.id, workerId, task.workspace || workspaceFor(task), (prompt, ws) => executor(prompt, ws, workerId, task.id));
+        // the cascade economy: a covered task executes DETERMINISTICALLY —
+        // zero inference, the workflow chain does the work, the floor's
+        // checks verify exactly as they verify model work. class-level
+        // covers are the person's standing decision, applied at pick time;
+        // task-level covers are direct. uncovered work pays the model —
+        // and its measured cost becomes the crystallization evidence
+        const coverId = task.workflow_cover || classCover(task.task_class || "general")?.workflow_id;
+        if (coverId) {
+          ensureCrystalSchema();
+          if (!task.workflow_cover) {
+            factoryDb().prepare("INSERT INTO task_events (task_id, actor, kind, detail, created_at) VALUES (?, 'runner', 'covered', ?, datetime('now'))").run(
+              task.id,
+              JSON.stringify({ workflowId: coverId, basis: "class cover — the person's standing approval applied at pick" }),
+            );
+          }
+          runCoveredTask(task.id, workerId, task.workspace || workspaceFor(task), coverId);
+        } else {
+          // the mission folder wins; the caller's default only fills the void —
+          // work lands in its own folder, never loose where it doesn't belong
+          await runTaskCycle(task.id, workerId, task.workspace || workspaceFor(task), (prompt, ws) => executor(prompt, ws, workerId, task.id));
+        }
       } catch (error) {
         // the cycle failing is honest work-product failure — and the cleanup
         // is honest too: a dead executor holds NO claim. leaving the task in

@@ -436,8 +436,17 @@ export function runWorkflowTask(taskId: string, workflowIdOrName: string, input:
   // claimTask throws honestly when the state machine refuses — wrong state,
   // foreign lease. no boolean to misread here
   claimTask(taskId, workerId);
-  // the work: deterministic execution, traced, confined
-  const execution = runWorkflow(workflowIdOrName, input, workerId, workspace);
+  // the work: deterministic execution, traced, confined. a chain that throws
+  // NEVER strands its claim — who claims, releases. the failure still
+  // propagates: hygiene is not forgiveness, and the caller (the runner)
+  // owns the failure record
+  let execution;
+  try {
+    execution = runWorkflow(workflowIdOrName, input, workerId, workspace);
+  } catch (error) {
+    db().prepare("UPDATE agent_claims SET released_at = datetime('now'), release_reason = 'chain_crashed' WHERE task_id = ? AND released_at IS NULL").run(taskId);
+    throw error;
+  }
   const outputHash = createHash("sha256").update(JSON.stringify(execution.output ?? null)).digest("hex");
   // evidence is SYSTEM-WITNESSED: the floor itself records what the chain
   // produced — output type, hash, full trace. the worker cannot self-report

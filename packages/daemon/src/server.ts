@@ -243,7 +243,40 @@ export function createDaemon() {
         // letter deadlines ride the board count-only — never a sender,
         // never an amount, never a word. the privacy law holds even here
         const { deadlineCounts } = await import("./kernel/letters.ts");
-        return sendJson(res, 200, { ok: true, ...board(), openRisks: openRisks(), openQuestions: openQuestions(), letterDeadlines: deadlineCounts() });
+        // the crystallization balance sheet rides the board — the economy
+        // is visible or it is not an economy. every number measured or
+        // honestly null: tokens spent, tokens saved, deterministic share
+        const { balanceSheet } = await import("./kernel/crystal.ts");
+        return sendJson(res, 200, { ok: true, ...board(), openRisks: openRisks(), openQuestions: openQuestions(), letterDeadlines: deadlineCounts(), crystal: balanceSheet() });
+      }
+      // the crystallization economy: cover assignment is the person's,
+      // the scan is evidence, the sheet is measured truth
+      if (url.pathname === "/factory/crystal" && req.method === "GET") {
+        const { balanceSheet, crystallizationScan } = await import("./kernel/crystal.ts");
+        const { listWorkflows } = await import("./kernel/components.ts");
+        return sendJson(res, 200, { ok: true, sheet: balanceSheet(), scan: crystallizationScan(), workflows: listWorkflows() });
+      }
+      if (url.pathname === "/factory/crystal/cover" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        if (!body.taskId || !body.workflow) return sendJson(res, 400, { ok: false, error: "taskId and workflow required" });
+        try {
+          const { coverTask } = await import("./kernel/crystal.ts");
+          const result = coverTask(String(body.taskId), String(body.workflow), body.input ?? null, "person");
+          return sendJson(res, 200, { ok: true, ...result });
+        } catch (e: any) {
+          return sendJson(res, 409, { ok: false, error: String(e.message || e) });
+        }
+      }
+      if (url.pathname === "/factory/crystal/cover-class" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        if (!body.taskClass || !body.workflow) return sendJson(res, 400, { ok: false, error: "taskClass and workflow required" });
+        try {
+          const { coverClass } = await import("./kernel/crystal.ts");
+          const result = coverClass(String(body.taskClass), String(body.workflow), Array.isArray(body.evidence) ? body.evidence : [], "person");
+          return sendJson(res, 200, { ok: true, ...result });
+        } catch (e: any) {
+          return sendJson(res, 409, { ok: false, error: String(e.message || e) });
+        }
       }
       if (url.pathname === "/factory/risks" && req.method === "GET") {
         const { openRisks } = await import("./kernel/auditor.ts");

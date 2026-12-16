@@ -209,6 +209,7 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 | **reactions + persistent chat** | ✅ **BUILT** | a0-native messages.ts | kwant's feel doctrine whole: a 👍 on a question answers it, NEVER approves (structural), told-exactly-once feedback, frame neutralization against quote injection |
 | **model failover** | ✅ **BUILT** | a0-native router.ts + loop.ts | llm-profiles essence scoped honestly: the operator names a comma-ordered chain; dead endpoints fail over before the first token; every switch is visible in result, live activity, and TUI; total failure names every attempt |
 | **letter deadline board surface** | ✅ **BUILT** | a0-native letters.ts + server.ts + tui.ts | count-only forever: nearest-per-case dedupe, open letters only, no sender/amount/word ever reaches the board — privacy holds even in the operator's own inbox |
+| **the crystallization economy** | ✅ **BUILT + LIVE-PROVEN** | a0-native crystal.ts + runner.ts + tui.ts | pay once → crystallize → own → never pay again: covered work executes deterministically with ZERO inference under the same floor checks; cover assignment is person-owned; savings are measured-or-null and append-only; the scan shows where rent burns; live proof verifies the cascade end-to-end |
 
 ### genuinely future depth
 
