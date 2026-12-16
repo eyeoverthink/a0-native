@@ -250,6 +250,17 @@ CREATE TABLE IF NOT EXISTS component_runs (
 CREATE TRIGGER IF NOT EXISTS component_runs_no_update BEFORE UPDATE ON component_runs BEGIN SELECT RAISE(ABORT, 'component_runs is append-only — execution evidence cannot be rewritten'); END;
 CREATE TRIGGER IF NOT EXISTS component_runs_no_delete BEFORE DELETE ON component_runs BEGIN SELECT RAISE(ABORT, 'component_runs is append-only — execution evidence cannot be erased'); END;
 
+-- failures: deterministic classification, bounded retry — autofix memory
+CREATE TABLE IF NOT EXISTS failures (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  class TEXT NOT NULL,
+  source TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  output_redacted TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 -- the swarm auditor: adversarial review as structure, never state-moving
 CREATE TABLE IF NOT EXISTS audits (
   id TEXT PRIMARY KEY,
@@ -521,6 +532,9 @@ export function claimTask(taskId: string, agentId: string, leaseMinutes = 30): {
   const claimId = randomUUID();
   const expires = new Date(Date.now() + leaseMinutes * 60_000).toISOString().replace("T", " ").slice(0, 19);
   db.prepare("INSERT INTO agent_claims (id, task_id, agent_id, expires_at) VALUES (?,?,?,?)").run(claimId, taskId, agentId, expires);
+  // the honest count of tries: every claim is an attempt. retries after
+  // failure are visible in this number — it is the recovery budget's measure
+  db.prepare("UPDATE tasks SET attempts = attempts + 1 WHERE id = ?").run(taskId);
   db.prepare("UPDATE tasks SET owner = ?, state = 'working', updated_at = datetime('now') WHERE id = ?").run(agentId, taskId);
   event(db, taskId, task.mission_id, "claim", agentId, { claim: claimId, lease_minutes: leaseMinutes }, "ready", "working");
   return { claim: claimId, task: getTask(taskId)! };
@@ -555,7 +569,9 @@ export function expireLeases(): string[] {
       continue;
     }
     db.prepare("UPDATE agent_claims SET released_at = datetime('now'), release_reason = 'expired' WHERE id = ?").run(lease.id);
-    db.prepare("UPDATE tasks SET attempts = attempts + 1, updated_at = datetime('now') WHERE id = ?").run(lease.task_id);
+    // attempts count at CLAIM time, not here — a try is counted when it starts.
+    // incrementing again at expiry would count one stalled try as two
+    db.prepare("UPDATE tasks SET updated_at = datetime('now') WHERE id = ?").run(lease.task_id);
     const refreshed = getTask(lease.task_id)!;
     if (refreshed.attempts >= refreshed.max_attempts) {
       db.prepare("UPDATE tasks SET state = 'blocked', blocked_reason = 'lease expired on the last attempt', updated_at = datetime('now') WHERE id = ?").run(lease.task_id);
@@ -810,6 +826,12 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
     try {
       const r = runCheck(c.id, workspace);
       checkResults.push({ id: c.id, status: r.status });
+      if (r.status === "failed" || r.status === "error") {
+        // failure is data: deterministic classification, redacted storage.
+        // human-owned classes will never be retried — the record is for the person
+        const { recordFailure } = await import("./autofix.ts");
+        recordFailure({ taskId, source: "check", status: r.status, output: r.output || "check failed without output" });
+      }
     } catch {
       checkResults.push({ id: c.id, status: "error" });
     }

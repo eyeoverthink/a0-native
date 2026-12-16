@@ -271,6 +271,12 @@ export function createDaemon() {
         const result = await runFoundry(executor);
         return sendJson(res, 200, { ok: true, ...result });
       }
+      // autofix: failure is data — classification and retry planning are read-only truth
+      const taskFailuresMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)\/failures$/);
+      if (taskFailuresMatch && req.method === "GET") {
+        const { failureHistory, planRetry } = await import("./kernel/autofix.ts");
+        return sendJson(res, 200, { ok: true, failures: failureHistory(taskFailuresMatch[1]), retryPlan: planRetry(taskFailuresMatch[1]) });
+      }
       // the swarm auditor: adversarial review that never moves state
       const auditOpenMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)\/audit$/);
       if (auditOpenMatch && req.method === "POST") {
