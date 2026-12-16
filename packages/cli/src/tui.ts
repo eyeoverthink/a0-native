@@ -138,6 +138,49 @@ function stateColor(state: string): keyof typeof ANSI {
   return state === "verified" ? "green" : state === "failed" || state === "cancelled" ? "red" : state === "review" ? "yellow" : state === "working" ? "cyan" : "dim";
 }
 
+// the decision inbox: everything waiting on the person, numbered, one gesture
+// to settle any of it. the registry refreshes on every board render — the
+// numbers you see are the numbers that act, never stale
+interface DecisionItem {
+  kind: "question" | "offer" | "wfchange" | "loose" | "skill" | "trust" | "review";
+  id: string;
+  label: string;
+  yesWord: string;
+  noWord: string;
+}
+let pendingDecisions: DecisionItem[] = [];
+
+async function decideItem(item: DecisionItem, verdict: "yes" | "no" | "snooze"): Promise<string> {
+  const yes = verdict === "yes";
+  if (item.kind === "offer") {
+    const r: any = await api(`/factory/automation/offers/${item.id}/${yes ? "accept" : "dismiss"}`, "POST", {});
+    return r.ok ? (yes ? "accepted — the routine now runs on the floor, verified like everything" : "dismissed — 30-day cooldown, not nagging") : `refused: ${r.reason}`;
+  }
+  if (item.kind === "wfchange") {
+    const r: any = await api(`/factory/workflow-changes/${item.id}/${yes ? "approve" : "reject"}`, "POST", {});
+    return r.ok ? (yes ? "approved and applied — the contract sharpened" : "rejected") : `refused: ${r.reason}`;
+  }
+  if (item.kind === "loose") {
+    const action = verdict === "snooze" ? "snooze" : yes ? "done" : "mute";
+    const r: any = await api(`/factory/loose-ends/${item.id}/${action}`, "POST", { days: 3 });
+    return r.ok ? r.reason || "settled" : `refused: ${r.reason}`;
+  }
+  if (item.kind === "skill") {
+    const r: any = await api(`/factory/skills/${item.id}/review`, "POST", { decision: yes ? "enable" : "reject" });
+    return r.ok ? (yes ? "enabled — the workforce's capability compounds" : "rejected") : "no such skill";
+  }
+  if (item.kind === "trust") {
+    const r: any = await api(`/factory/trust/proposals/${item.id}/decide`, "POST", { decision: yes ? "grant" : "decline" });
+    return r.ok !== false ? (yes ? "granted — trust earned is trust given" : "declined honestly") : `refused: ${r.reason || r.error}`;
+  }
+  if (item.kind === "review") {
+    if (!yes) return "noted — checkless work waits in review; verify it with /yes when you've looked, or it waits honestly";
+    const r: any = await api(`/factory/tasks/${item.id}/verify`, "POST", {});
+    return r.ok ? `VERIFIED by your eye — ${r.reason || "the person's judgment is the check"}` : `refused: ${r.error || r.reason}`;
+  }
+  return "questions need words, not yes/no — /answer <n> <your answer>";
+}
+
 async function renderBoard() {
   const [board, flags, skills, facts, proposals, automation, wfChanges, looseEnds] = await Promise.all([
     api("/factory/board").catch(() => null),
@@ -219,10 +262,45 @@ async function renderBoard() {
       waiting.push(paint("cyan", `      "${q.question.slice(0, 70)}"${choices} — answer: /answer ${q.id.slice(0, 8)} <choice>`));
     }
   }
+  // the numbered decision inbox — everything settleable in one gesture.
+  // informational warnings stay as warnings; actionable items get numbers
+  pendingDecisions = [];
+  for (const o of (automation?.offers || []).slice(0, 4)) {
+    pendingDecisions.push({ kind: "offer", id: o.id, label: `automation offer: "${o.title}" — a habit the miner spotted in YOUR work`, yesWord: "accept", noWord: "dismiss" });
+  }
+  for (const c of (wfChanges?.changes || []).slice(0, 4)) {
+    pendingDecisions.push({ kind: "wfchange", id: c.id, label: `contract repair proposed: ${c.target} on ${(c.task_id || "").slice(0, 8)} — "${String(c.reason).slice(0, 50)}"`, yesWord: "apply", noWord: "reject" });
+  }
+  for (const c of (looseEnds?.cases || []).slice(0, 4)) {
+    pendingDecisions.push({ kind: "loose", id: c.id, label: `loose end: ${c.title}`, yesWord: "settle", noWord: "mute" });
+  }
+  for (const s of (skills?.skills || []).slice(0, 3)) {
+    pendingDecisions.push({ kind: "skill", id: s.id, label: `skill the workforce drafted: "${s.name}" — text only, grants nothing until you enable`, yesWord: "enable", noWord: "reject" });
+  }
+  for (const p of (proposals?.proposals || []).slice(0, 3)) {
+    pendingDecisions.push({ kind: "trust", id: p.id, label: `trust earned: ${p.worker} asks for ${p.to_level || p.toTier} on ${p.task_class}`, yesWord: "grant", noWord: "decline" });
+  }
+  const reviewWaiting = (board.tasks || []).filter((t: any) => t.state === "review").slice(0, 3);
+  for (const t of reviewWaiting) {
+    pendingDecisions.push({ kind: "review", id: t.id, label: `in review: "${t.title.slice(0, 44)}" — checkless work waits for your eye`, yesWord: "verify", noWord: "wait" });
+  }
+  for (const q of openQuestions.slice(0, 4)) {
+    pendingDecisions.push({ kind: "question", id: q.id, label: `question from ${q.asked_by}: "${q.question.slice(0, 60)}"`, yesWord: "", noWord: "" });
+  }
+
   console.log();
-  if (waiting.length) {
+  if (waiting.length || pendingDecisions.length) {
     console.log(paint("bold", "  WAITING ON YOU:"));
     for (const w of waiting) console.log(w);
+    pendingDecisions.forEach((d, i) => {
+      const n = paint("bold", `[${i + 1}]`);
+      if (d.kind === "question") {
+        console.log(`  ${n} ${paint("cyan", d.label)} — answer: /answer ${i + 1} <your answer>`);
+      } else {
+        console.log(`  ${n} ${paint("yellow", d.label)}`);
+        console.log(paint("dim", `      /yes ${i + 1} to ${d.yesWord} · /no ${i + 1} to ${d.noWord}${d.kind === "loose" ? ` · /snooze ${i + 1}` : ""}`));
+      }
+    });
   } else {
     console.log(paint("green", "  nothing waiting on you — the floor is clean"));
   }
@@ -239,7 +317,7 @@ async function main() {
   } catch {
     console.log(paint("red", "  ○ daemon unreachable") + paint("dim", " — start it: node packages/daemon/src/server.ts"));
   }
-  console.log(paint("dim", "  /board — the factory floor · /tier ask|project_auto|full_agency · /root <path> · /status · /quit"));
+  console.log(paint("dim", "  /board — the factory floor · /yes /no /snooze <n> — settle what waits · /answer <n> <words> · /quit"));
   console.log();
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -278,16 +356,43 @@ async function main() {
       rl.prompt();
       return;
     }
-    if (text.startsWith("/answer ")) {
-      // /answer <id-prefix> <the answer> — the person settles, work resumes
-      const rest = text.slice(8).trim();
-      const sp = rest.indexOf(" ");
-      if (sp < 1) {
-        console.log(paint("red", "  usage: /answer <question-id-prefix> <answer>"));
+    // the decision gestures — one inbox, one motion. /yes /no /snooze act on
+    // the numbered items of the last board render; numbers never act stale
+    const decisionMatch = text.match(/^\/(yes|no|snooze)\s+(\d+)$/);
+    if (decisionMatch) {
+      const [, verdict, numStr] = decisionMatch;
+      const idx = Number(numStr) - 1;
+      const item = pendingDecisions[idx];
+      if (!item) {
+        console.log(paint("red", `  no decision [${numStr}] — run /board first; the numbers you see are the numbers that act`));
         rl.prompt();
         return;
       }
-      const prefix = rest.slice(0, sp);
+      try {
+        const outcome = await decideItem(item, verdict as "yes" | "no" | "snooze");
+        console.log(verdict === "yes" ? paint("green", `  ✓ ${outcome}`) : paint("yellow", `  · ${outcome}`));
+        pendingDecisions.splice(idx, 1); // settled leaves the inbox — renumbering is the next render's business
+      } catch (e: any) {
+        console.log(paint("red", `  the decision could not land — ${String(e?.message || e).slice(0, 120)}`));
+      }
+      rl.prompt();
+      return;
+    }
+    if (text.startsWith("/answer ")) {
+      // /answer <n|id-prefix> <the answer> — the person settles, work resumes.
+      // a bare number means the numbered inbox item of the last board render
+      const rest = text.slice(8).trim();
+      const sp = rest.indexOf(" ");
+      if (sp < 1) {
+        console.log(paint("red", "  usage: /answer <number-or-id-prefix> <answer>"));
+        rl.prompt();
+        return;
+      }
+      let prefix = rest.slice(0, sp);
+      const asNumber = Number(prefix);
+      if (Number.isInteger(asNumber) && asNumber >= 1 && pendingDecisions[asNumber - 1]?.kind === "question") {
+        prefix = pendingDecisions[asNumber - 1].id;
+      }
       const answer = rest.slice(sp + 1).trim();
       try {
         const list = await api("/factory/questions").catch(() => null);
