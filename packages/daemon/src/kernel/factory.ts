@@ -312,6 +312,18 @@ CREATE TABLE IF NOT EXISTS audit_risks (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS mcp_servers (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  command TEXT NOT NULL,
+  args TEXT NOT NULL DEFAULT '[]',
+  env TEXT NOT NULL DEFAULT '{}',
+  floor TEXT NOT NULL DEFAULT 'external' CHECK (floor IN ('external','payment')),
+  enabled INTEGER NOT NULL DEFAULT 1,
+  registered_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS idempotency_keys (
   key TEXT NOT NULL,
   method TEXT NOT NULL,

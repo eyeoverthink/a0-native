@@ -48,7 +48,9 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
     { role: "user", content: userMessage },
   ];
 
-  const { tools } = await import("./tools.ts");
+  const { tools, refreshBridgedTools } = await import("./tools.ts");
+  // external capability joins at turn start — honest enumeration, fail closed
+  await refreshBridgedTools();
   const declarations = tools
     .filter((t) => !cfg.allowedTools || cfg.allowedTools.includes(t.name))
     .map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));

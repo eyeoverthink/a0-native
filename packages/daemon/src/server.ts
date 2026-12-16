@@ -432,7 +432,25 @@ export function createDaemon() {
         return sendJson(res, 200, { ok: true, ...performanceReport() });
       }
       // the truth ledger: facts carry provenance, acceptance is the person's
-            // workflow changes — permanent edits are proposed, before-bound, person-decided
+            // MCP capability — external capability joins under the same gate
+      if (url.pathname === "/factory/mcp/servers" && req.method === "GET") {
+        const { listServers } = await import("./kernel/mcp.ts");
+        return sendJson(res, 200, { ok: true, servers: listServers() });
+      }
+      if (url.pathname === "/factory/mcp/servers" && req.method === "POST") {
+        const body = JSON.parse(await readBody(req));
+        const { registerServer } = await import("./kernel/mcp.ts");
+        const result = registerServer({ name: body.name, command: body.command, args: body.args, floor: body.floor, actor: "person" });
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
+      const mcpToggle = url.pathname.match(/^\/factory\/mcp\/servers\/([\w-]+)\/(enable|disable)$/);
+      if (mcpToggle && req.method === "POST") {
+        const { setServerEnabled } = await import("./kernel/mcp.ts");
+        const result = setServerEnabled(mcpToggle[1], mcpToggle[2] === "enable", "person");
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
+
+      // workflow changes — permanent edits are proposed, before-bound, person-decided
       if (url.pathname === "/factory/workflow-changes" && req.method === "GET") {
         const { listWorkflowChanges } = await import("./kernel/workflow.ts");
         return sendJson(res, 200, { ok: true, changes: listWorkflowChanges({ status: url.searchParams.get("status") || undefined }) });

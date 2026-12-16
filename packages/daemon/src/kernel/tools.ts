@@ -511,3 +511,23 @@ export const tools: Tool[] = [
 export function getTool(name: string): Tool | undefined {
   return tools.find((t) => t.name === name);
 }
+
+// the MCP bridge: external capability joins the inventory at turn start.
+// honest refresh — unreachable servers contribute NOTHING (fail closed),
+// and stale entries always drop before re-enumeration. capability is never
+// assumed from cache.
+export async function refreshBridgedTools(): Promise<number> {
+  for (let i = tools.length - 1; i >= 0; i--) {
+    if (tools[i].name.startsWith("mcp__")) tools.splice(i, 1);
+  }
+  try {
+    const { bridgedTools } = await import("./mcp.ts");
+    const bridged = await bridgedTools();
+    for (const b of bridged) {
+      tools.push({ name: b.name, description: b.description, effect: b.effect as Tool["effect"], inputSchema: b.inputSchema, execute: b.execute });
+    }
+    return bridged.length;
+  } catch {
+    return 0; // bridging itself failed — honest absence, never a crash
+  }
+}
