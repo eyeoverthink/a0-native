@@ -22,6 +22,7 @@ export interface InferenceResult {
   toolCalls: ToolCallRequest[];
   model: string;
   ms: number;
+  tokensUsed: number; // measured, never estimated — 0 means the provider did not count
 }
 
 export interface ModelEndpoint {
@@ -77,5 +78,8 @@ export async function infer(
     toolCalls,
     model: ep.model,
     ms: Math.round((data.total_duration || 0) / 1e6) || (Date.now() - started),
+    // cost is measured truth: ollama counts prompt_eval_count + eval_count.
+    // zero means the provider did not count — honest zero, never an estimate
+    tokensUsed: (data.prompt_eval_count || 0) + (data.eval_count || 0),
   };
 }

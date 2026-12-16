@@ -397,6 +397,7 @@ export function createTask(input: {
   suggestedOwner?: string;
   taskClass?: string;
   maxAttempts?: number;
+  budgetTokens?: number;
   createdBy: string;
   sourceKind?: string;
   sourceId?: string;
@@ -405,8 +406,8 @@ export function createTask(input: {
   const db = factoryDb();
   const id = randomUUID();
   db.prepare(
-    `INSERT INTO tasks (id, mission_id, title, acceptance, state, priority, suggested_owner, task_class, max_attempts, source_kind, source_id, created_by)
-     VALUES (?,?,?,?, 'backlog', ?,?,?,?,?,?,?)`,
+    `INSERT INTO tasks (id, mission_id, title, acceptance, state, priority, suggested_owner, task_class, max_attempts, budget_tokens, source_kind, source_id, created_by)
+     VALUES (?,?,?,?, 'backlog', ?,?,?,?,?,?,?,?)`,
   ).run(
     id,
     input.missionId ?? null,
@@ -416,6 +417,7 @@ export function createTask(input: {
     input.suggestedOwner ?? null,
     input.taskClass ?? "general",
     input.maxAttempts ?? 3,
+    input.budgetTokens ?? 0,
     input.sourceKind ?? "person",
     input.sourceId ?? null,
     input.createdBy,
@@ -502,6 +504,12 @@ export function claimTask(taskId: string, agentId: string, leaseMinutes = 30): {
   if (liveForTask) throw new TransitionRefused(`task already claimed — leases are exclusive`);
   const liveForAgent = db.prepare("SELECT id FROM agent_claims WHERE agent_id = ? AND released_at IS NULL AND expires_at > datetime('now')").get(agentId);
   if (liveForAgent) throw new TransitionRefused(`${agentId} already holds a live claim — one task at a time`);
+
+  // budget law: a task whose measured spend has reached its budget cannot be
+  // claimed — there is nothing left to spend. 0 means unlimited, honestly
+  if (task.budget_tokens > 0 && task.spent_tokens >= task.budget_tokens) {
+    throw new TransitionRefused(`budget exhausted — spent ${task.spent_tokens} of ${task.budget_tokens}. the budget is the person's to raise, never the worker's to exceed`);
+  }
 
   // dependencies must be verified at claim time, not just promotion time
   const deps = db.prepare("SELECT depends_on_id FROM task_dependencies WHERE task_id = ?").all(taskId) as { depends_on_id: string }[];
@@ -728,7 +736,7 @@ export interface RunCycleResult {
 }
 
 export interface LoopExecutor {
-  (prompt: string, workspace: string): Promise<{ reply: string; steps: number; stopped?: string }>;
+  (prompt: string, workspace: string): Promise<{ reply: string; steps: number; stopped?: string; tokensUsed?: number }>;
 }
 
 // the acceptance-shaped prompt: the worker sees the contract, not just a wish.
@@ -754,6 +762,7 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
   let workReply = "";
   let steps = 0;
   let stopped: string | undefined;
+  let tokensCharged = 0;
   try {
     const currentTask = getTask(taskId)!;
     // lessons: memory the workforce cannot write — derived from the floor's
@@ -766,9 +775,27 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
     workReply = result.reply;
     steps = result.steps;
     stopped = result.stopped;
+    tokensCharged = result.tokensUsed || 0;
   } catch (e) {
     // worker error is honest failure evidence, not a crash of the floor
     workReply = `worker errored: ${String((e as Error).message || e).slice(0, 500)}`;
+  }
+  // cost accounting: measured tokens charge against the task and roll up to
+  // the mission. counting happens when the call RETURNS — so a single turn
+  // can overshoot the budget. kwant's honest doctrine: the overshoot is
+  // recorded visibly, never spread, never hidden
+  if (tokensCharged > 0) {
+    const chargeDb = factoryDb();
+    chargeDb.prepare("UPDATE tasks SET spent_tokens = spent_tokens + ? WHERE id = ?").run(tokensCharged, taskId);
+    const t = getTask(taskId)!;
+    if (t.mission_id) chargeDb.prepare("UPDATE missions SET spent_tokens = spent_tokens + ? WHERE id = ?").run(tokensCharged, t.mission_id);
+    const over = t.budget_tokens > 0 && t.spent_tokens > t.budget_tokens;
+    if (over) {
+      chargeDb.prepare("INSERT INTO task_events (task_id, actor, kind, detail, created_at) VALUES (?, 'floor', 'budget_exceeded', ?, datetime('now'))").run(
+        taskId,
+        JSON.stringify({ budget: t.budget_tokens, spent: t.spent_tokens, overshoot: t.spent_tokens - t.budget_tokens }),
+      );
+    }
   }
   attachEvidence(taskId, { kind: "note", label: `work report by ${workerId}`, text: workReply, capturedBy: workerId });
   submitReview(taskId, workerId, workReply.slice(0, 300));
@@ -808,11 +835,15 @@ export function personVerify(taskId: string, note?: string): { verdict: string; 
 
 // ———————————————————————————— the board ————————————————————————————
 
-export function board(): { tasks: Task[]; counts: Record<string, number>; verified: number } {
+export function board(): { tasks: Task[]; counts: Record<string, number>; verified: number; cost: { spentTokens: number; overBudget: number } } {
   const tasks = listTasks({ limit: 200 });
   const counts: Record<string, number> = {};
   for (const t of tasks) counts[t.state] = (counts[t.state] || 0) + 1;
-  return { tasks, counts, verified: counts["verified"] || 0 };
+  // cost is always visible — the feel law. the operator never wonders what
+  // the floor is spending; the number is on the board
+  const spentTokens = tasks.reduce((sum, t) => sum + (t.spent_tokens || 0), 0);
+  const overBudget = tasks.filter((t) => t.budget_tokens > 0 && t.spent_tokens > t.budget_tokens).length;
+  return { tasks, counts, verified: counts["verified"] || 0, cost: { spentTokens, overBudget } };
 }
 
 export function taskDetail(taskId: string) {

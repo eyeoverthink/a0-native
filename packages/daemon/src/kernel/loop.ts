@@ -29,6 +29,7 @@ export interface LoopConfig {
 export interface LoopResult {
   reply: string;
   steps: number;
+  tokensUsed: number; // measured across every inference in the loop — 0 means the provider did not count
   toolExecutions: { tool: string; ok: boolean; ms: number; effect: string }[];
   ms: number;
   honest: boolean; // false only if the loop could not reach inference at all
@@ -61,23 +62,27 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
   // too. once tainted, the turn stays tainted (coarse per-turn granularity,
   // documented honest limit). facts written afterward are outside/proposed.
   let tainted = false;
+  let tokensUsed = 0;
   while (steps < maxSteps) {
     steps++;
     let result;
     try {
       result = await infer(cfg.mainModel, messages, declarations);
+      tokensUsed += result.tokensUsed || 0;
     } catch (e) {
       return {
         reply: `My reasoning engine is unreachable (${String(e.message || e).slice(0, 140)}). I will not invent a reply. The machinery is fine — the model is not answering.`,
         steps,
         toolExecutions,
         ms: Date.now() - started,
+        tokensUsed,
         honest: false,
       };
     }
 
     if (!result.toolCalls.length) {
-      return { reply: result.content, steps, toolExecutions, ms: Date.now() - started, honest: true };
+      return { reply: result.content, steps, toolExecutions, ms: Date.now() - started,
+        tokensUsed, honest: true };
     }
 
     // the model asked for tools — each passes the gate
@@ -105,6 +110,7 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
           steps,
           toolExecutions,
           ms: Date.now() - started,
+        tokensUsed,
           honest: true,
         };
       }
@@ -197,6 +203,7 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
     steps,
     toolExecutions,
     ms: Date.now() - started,
+        tokensUsed,
     honest: true,
   };
 }

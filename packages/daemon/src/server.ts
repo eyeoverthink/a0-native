@@ -471,7 +471,7 @@ export function createDaemon() {
           // trust level — no ceiling ever lifts the irreversibility floor.
           const executor = async (prompt: string, ws: string) => {
             const result = await runLoop(prompt, [], loopConfig(tier, ws));
-            return { reply: result.reply, steps: result.steps };
+            return { reply: result.reply, steps: result.steps, tokensUsed: result.tokensUsed };
           };
           const cycle = await factory.runTaskCycle(taskId, workerId, workspace, executor);
           return sendJson(res, 200, { ok: true, ...cycle, tier });

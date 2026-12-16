@@ -166,6 +166,11 @@ async function renderBoard() {
   if (c.failed) summary.push(paint("red", `${c.failed} failed honestly`));
   if (c.blocked) summary.push(paint("red", `${c.blocked} blocked`));
   console.log("  " + (summary.join(paint("dim", " · ")) || paint("dim", "the board is empty — put work on it")));
+  if (board.cost) {
+    const costLine = `  cost: ${board.cost.spentTokens.toLocaleString()} tokens spent`;
+    const over = board.cost.overBudget ? paint("red", ` · ${board.cost.overBudget} task(s) OVER BUDGET`) : "";
+    console.log(paint("dim", costLine) + over);
+  }
   console.log();
 
   // the cards themselves, most recent first, honest states colored
