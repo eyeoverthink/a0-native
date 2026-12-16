@@ -20,7 +20,13 @@ export interface Tool {
   // tier-visible, and irreversible-classified tools are unaffected.
   internal?: boolean;
   inputSchema: Record<string, unknown>;
-  execute: (input: Record<string, unknown>) => Promise<unknown>;
+  execute: (input: Record<string, unknown>, ctx?: ToolContext) => Promise<unknown>;
+}
+
+// who is calling — the floor's enforcement needs identity, and identity is
+// system-side truth: the loop passes it, the model cannot forge it
+export interface ToolContext {
+  agentId?: string;
 }
 
 export const tools: Tool[] = [
@@ -309,6 +315,28 @@ export const tools: Tool[] = [
       const { addCheck } = await import("./factory.ts");
       const check = addCheck(String(input.taskId), { kind: String(input.kind), spec: input.spec as object, requestedBy: "bot" });
       return { ...check, note: check.approved ? "approved" : "UNAPPROVED — awaits the person, exactly as the law requires" };
+    },
+  },
+  {
+    name: "task.ask",
+    description:
+      "Ask the person a question instead of guessing — optionally with strict choices. The task moves to needs_you and waits; work resumes when the person answers. You CANNOT hand in while a question is open. Effect: write (floor state).",
+    effect: "write",
+    internal: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        taskId: { type: "string" },
+        question: { type: "string" },
+        choices: { type: "array", items: { type: "string" } },
+      },
+      required: ["taskId", "question"],
+    },
+    execute: async (input, ctx) => {
+      const { askQuestion } = await import("./questions.ts");
+      if (!ctx?.agentId) throw Error("identity unknown — ownership cannot be verified, so the question cannot be asked. this is honesty, not bureaucracy");
+      const q = askQuestion(String(input.taskId), ctx.agentId, String(input.question), Array.isArray(input.choices) ? input.choices.map(String) : undefined);
+      return { ...q, note: "the task now waits on the person — do not keep working it; do not hand it in" };
     },
   },
   {

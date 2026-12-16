@@ -312,6 +312,19 @@ CREATE TABLE IF NOT EXISTS audit_risks (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS questions (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  asked_by TEXT NOT NULL,
+  question TEXT NOT NULL,
+  choices TEXT,            -- JSON array or NULL for free text
+  answer TEXT,
+  answered_by TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','answered','withdrawn')),
+  created_at TEXT NOT NULL,
+  answered_at TEXT
+);
+
 -- truth: provenance-aware memory, information-flow control
 CREATE TABLE IF NOT EXISTS facts (
   id TEXT PRIMARY KEY,
@@ -521,6 +534,36 @@ function move(taskId: string, action: keyof typeof TRANSITIONS, toState: TaskSta
   return getTask(taskId)!;
 }
 
+// ———————— needs_you movers — system-only, driven by question/approval lifecycle ————————
+// the owner never moves itself into or out of needs_you: the SYSTEM moves the
+// task when the owner opens a question and back when the person settles it.
+// these are the only callers of the needs_you transitions anywhere.
+
+export function openNeedsYou(taskId: string, kind: string, detail: object): Task {
+  const task = getTask(taskId);
+  if (!task) throw new TransitionRefused(`no such task: ${taskId}`);
+  if (task.state === "needs_you") return task; // already waiting on the person — nothing to transition
+  // the lease releases honestly: a worker waiting on the person is not
+  // working, and the claim must not pretend otherwise. resumption after
+  // settlement is a continuation, never a fresh attempt
+  releaseClaim(taskId, "waiting_on_person");
+  return move(taskId, "needs_you_open", "needs_you", "kwant", { kind, ...detail });
+}
+
+export function closeNeedsYou(taskId: string, detail: object): Task | null {
+  const db = factoryDb();
+  const stillOpen = db.prepare("SELECT COUNT(*) AS n FROM questions WHERE task_id = ? AND status = 'open'").get(taskId) as any;
+  if (stillOpen.n > 0) return null; // other items still wait — the task stays with the person
+  const task = getTask(taskId);
+  if (!task || task.state !== "needs_you") return null;
+  return move(taskId, "needs_you_close", "working", "kwant", detail);
+}
+
+// the waiting surface: open questions are needs-you items, typed and listed
+export function openQuestionsFor(taskId: string): any[] {
+  return factoryDb().prepare("SELECT * FROM questions WHERE task_id = ? AND status = 'open' ORDER BY created_at ASC").all(taskId) as any[];
+}
+
 // promotion: backlog -> ready when every dependency is verified
 export function promoteIfReady(taskId: string): Task {
   const db = factoryDb();
@@ -577,6 +620,11 @@ export function submitReview(taskId: string, actor: string, note?: string): Task
   const task = getTask(taskId);
   if (!task) throw new TransitionRefused(`no such task: ${taskId}`);
   if (task.owner !== actor) throw new TransitionRefused(`only the owner hands in — ${actor} does not hold this task`);
+  // plain-language refusal: an unanswered question is the person's, not yours
+  // to hand in past. the state machine already blocks this — this is the
+  // honest explanation of WHY, in words a person reads
+  const openQ = factoryDb().prepare("SELECT COUNT(*) AS n FROM questions WHERE task_id = ? AND status = 'open'").get(taskId) as any;
+  if (openQ.n > 0) throw new TransitionRefused(`the task is waiting on the person — ${openQ.n} unanswered question(s). you cannot hand in work with an open question`);
   const result = move(taskId, "submit_review", "review", actor, { note });
   releaseClaim(taskId, "handed_in");
   return result;
@@ -585,6 +633,28 @@ export function submitReview(taskId: string, actor: string, note?: string): Task
 export function releaseClaim(taskId: string, reason: string): void {
   const db = factoryDb();
   db.prepare("UPDATE agent_claims SET released_at = datetime('now'), release_reason = ? WHERE task_id = ? AND released_at IS NULL").run(reason, taskId);
+}
+
+// resumption: the task waited on the person, the person answered, the same
+// worker picks it back up. CONTINUATION, NOT RETRY — no new attempt counts,
+// because a question answered is not a failure. owner continuity is law:
+// the answer belongs to the asker.
+export function resumeClaim(taskId: string, agentId: string, leaseMinutes = 30): { claim: string; task: Task } {
+  const db = factoryDb();
+  const task = getTask(taskId);
+  if (!task) throw new TransitionRefused(`no such task: ${taskId}`);
+  if (task.state !== "working") throw new TransitionRefused(`resume impossible from '${task.state}' — only interrupted work resumes`);
+  if (task.owner !== agentId) throw new TransitionRefused(`the answer belongs to the asker — only ${task.owner || "the owner"} resumes this task`);
+  const liveForTask = db.prepare("SELECT id, agent_id FROM agent_claims WHERE task_id = ? AND released_at IS NULL AND expires_at > datetime('now')").get(taskId) as any;
+  if (liveForTask) {
+    if (liveForTask.agent_id === agentId) return { claim: liveForTask.id, task }; // the lease never died — resumption is a no-op
+    throw new TransitionRefused("task already claimed — leases are exclusive");
+  }
+  const claimId = randomUUID();
+  const expires = new Date(Date.now() + leaseMinutes * 60_000).toISOString().replace("T", " ").slice(0, 19);
+  db.prepare("INSERT INTO agent_claims (id, task_id, agent_id, expires_at) VALUES (?,?,?,?)").run(claimId, taskId, agentId, expires);
+  event(db, taskId, task.mission_id, "resumed", agentId, { claim: claimId, note: "continuation after the person settled — no new attempt counted" });
+  return { claim: claimId, task: getTask(taskId)! };
 }
 
 // lease expiry: zombie work returns to the pool with attempts +1
@@ -834,13 +904,31 @@ export function contractPrompt(task: Task): string {
   ].filter(Boolean).join("\n");
 }
 
+// the contract PLUS its clarifications: questions the worker asked and the
+// person answered are part of the instruction — an answer that doesn't reach
+// the work is a question wasted
+export function contractPromptWithQA(task: Task): string {
+  const base = contractPrompt(task);
+  const qa = factoryDb()
+    .prepare("SELECT question, answer, status FROM questions WHERE task_id = ? AND status = 'answered' ORDER BY created_at ASC")
+    .all(task.id) as any[];
+  if (!qa.length) return base;
+  const lines = qa.map((q) => `Q: ${q.question}\nA (the person's answer — it binds): ${q.answer}`);
+  return base + "\n\nCLARIFICATIONS ANSWERED BY THE PERSON:\n" + lines.join("\n\n");
+}
+
 export async function runTaskCycle(taskId: string, workerId: string, workspace: string, execute: LoopExecutor): Promise<RunCycleResult> {
   promoteIfReady(taskId);
   const task = getTask(taskId)!;
-  if (task.state !== "ready") {
+  if (task.state === "ready") {
+    claimTask(taskId, workerId);
+  } else if (task.state === "working" && task.owner === workerId) {
+    // continuation: the task waited on the person, the person settled, the
+    // same worker resumes — no new attempt, and the answer reaches the prompt
+    resumeClaim(taskId, workerId);
+  } else {
     return { taskId, verdict: "still_review", reason: `task is ${task.state}, not ready — nothing to run`, checkResults: [] };
   }
-  claimTask(taskId, workerId);
   let workReply = "";
   let steps = 0;
   let stopped: string | undefined;
@@ -853,7 +941,7 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
     const { lessonsForPrompt, ledgerLessons } = await import("./lessons.ts");
     const lessons = lessonsForPrompt(workerId, currentTask.task_class, taskId);
     ledgerLessons(taskId, currentTask.mission_id, lessons);
-    const result = await execute(contractPrompt(currentTask) + lessons.block, workspace);
+    const result = await execute(contractPromptWithQA(currentTask) + lessons.block, workspace);
     workReply = result.reply;
     steps = result.steps;
     stopped = result.stopped;
@@ -880,6 +968,21 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
     }
   }
   attachEvidence(taskId, { kind: "note", label: `work report by ${workerId}`, text: workReply, capturedBy: workerId });
+
+  // the worker asked instead of guessing: the task waits on the person now.
+  // no hand-in, no checks — waiting is a verdict of its own, honestly named
+  const afterWork = getTask(taskId)!;
+  if (afterWork.state === "needs_you") {
+    return {
+      taskId,
+      verdict: "still_review",
+      reason: "the worker asked the person a question — the task waits in needs_you. answer it and run again; the same worker resumes with the answer",
+      workReply,
+      checkResults: [],
+      steps,
+      stopped,
+    };
+  }
   submitReview(taskId, workerId, workReply.slice(0, 300));
 
   // the system runs the approved checks itself — verification is execution

@@ -76,7 +76,7 @@ function answerApproval(id: string, approved: boolean): boolean {
   return true;
 }
 
-function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Promise<boolean>, profileId?: string): LoopConfig {
+function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Promise<boolean>, profileId?: string, agentId?: string): LoopConfig {
   const composed = composeSystemPrompt(loadSystemPrompt(), profileId);
   return {
     mainModel: { provider: "ollama", model: cfg.mainModel },
@@ -86,6 +86,7 @@ function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Pr
     maxSteps: 8,
     requestApproval: approve || brokerApproval,
     allowedTools: composed.profile?.defaultTools || null,
+    agentId,
   };
 }
 
@@ -186,11 +187,32 @@ export function createDaemon() {
         const { openRisks } = await import("./kernel/auditor.ts");
         // adversarial findings are board-level truth — an unanswered risk is
         // never invisible, and silence is never a pass
-        return sendJson(res, 200, { ok: true, ...board(), openRisks: openRisks() });
+        const { openQuestions } = await import("./kernel/questions.ts");
+        return sendJson(res, 200, { ok: true, ...board(), openRisks: openRisks(), openQuestions: openQuestions() });
       }
       if (url.pathname === "/factory/risks" && req.method === "GET") {
         const { openRisks } = await import("./kernel/auditor.ts");
         return sendJson(res, 200, { ok: true, risks: openRisks() });
+      }
+
+      // questions — the worker asks instead of guessing; the person settles
+      if (url.pathname === "/factory/questions" && req.method === "GET") {
+        const { openQuestions } = await import("./kernel/questions.ts");
+        return sendJson(res, 200, { ok: true, questions: openQuestions() });
+      }
+      const answerMatch = url.pathname.match(/^\/factory\/questions\/([\w-]+)\/answer$/);
+      if (answerMatch && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { answerQuestion } = await import("./kernel/questions.ts");
+        const result = answerQuestion(answerMatch[1], String(body.answer || ""), "person");
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
+      const withdrawMatch = url.pathname.match(/^\/factory\/questions\/([\w-]+)\/withdraw$/);
+      if (withdrawMatch && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { withdrawQuestion } = await import("./kernel/questions.ts");
+        const result = withdrawQuestion(withdrawMatch[1], String(body.actor || ""));
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
       }
       if (url.pathname === "/factory/tasks" && req.method === "POST") {
         const body = JSON.parse(await readBody(req) || "{}");
@@ -507,7 +529,7 @@ export function createDaemon() {
           // irreversibles inside factory work still card the operator, at every
           // trust level — no ceiling ever lifts the irreversibility floor.
           const executor = async (prompt: string, ws: string) => {
-            const result = await runLoop(prompt, [], loopConfig(tier, ws));
+            const result = await runLoop(prompt, [], loopConfig(tier, ws, undefined, undefined, workerId));
             return { reply: result.reply, steps: result.steps, tokensUsed: result.tokensUsed };
           };
           const cycle = await factory.runTaskCycle(taskId, workerId, workspace, executor);

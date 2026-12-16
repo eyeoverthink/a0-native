@@ -16,6 +16,9 @@ export interface LoopConfig {
   systemPrompt: string;
   tier: Tier;
   projectRoot: string;
+  // the worker identity — system-side truth for tool enforcement. absent in
+  // conversational use; present when the loop works a factory task
+  agentId?: string;
   maxSteps?: number;
   // the approval callback: the daemon wires this to the operator's UI.
   // in tests it is the harness. it must answer true/false — no answer is false.
@@ -169,7 +172,7 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
         // untaint itself because the taint is decided HERE, never in arguments.
         let output: unknown;
         if (tool.name === "memory.remember") {
-          output = await tool.execute(call.arguments);
+          output = await tool.execute(call.arguments, { agentId: cfg.agentId });
           try {
             const { writeFact } = await import("./truth.ts");
             writeFact({
@@ -183,7 +186,7 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
             /* truth-ledger failure never blocks memory — degradation is visible, not fatal */
           }
         } else {
-          output = await tool.execute(call.arguments);
+          output = await tool.execute(call.arguments, { agentId: cfg.agentId });
         }
         // taint accrues AFTER the tool runs: shell output is the world talking,
         // out-of-scope reads are outside text. in-scope reads and writes of

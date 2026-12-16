@@ -195,6 +195,14 @@ async function renderBoard() {
   // an unanswered challenge is yours to close, not the system's
   const openRisks = board.openRisks || [];
   if (openRisks.length) waiting.push(paint("red", `  ⚔ ${openRisks.length} open audit risk(s) — the swarm challenged work; only you close risks`));
+  const openQuestions = board.openQuestions || [];
+  if (openQuestions.length) {
+    waiting.push(paint("cyan", `  ? ${openQuestions.length} question(s) — workers asking instead of guessing:`));
+    for (const q of openQuestions.slice(0, 4)) {
+      const choices = q.choices ? ` [${JSON.parse(q.choices).join(" | ")}]` : "";
+      waiting.push(paint("cyan", `      "${q.question.slice(0, 70)}"${choices} — answer: /answer ${q.id.slice(0, 8)} <choice>`));
+    }
+  }
   console.log();
   if (waiting.length) {
     console.log(paint("bold", "  WAITING ON YOU:"));
@@ -251,6 +259,37 @@ async function main() {
     }
     if (text === "/board" || text === "/factory") {
       await renderBoard();
+      rl.prompt();
+      return;
+    }
+    if (text.startsWith("/answer ")) {
+      // /answer <id-prefix> <the answer> — the person settles, work resumes
+      const rest = text.slice(8).trim();
+      const sp = rest.indexOf(" ");
+      if (sp < 1) {
+        console.log(paint("red", "  usage: /answer <question-id-prefix> <answer>"));
+        rl.prompt();
+        return;
+      }
+      const prefix = rest.slice(0, sp);
+      const answer = rest.slice(sp + 1).trim();
+      try {
+        const list = await api("/factory/questions").catch(() => null);
+        const q = (list?.questions || []).find((x: any) => x.id.startsWith(prefix));
+        if (!q) {
+          console.log(paint("red", `  no open question matches '${prefix}'`));
+          rl.prompt();
+          return;
+        }
+        const r = await api(`/factory/questions/${q.id}/answer`, "POST", { answer });
+        if (r.ok) {
+          console.log(paint("green", `  ✓ answered — ${r.resumed ? "the task resumes working" : "other items still wait"}`));
+        } else {
+          console.log(paint("red", `  ✗ ${r.reason}`));
+        }
+      } catch (e: any) {
+        console.log(paint("red", `  could not deliver the answer — ${String(e?.message || e).slice(0, 120)}`));
+      }
       rl.prompt();
       return;
     }
