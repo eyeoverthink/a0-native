@@ -42,6 +42,7 @@ Node ≥ 24 runs the TypeScript directly (type-stripping). **No build step anywh
 | adversarial: identical retry after denial | loop terminated mechanically at step 4, 2.3s |
 | approval flow: operator answers yes | irreversible action executed under explicit authority, 15ms execution |
 | kernel + protocol suites | 10/10 |
+| daemon law suite after the kwant extraction arc | 490/490 |
 | time travel: mutate → rollback restores the past byte-exact | 5/5 law tests, incl. safety-net — rolling back never destroys the present |
 | rollback to a nonexistent snapshot | refused before touching anything — *abort rather than half-apply* |
 
@@ -91,8 +92,8 @@ In the console: type naturally. `/tier ask|project_auto|full_agency` changes the
 
 ## Honest status
 
-**Working now:** agent loop with tool use, permission gate with three tiers, interactive approval cards, repeat-denial enforcement, subagent spawning, the zero-dep TUI, the shared protocol, the `~/.agent` bootstrap, **Time Travel** (automatic pre-mutation shadow-git snapshots, diff, safety-net rollback — the project tree never gets a `.git` folder), and **file-first memory** (append-only JSONL in the operator's home, most-recent-first recall).
+**Working now:** agent loop with tool use, permission gate with three tiers, interactive approval cards, repeat-denial enforcement, visible model failover, subagent spawning, the zero-dep TUI, the shared protocol, the `~/.agent` bootstrap, **Time Travel** (automatic pre-mutation shadow-git snapshots, diff, safety-net rollback — the project tree never gets a `.git` folder), **file-first memory**, convergent cowork, and the law-tested factory machinery documented in `docs/FACTORY.md`: missions, checks, runner, management, executives, lessons, truth ledger, skills, budgets, audits, goals, routines, workflow repair, MCP bridging, dev-mode landed cards, letters, live activity, reactions, persistent chat, and the unified decision surface.
 
-**Not yet:** CDP browser control, native GUI control, Yjs cowork, the Tauri canvas. The approval card is once-per-action (no "approve always" yet — deliberate: standing permission for irreversibles is a contradiction). The TUI is line-oriented; richer rendering is deferred until the interaction model is proven.
+**Not yet:** CDP browser control, native GUI control, the Tauri canvas, dev-mode PR/CI depth, richer frontend surfaces, full browser automation, dry-run replay in scratch folders, cost attribution in USD, and richer effect inference for foreign MCP tools. The approval card is once-per-action (no "approve always" yet — deliberate: standing permission for irreversibles is a contradiction). The TUI is line-oriented; richer rendering is deferred until the interaction model is proven.
 
 **Known model-behavior note:** small local models sometimes re-request a tool after it already succeeded, or hallucinate paths from other operating systems. The gate does not care — the law holds regardless of what the model believes. That is the point of the architecture.
