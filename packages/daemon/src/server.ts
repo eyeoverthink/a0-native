@@ -89,7 +89,7 @@ function answerApproval(id: string, approved: boolean): boolean {
   return true;
 }
 
-function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Promise<boolean>, profileId?: string, agentId?: string): LoopConfig {
+function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Promise<boolean>, profileId?: string, agentId?: string, taskId?: string): LoopConfig {
   const composed = composeSystemPrompt(loadSystemPrompt(), profileId);
   return {
     mainModel: { provider: "ollama", model: cfg.mainModel },
@@ -100,6 +100,7 @@ function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Pr
     requestApproval: approve || brokerApproval,
     allowedTools: composed.profile?.defaultTools || null,
     agentId,
+    taskId,
   };
 }
 
@@ -724,8 +725,8 @@ export function createDaemon() {
           // the worker is the agent loop itself — same loop, same gate, same laws.
           // irreversibles inside factory work still card the operator, at every
           // trust level — no ceiling ever lifts the irreversibility floor.
-          const executor = async (prompt: string, ws: string) => {
-            const result = await runLoop(prompt, [], loopConfig(tier, ws, undefined, undefined, workerId));
+          const executor = async (prompt: string, ws: string, taskId?: string) => {
+            const result = await runLoop(prompt, [], loopConfig(tier, ws, undefined, undefined, workerId, taskId));
             return { reply: result.reply, steps: result.steps, tokensUsed: result.tokensUsed };
           };
           const cycle = await factory.runTaskCycle(taskId, workerId, workspace, executor);
@@ -782,8 +783,10 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
     setInterval(async () => {
       try {
         const { runnerTick } = await import("./kernel/runner.ts");
-        const executor = async (prompt: string, ws: string, workerId: string) => {
-          const result = await runLoop(prompt, [], loopConfig("project_auto", ws, undefined, undefined, workerId));
+        const executor = async (prompt: string, ws: string, workerId: string, taskId: string) => {
+          // the loop carries the task identity system-side — a worker asks
+          // about the task it is actually working, never one it invents
+          const result = await runLoop(prompt, [], loopConfig("project_auto", ws, undefined, undefined, workerId, taskId));
           return { reply: result.reply, steps: result.steps, tokensUsed: result.tokensUsed };
         };
         const result = await runnerTick(executor, () => process.cwd());

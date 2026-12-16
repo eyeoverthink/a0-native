@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
-  createTask, getTask, addCheck, runTaskCycle, personVerify, taskDetail, board,
+  createTask, getTask, addCheck, runTaskCycle, personVerify, taskDetail, board, factoryDb,
 } from "../src/kernel/factory.ts";
 
 const WORK = mkdtempSync(join(tmpdir(), "a0-fcycle-work-"));
@@ -61,12 +61,20 @@ test("THE LYING WORKER: claims completion, writes nothing — the floor catches 
   assert.ok(reports.length === 1, "the false claim is preserved as evidence");
 });
 
-test("worker errors are honest evidence, never floor crashes", async () => {
+test("worker errors are honest failures, never floor crashes — and never fake submissions", async () => {
   const task = createTask({ title: "impossible task", acceptance: "n/a", createdBy: "person" });
   const cycle = await runTaskCycle(task.id, "worker-error", WORK, erroringWorker);
-  assert.notEqual(cycle.verdict, "verified");
-  assert.match(cycle.workReply!, /worker errored/, "the error is in the record");
-  assert.equal(getTask(task.id)!.state, "review", "even errored work reaches review for the person to see");
+  assert.equal(cycle.verdict, "failed", "a crash is a failure, honestly named");
+  assert.match(cycle.reason, /crashed mid-turn/, "the record says what actually happened");
+  // the deep law: error text is never submitted as work product — there was
+  // no work. sending crashes to review would ask the person to review nothing
+  const state = getTask(task.id)!.state;
+  assert.notEqual(state, "review", "crashed work never masquerades as a submission — there is nothing to review");
+  assert.ok(["ready", "blocked"].includes(state), `the task returns to the pool or blocks honestly: ${state}`);
+  const failure = factoryDb().prepare("SELECT * FROM failures WHERE task_id = ?").get(task.id) as any;
+  assert.ok(failure, "the error lives in the failure record — evidence, exactly where failure belongs");
+  const reports = factoryDb().prepare("SELECT * FROM evidence WHERE task_id = ? AND label LIKE '%work report%'").all(task.id);
+  assert.equal(reports.length, 0, "no fake work report exists — the floor never preserves a lie-shaped artifact");
 });
 
 test("the person IS a check: personVerify on work in review", async () => {

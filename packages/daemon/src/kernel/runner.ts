@@ -22,6 +22,7 @@
 //   6. ONE TASK PER TICK PER SLOT — the runner paces itself; a tick that
 //      found nothing says so honestly
 
+import { randomUUID } from "node:crypto";
 import { factoryDb, listTasks, runTaskCycle } from "./factory.ts";
 
 const MAX_CONCURRENT = 2;
@@ -54,7 +55,7 @@ export interface TickResult {
 // the executor is injected — the runner is floor machinery; the loop is
 // the server's business
 export async function runnerTick(
-  executor: (prompt: string, workspace: string, workerId: string) => Promise<{ reply: string; steps: number; tokensUsed?: number }>,
+  executor: (prompt: string, workspace: string, workerId: string, taskId: string) => Promise<{ reply: string; steps: number; tokensUsed?: number }>,
   workspaceFor: (task: any) => string,
 ): Promise<TickResult> {
   const reasons: string[] = [];
@@ -91,14 +92,29 @@ export async function runnerTick(
       try {
         // the mission folder wins; the caller's default only fills the void —
         // work lands in its own folder, never loose where it doesn't belong
-        await runTaskCycle(task.id, workerId, task.workspace || workspaceFor(task), (prompt, ws) => executor(prompt, ws, workerId));
+        await runTaskCycle(task.id, workerId, task.workspace || workspaceFor(task), (prompt, ws) => executor(prompt, ws, workerId, task.id));
       } catch (error) {
-        // the cycle failing is honest work-product failure — but the tick
-        // machinery itself must never die. caught, counted, moving on
+        // the cycle failing is honest work-product failure — and the cleanup
+        // is honest too: a dead executor holds NO claim. leaving the task in
+        // 'working' would be a zombie-shaped lie — nobody is working it. the
+        // failure enters the record (the backoff machinery then governs the
+        // retry) and the task returns to the pool, or blocks on the last try
         try {
-          factoryDb()
-            .prepare("INSERT INTO task_events (task_id, actor, kind, detail, created_at) VALUES (?, 'runner', 'runner_error', ?, datetime('now'))")
-            .run(task.id, JSON.stringify({ error: String(error instanceof Error ? error.message : error).slice(0, 300) }));
+          const db = factoryDb();
+          const message = String(error instanceof Error ? error.message : error).slice(0, 300);
+          db.prepare("INSERT INTO task_events (task_id, actor, kind, detail, created_at) VALUES (?, 'runner', 'runner_error', ?, datetime('now'))")
+            .run(task.id, JSON.stringify({ error: message }));
+          db.prepare("INSERT INTO failures (id, task_id, class, source, summary, output_redacted, created_at) VALUES (?,?,?,?,?,?, datetime('now'))")
+            .run(randomUUID(), task.id, "worker_error", "worker_crash", message.slice(0, 200), message);
+          const t = db.prepare("SELECT * FROM tasks WHERE id = ?").get(task.id) as any;
+          if (t && t.state === "working") {
+            db.prepare("UPDATE agent_claims SET released_at = datetime('now'), release_reason = 'executor_crashed' WHERE task_id = ? AND released_at IS NULL").run(task.id);
+            if ((t.attempts || 1) >= (t.max_attempts || 3)) {
+              db.prepare("UPDATE tasks SET state = 'blocked', blocked_reason = 'the executor crashed on the last attempt', updated_at = datetime('now') WHERE id = ?").run(task.id);
+            } else {
+              db.prepare("UPDATE tasks SET state = 'ready', updated_at = datetime('now') WHERE id = ?").run(task.id);
+            }
+          }
         } catch {
           /* even the error record failing does not crash the tick */
         }
@@ -108,6 +124,49 @@ export async function runnerTick(
       }
     })();
     if (activeCount >= MAX_CONCURRENT) break;
+  }
+  // continuations: work in 'working' state that NO executor in this process
+  // is running. settlement after a question produces exactly this shape —
+  // the person answered, the task returned to working, and somebody must
+  // actually run it. single-daemon honesty: if it isn't in `active`, nobody
+  // is working it, whatever the ledger's claims say
+  const continuations = factoryDb()
+    .prepare("SELECT * FROM tasks WHERE state = 'working' ORDER BY priority DESC LIMIT 20")
+    .all() as any[];
+  for (const task of continuations) {
+    if (active.has(task.id) || !task.owner) continue;
+    if (activeCount >= MAX_CONCURRENT) {
+      reasons.push(`${task.id.slice(0, 8)}: continuation waits — slots full`);
+      break;
+    }
+    active.add(task.id);
+    activeCount++;
+    picked++;
+    reasons.push(`${task.id.slice(0, 8)}: continuation resumed — settlement answers reach working machinery, not zombie states`);
+    void (async () => {
+      try {
+        await runTaskCycle(task.id, task.owner, task.workspace || workspaceFor(task), (prompt, ws) => executor(prompt, ws, task.owner, task.id));
+      } catch (error) {
+        try {
+          const db = factoryDb();
+          const message = String(error instanceof Error ? error.message : error).slice(0, 300);
+          db.prepare("INSERT INTO task_events (task_id, actor, kind, detail, created_at) VALUES (?, 'runner', 'runner_error', ?, datetime('now'))")
+            .run(task.id, JSON.stringify({ error: message, during: "continuation" }));
+          db.prepare("INSERT INTO failures (id, task_id, class, source, summary, output_redacted, created_at) VALUES (?,?,?,?,?,?, datetime('now'))")
+            .run(randomUUID(), task.id, "worker_error", "worker_crash", message.slice(0, 200), message);
+          const t = db.prepare("SELECT * FROM tasks WHERE id = ?").get(task.id) as any;
+          if (t && t.state === "working") {
+            db.prepare("UPDATE agent_claims SET released_at = datetime('now'), release_reason = 'executor_crashed' WHERE task_id = ? AND released_at IS NULL").run(task.id);
+            db.prepare("UPDATE tasks SET state = 'ready', updated_at = datetime('now') WHERE id = ?").run(task.id);
+          }
+        } catch {
+          /* the tick survives everything */
+        }
+      } finally {
+        active.delete(task.id);
+        activeCount--;
+      }
+    })();
   }
   if (!picked && !ready.length) reasons.push("nothing ready — the board is honestly quiet");
   return { picked, skipped, reasons };

@@ -1003,7 +1003,9 @@ export interface RunCycleResult {
 }
 
 export interface LoopExecutor {
-  (prompt: string, workspace: string): Promise<{ reply: string; steps: number; stopped?: string; tokensUsed?: number }>;
+  // taskId is system-side identity: the loop carries what work it is running,
+  // so tools like task.ask act on the real task — never one the model invents
+  (prompt: string, workspace: string, taskId?: string): Promise<{ reply: string; steps: number; stopped?: string; tokensUsed?: number }>;
 }
 
 // the acceptance-shaped prompt: the worker sees the contract, not just a wish.
@@ -1016,7 +1018,10 @@ export function contractPrompt(task: Task): string {
     ``,
     `YOUR MEANS: you have fs.write (create/overwrite files), fs.read, shell.exec and other tools.`,
     `For creating or editing files ALWAYS use fs.write — shell commands may require approval you cannot wait for.`,
-    `Paths are relative to your workspace; write outputs there.`,
+    `Paths are relative to your workspace; write outputs there. You NEVER need any ids — not the task id, not yours:`,
+    `the system knows which task you are working and who you are. Tools like task.ask and task.attach_evidence just work.`,
+    `Ask questions ONLY when the contract itself is missing information — never to confirm what you were already told,`,
+    `and never for facts this brief already carries. Re-read the brief and the clarifications before asking.`,
     ``,
     `IF THE CONTRACT IS AMBIGUOUS: use the task.ask tool to ask the person — a question asked beats a guess`,
     `verified as wrong. asking pauses the work honestly; the person's answer binds when you resume.`,
@@ -1099,14 +1104,41 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
     const { lessonsForPrompt, ledgerLessons } = await import("./lessons.ts");
     const lessons = lessonsForPrompt(workerId, currentTask.task_class, taskId);
     ledgerLessons(taskId, currentTask.mission_id, lessons);
-    const result = await execute(contractPromptWithQA(currentTask) + retryDiagnostics(currentTask) + lessons.block, workspace);
+    const result = await execute(contractPromptWithQA(currentTask) + retryDiagnostics(currentTask) + lessons.block, workspace, taskId);
     workReply = result.reply;
     steps = result.steps;
     stopped = result.stopped;
     tokensCharged = result.tokensUsed || 0;
   } catch (e) {
-    // worker error is honest failure evidence, not a crash of the floor
-    workReply = `worker errored: ${String((e as Error).message || e).slice(0, 500)}`;
+    // a worker error is a CRASH, not a submission — treating error text as a
+    // work report would send crashed work to review as if work happened.
+    // honest failure instead: recorded, classified, the task returns to the
+    // pool (or blocks on the last try), and nothing pretends to be product
+    const message = String((e as Error).message || e).slice(0, 500);
+    const db = factoryDb();
+    db.prepare("INSERT INTO failures (id, task_id, class, source, summary, output_redacted, created_at) VALUES (?,?,?,?,?,?, datetime('now'))").run(
+      randomUUID(),
+      taskId,
+      "worker_error",
+      "worker_crash",
+      message.slice(0, 200),
+      message,
+    );
+    db.prepare("UPDATE agent_claims SET released_at = datetime('now'), release_reason = 'worker_crashed' WHERE task_id = ? AND released_at IS NULL").run(taskId);
+    const crashed = getTask(taskId)!;
+    if ((crashed.attempts || 1) >= (crashed.max_attempts || 3)) {
+      db.prepare("UPDATE tasks SET state = 'blocked', blocked_reason = 'the worker crashed on the last attempt', updated_at = datetime('now') WHERE id = ?").run(taskId);
+    } else {
+      db.prepare("UPDATE tasks SET state = 'ready', updated_at = datetime('now') WHERE id = ?").run(taskId);
+    }
+    return {
+      taskId,
+      verdict: "failed",
+      reason: `the worker crashed mid-turn — recorded as failure, never submitted as product: ${message.slice(0, 150)}`,
+      workReply: "",
+      checkResults: [],
+      steps: 0,
+    };
   }
   // the after-state: the task's change set is now enumerable, exactly
   if (checkpointId) {

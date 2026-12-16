@@ -64,6 +64,7 @@ try {
   const deadline = Date.now() + 300_000;
   let askedAt = null;
   let answered = false;
+  const answeredIds = new Set();
   let final = null;
   let states = [];
   while (Date.now() < deadline) {
@@ -73,11 +74,14 @@ try {
       states.push(state);
       console.log(`  [state] ${states.join(" → ")}`);
     }
-    if (state === "needs_you" && !answered) {
+    if (state === "needs_you") {
       askedAt = askedAt || Date.now();
       const board = await api("/factory/board");
-      const question = (board.openQuestions || []).find((q) => q.task_id === taskId) || (board.openQuestions || [])[0];
-      if (question) {
+      // a present operator answers EVERY open question — the arc may involve
+      // follow-ups; the person at the desk doesn't stop existing after one
+      const question = (board.openQuestions || []).filter((q) => q.task_id === taskId).pop() || (board.openQuestions || []).pop();
+      if (question && !answeredIds.has(question.id)) {
+        answeredIds.add(question.id);
         console.log(`  [question] the worker asked: "${String(question.question).slice(0, 100)}"`);
         const answer = await api(`/factory/questions/${question.id}/answer`, "POST", {
           answer: `The format token is ${MAGIC} — write it exactly, uppercase, with the dashes`,

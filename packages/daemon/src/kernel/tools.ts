@@ -28,6 +28,9 @@ export interface Tool {
 // system-side truth: the loop passes it, the model cannot forge it
 export interface ToolContext {
   agentId?: string;
+  // the task being worked — provided by the SYSTEM, never the model. a model
+  // cannot claim another task's identity because it never supplies its own
+  taskId?: string;
   // the execution context — kwant doctrine: the mission folder is where work
   // happens. shell commands default here; absent, they honestly admit no root
   projectRoot?: string;
@@ -331,22 +334,24 @@ export const tools: Tool[] = [
   {
     name: "task.ask",
     description:
-      "Ask the person a question instead of guessing — optionally with strict choices. The task moves to needs_you and waits; work resumes when the person answers. You CANNOT hand in while a question is open. Effect: write (floor state).",
+      "Ask the person a question instead of guessing — optionally with strict choices. The task moves to needs_you and waits; work resumes when the person answers. You CANNOT hand in while a question is open. Just ask — the system knows which task you are working. Effect: write (floor state).",
     effect: "write",
     internal: true,
     inputSchema: {
       type: "object",
       properties: {
-        taskId: { type: "string" },
         question: { type: "string" },
         choices: { type: "array", items: { type: "string" } },
       },
-      required: ["taskId", "question"],
+      required: ["question"],
     },
     execute: async (input, ctx) => {
       const { askQuestion } = await import("./questions.ts");
       if (!ctx?.agentId) throw Error("identity unknown — ownership cannot be verified, so the question cannot be asked. this is honesty, not bureaucracy");
-      const q = askQuestion(String(input.taskId), ctx.agentId, String(input.question), Array.isArray(input.choices) ? input.choices.map(String) : undefined);
+      // the task identity comes from the SYSTEM — a worker asks about the task
+      // it is actually working, because that is the only task it can be working
+      if (!ctx.taskId) throw Error("no task in context — questions belong to work being worked");
+      const q = askQuestion(ctx.taskId, ctx.agentId, String(input.question), Array.isArray(input.choices) ? input.choices.map(String) : undefined);
       return { ...q, note: "the task now waits on the person — do not keep working it; do not hand it in" };
     },
   },
