@@ -54,7 +54,7 @@ export function ensureCapabilitySchema(): void {
   migrated = true;
 }
 
-const VALID_TRAITS = new Set(["truth", "safety", "execution", "reasoning", "connectivity", "efficiency", "tracking", "perception", "governance", "privacy", "media", "spatial", "audio", "learning"]);
+const VALID_TRAITS = new Set(["truth", "safety", "execution", "reasoning", "connectivity", "efficiency", "tracking", "perception", "governance", "privacy", "media", "spatial", "audio", "learning", "reverse_engineering", "agency", "mobile", "physics"]);
 
 export interface Capability {
   id: string;
@@ -92,11 +92,37 @@ export function registerCapability(input: {
     if (!VALID_TRAITS.has(t)) throw Error(`unknown trait ${t} — traits are a closed vocabulary, queryable because they are closed`);
   }
   const provides = (input.provides || []).map(String);
-  // LAW 1: every provided tool must EXIST in the real inventory
+  // LAW 1: every provided tool must EXIST in the real inventory. kernel
+  // tools validate statically. bridged tools (mcp__<server>__<tool>) are
+  // foreign capability: the strongest sync truth is that the server is
+  // REGISTERED — exact tool presence resolves at execution, where the
+  // inventory carries only what the live bridge answers, fail-closed by
+  // construction. a capability may never claim a server the wiring does
+  // not know
   if (status === "available") {
     const inventory = new Set(tools.map((t) => t.name));
-    for (const tool of provides) {
+    const bridged = provides.filter((t) => t.startsWith("mcp__"));
+    const kernel = provides.filter((t) => !t.startsWith("mcp__"));
+    for (const tool of kernel) {
       if (!inventory.has(tool)) throw Error(`capability claims to provide '${tool}' but the inventory does not have it — the registry never lies about what exists`);
+    }
+    for (const tool of bridged) {
+      const match = tool.match(/^mcp__([\w-]+)__(.+)$/);
+      if (!match) throw Error(`malformed bridged tool '${tool}' — the shape is mcp__<server>__<tool>`);
+      // the server registry is a table, not an import — querying it here
+      // keeps the capability layer free of bridge circularity while the
+      // truth stays singular: registered in fact, or the claim refuses
+      const serverKnown = (() => {
+        try {
+          const row = db().prepare("SELECT 1 FROM mcp_servers WHERE name = ? AND enabled = 1").get(match[1]);
+          return !!row;
+        } catch {
+          return false; // no mcp schema yet is no servers yet — honestly absent
+        }
+      })();
+      if (!serverKnown) {
+        throw Error(`capability binds '${tool}' but server '${match[1]}' is not registered — the registry never lies about what exists. register the server first; foreign power flows through the bridge or not at all`);
+      }
     }
   } else if (provides.length) {
     throw Error("planned capabilities provide nothing — they are absence, honestly marked");

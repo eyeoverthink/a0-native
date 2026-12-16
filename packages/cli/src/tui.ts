@@ -405,7 +405,7 @@ async function main() {
   } catch {
     console.log(paint("red", "  ○ daemon unreachable") + paint("dim", " — start it: node packages/daemon/src/server.ts"));
   }
-  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /teach · /usage · /crystal · /seed · /company · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
+  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /teach · /usage · /crystal · /chain · /seed · /company · /archetypes · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
   console.log();
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -577,6 +577,46 @@ async function main() {
       rl.prompt();
       return;
     }
+    if (text === "/archetypes") {
+      // the five enterprises — companies as component rosters, surveyed
+      // before any founding gesture, exactly as the scan before the crystal
+      const r: any = await api("/factory/archetypes");
+      if (!r?.ok) {
+        console.log(paint("red", "  the archetype survey failed to answer"));
+      } else {
+        console.log(paint("bold", "  the five enterprises") + paint("dim", " — every company a roster of components; founding wires, never duplicates"));
+        for (const a of r.archetypes) {
+          const pct = a.compositionPercent;
+          const mark = pct >= 70 ? paint("green", `${pct}%`) : pct >= 40 ? paint("yellow", `${pct}%`) : paint("red", `${pct}%`);
+          console.log(`  ${paint("cyan", a.id)} ${paint("bold", a.name)} — composable at ${mark}`);
+          console.log(paint("dim", `    ${a.mission.slice(0, 90)}`));
+          for (const d of a.departments) {
+            const gap = d.gaps.length ? paint("yellow", ` · absent: ${d.gaps.join(",")}`) : "";
+            console.log(paint("dim", `    ${d.name}: ${d.wired.join(" ") || "—"}${gap}`));
+          }
+        }
+        console.log(paint("dim", "  found one: /found FIRMX-02 — gaps are the honest report, never the rounding"));
+      }
+      rl.prompt();
+      return;
+    }
+    if (text.startsWith("/found ")) {
+      const id = text.slice(7).trim().toUpperCase();
+      const r: any = await api(`/factory/archetypes/${id}/found`, "POST", {});
+      if (!r?.ok) {
+        console.log(paint("red", `  founding refused: ${r?.reason || r?.error || "no answer"}`));
+      } else {
+        console.log(paint("green", `  ${r.reason}`));
+        for (const d of r.divisions) {
+          console.log(`  ${paint("cyan", d.name)}${d.entity ? ` — ${paint("bold", d.entity)}` : paint("red", " — no entity")}`);
+          if (d.componentsWired.length) console.log(paint("dim", `    wired: ${d.componentsWired.join(" ")}`));
+          for (const g of d.gaps) console.log(paint("yellow", `    gap ${g.cnum}: ${g.note.slice(0, 80)}`));
+        }
+        console.log(paint("dim", "  the company stands — /company shows the org, work flows by fit"));
+      }
+      rl.prompt();
+      return;
+    }
     if (text.startsWith("/hire ")) {
       const parts = text.slice(6).trim().split(/\s+/);
       if (parts.length < 3) {
@@ -690,6 +730,23 @@ async function main() {
         } else {
           console.log(paint("red", `  refused: ${r?.error || "unknown"}`));
         }
+      }
+      rl.prompt();
+      return;
+    }
+    if (text === "/chain") {
+      // permanence on demand: how much of history is sealed, and does it verify
+      const r: any = await api("/factory/chain");
+      if (!r?.ok) {
+        console.log(paint("red", "  the chain failed to answer"));
+      } else {
+        const v: any = await api("/factory/chain/verify");
+        console.log(paint("bold", "  the chain") + paint("dim", " — history verified, never merely trusted"));
+        console.log(`    sealed: ${r.sealedCount} event(s)${r.unsealedTail ? paint("dim", ` · ${r.unsealedTail} honestly pending at the tail`) : paint("green", " · nothing pending")}`);
+        if (r.tip) console.log(paint("dim", `    tip: ${r.tip}…`));
+        const mark = v?.ok ? paint("green", "VERIFIED") : paint("red", "BROKEN");
+        console.log(`    ${mark}  ${v?.reason || "the verifier did not answer"}`);
+        if (!v?.ok && v?.brokenAt) console.log(paint("red", `    broken at seq ${v.brokenAt.seq}: ${v.brokenAt.detail}`));
       }
       rl.prompt();
       return;

@@ -325,6 +325,30 @@ export function createDaemon() {
       }
       // the organism seed: export carries nature, never metabolism; planting
       // is the person's gesture exactly as composition is
+      // the archetypes: companies as component rosters. the survey is
+      // visibility before the gesture; founding is the person's, exactly
+      // as composition is — a company is the largest capability grant
+      if (url.pathname === "/factory/archetypes" && req.method === "GET") {
+        const { archetypeSurvey } = await import("./kernel/archetypes.ts");
+        return sendJson(res, 200, { ok: true, ...archetypeSurvey() });
+      }
+      const foundMatch = url.pathname.match(/^\/factory\/archetypes\/([\w-]+)\/found$/);
+      if (foundMatch && req.method === "POST") {
+        const { foundArchetype } = await import("./kernel/archetypes.ts");
+        const report = foundArchetype(foundMatch[1], "person");
+        return sendJson(res, report.ok ? 200 : 409, report);
+      }
+      // the chain: permanence at a glance, verification on demand. both
+      // are reads — the seal itself rides the pacemaker, never the person
+      if (url.pathname === "/factory/chain" && req.method === "GET") {
+        const { chainStatus } = await import("./kernel/chainseal.ts");
+        return sendJson(res, 200, { ok: true, ...chainStatus() });
+      }
+      if (url.pathname === "/factory/chain/verify" && req.method === "GET") {
+        const { verifyChain } = await import("./kernel/chainseal.ts");
+        const verdict = verifyChain();
+        return sendJson(res, verdict.ok ? 200 : 409, verdict);
+      }
       if (url.pathname === "/factory/seed" && req.method === "GET") {
         const { exportSeed, seedPreview } = await import("./kernel/organism.ts");
         return sendJson(res, 200, { ok: true, seed: exportSeed(), preview: seedPreview() });
@@ -940,6 +964,11 @@ export function createDaemon() {
       }
       // the C-level: divisions, mission planning, draft-commit, reports.
       // executives plan — only the person commits.
+      if (url.pathname === "/factory/divisions" && req.method === "GET") {
+        const { factoryDb } = await import("./kernel/factory.ts");
+        const divisions = factoryDb().prepare("SELECT * FROM divisions ORDER BY rowid").all();
+        return sendJson(res, 200, { ok: true, divisions });
+      }
       if (url.pathname === "/factory/divisions" && req.method === "POST") {
         const body = JSON.parse(await readBody(req) || "{}");
         if (!body.name || !body.executive) return sendJson(res, 400, { ok: false, error: "name and executive required" });
@@ -962,7 +991,11 @@ export function createDaemon() {
           ]);
           return { reply: r.content, steps: 1 };
         };
-        const result = await runExecutiveCycle(divisionPlanMatch[1], executor);
+        // the executive plans for the workforce that EXISTS, never a default
+        // ghost — assign-by-measured-trust requires real names in the prompt
+        const { listEntities } = await import("./kernel/entities.ts");
+        const workforce = listEntities().map((e) => e.name);
+        const result = await runExecutiveCycle(divisionPlanMatch[1], executor, workforce.length ? workforce : undefined);
         return sendJson(res, 200, { ok: true, ...result });
       }
       const divisionReportMatch = url.pathname.match(/^\/factory\/divisions\/([\w-]+)\/report$/);
@@ -1178,6 +1211,19 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
             /* the economy's voice failing never stops the floor */
           }
         }
+        }
+        // permanence rides the pacemaker too: the chain seals in batches
+        // every few minutes. the floor writes at its own speed; the seal
+        // catches up behind it — exactly as blocks confirm, never instantly
+        if ((globalThis as any).__chainSealDue === undefined || Date.now() > (globalThis as any).__chainSealDue) {
+          (globalThis as any).__chainSealDue = Date.now() + 5 * 60_000;
+          try {
+            const { sealEvents } = await import("./kernel/chainseal.ts");
+            const seal = sealEvents();
+            if (seal.sealed) console.log(`  chain: ${seal.sealed} event(s) sealed — permanence catches up${seal.unsealed ? `, ${seal.unsealed} honestly pending` : ""}`);
+          } catch {
+            /* a sealing failure never arrests the floor — the next pass tries again */
+          }
         }
       } catch {
         /* the pacemaker never crashes the heart */
