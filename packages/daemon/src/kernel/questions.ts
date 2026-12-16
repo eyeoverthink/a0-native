@@ -49,6 +49,21 @@ export function askQuestion(taskId: string, actor: string, question: string, cho
   const cleanChoices = choices?.map((c) => String(c).trim().slice(0, 200)).filter(Boolean);
   if (cleanChoices && cleanChoices.length < 2) throw new TransitionRefused("choices need at least two options — one option is not a choice");
   const db = factoryDb();
+  // THE QUESTION BUDGET — earned live: small models discovered that asking
+  // always succeeds, and 'what does done mean?' became the whole turn, again
+  // and again, on contracts that already said exactly what done means. the
+  // person's attention is the scarcest resource on the floor — every question
+  // spends it. THREE per task lifetime is generous for genuine ambiguity;
+  // beyond it, one of two things is true and both have honest moves: the
+  // contract is defective (hand the work back, or fail honestly and let the
+  // retry diagnostics carry it) — or the worker is out of its depth (same
+  // moves). what never happens again is the ask-loop.
+  const spent = db.prepare("SELECT COUNT(*) AS n FROM questions WHERE task_id = ? AND status != 'withdrawn'").get(taskId) as any;
+  if (spent.n >= 3) {
+    throw new TransitionRefused(
+      `the question budget for this task is spent — ${spent.n} questions already asked and answered at the person's expense. re-read the contract and the answers you already hold: the information is almost always there. if the contract truly cannot be satisfied, hand the task back honestly or fail honestly — but the asking affordance is not a substitute for working`,
+    );
+  }
   const id = randomUUID();
   db.prepare("INSERT INTO questions (id, task_id, asked_by, question, choices, status, created_at) VALUES (?,?,?,?,?, 'open', datetime('now'))").run(
     id,

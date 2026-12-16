@@ -137,3 +137,41 @@ test("the needs-you surface lists every open question, typed and visible", () =>
   assert.equal(mine.task_title, "questionable work", "the person sees WHAT waits, not just that something does");
   assert.deepEqual(questionsFor(taskId).length, 1);
 });
+
+test("the question budget — three per task lifetime, then the honest moves are named", async () => {
+  const { createTask, claimTask } = await import("../src/kernel/factory.ts");
+  const { askQuestion } = await import("../src/kernel/questions.ts");
+  const tid = createTask({ title: "budget probe", acceptance: "done", createdBy: "person" }).id;
+  // force into working state with an owner per the real machinery
+  const { factoryDb } = await import("../src/kernel/factory.ts");
+  factoryDb().prepare("UPDATE tasks SET state = 'working', owner = 'budget-worker' WHERE id = ?").run(tid);
+  // three questions go through — the affordance is real
+  for (let i = 1; i <= 3; i++) {
+    const q = askQuestion(tid, "budget-worker", `genuine question ${i}`);
+    assert.ok(q.id, `question ${i} opens`);
+    // answer it so the next can be asked cleanly
+    factoryDb().prepare("UPDATE questions SET status = 'answered', answer = 'x', answered_by = 'person' WHERE id = ?").run(q.id);
+    factoryDb().prepare("UPDATE tasks SET state = 'working' WHERE id = ?").run(tid);
+  }
+  // the fourth REFUSES — with the honest moves named
+  assert.throws(
+    () => askQuestion(tid, "budget-worker", "what does done mean, again?"),
+    (e: Error) => {
+      assert.match(e.message, /question budget/);
+      assert.match(e.message, /hand the task back|fail honestly/, "the honest moves are named in the refusal");
+      return true;
+    },
+    "the fourth question is refused — the ask-loop is over, mechanically",
+  );
+  // withdrawn questions do not spend the budget — attention was never spent
+  const tid2 = createTask({ title: "budget probe 2", acceptance: "done", createdBy: "person" }).id;
+  factoryDb().prepare("UPDATE tasks SET state = 'working', owner = 'budget-worker' WHERE id = ?").run(tid2);
+  const q = askQuestion(tid2, "budget-worker", "withdrawn one");
+  factoryDb().prepare("UPDATE questions SET status = 'withdrawn' WHERE id = ?").run(q.id);
+  for (let i = 0; i < 3; i++) {
+    const qi = askQuestion(tid2, "budget-worker", `real ${i}`);
+    factoryDb().prepare("UPDATE questions SET status = 'answered', answer = 'x', answered_by = 'person' WHERE id = ?").run(qi.id);
+    factoryDb().prepare("UPDATE tasks SET state = 'working' WHERE id = ?").run(tid2);
+  }
+  assert.throws(() => askQuestion(tid2, "budget-worker", "one too many"), /question budget/, "exactly three real questions fit the budget");
+});

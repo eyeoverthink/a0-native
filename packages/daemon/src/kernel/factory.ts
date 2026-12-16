@@ -1103,7 +1103,7 @@ export function contractPrompt(task: Task): string {
     `Ask questions ONLY when the contract itself is missing information — never to confirm what you were already told,`,
     `and never for facts this brief already carries. Re-read the brief and the clarifications before asking.`,
     ``,
-    `IF THE CONTRACT IS AMBIGUOUS: use the task.ask tool to ask the person — a question asked beats a guess`,
+    `IF THE CONTRACT IS AMBIGUOUS: use the task.ask tool to ask the person — a question asked beats a guess. the budget is THREE questions per task, ever — each one costs the person. spend them only on what the contract truly cannot tell you`,
     `verified as wrong. asking pauses the work honestly; the person's answer binds when you resume.`,
     ``,
     `Do the work. When you finish, say exactly what you did and where the outputs are.`,
