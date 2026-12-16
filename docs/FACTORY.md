@@ -1,0 +1,178 @@
+# THE COMPONENT FACTORY
+### bare metal to C-level — the system of components, restated as law
+
+*This document exists because the vision keeps being forgotten. It is the architecture everything else serves. When a build decision seems unrelated to this, the decision is wrong, not the document.*
+
+---
+
+## 0. The vision, one paragraph
+
+The system is a **factory built of composable components** that manufactures working systems — businesses, packages, tools, agents. It spans **bare metal to C-level**: the machine itself at the bottom, executives running divisions at the top, and every layer is made of the same stuff — **typed components with contracts, composed by sockets, verified by execution**. Agents are not the point. Agents are *components the factory produces and employs*. The factory builds systems; some of the systems it builds are the agents that staff the factory; the system improves itself using itself. That recursion — the system-that-builds-systems — is the whole game.
+
+---
+
+## 1. The layers — every layer is components
+
+```
+L6  C-LEVEL       executives: plan missions, allocate budgets, hire/fire, report up
+                  the operator is CEO. C-level agents are COMPONENTS too.
+L5  MANAGEMENT    leads: decompose goals, hand off, review, escalate
+L4  WORKERS       skilled bots: do verified work inside contracts
+L3  FACTORY FLOOR missions, tasks, state machines, checks, leases, budgets
+                  — the machinery that makes work measurable
+L2  COMPONENTS    typed units: inputs, outputs, sockets, contracts
+                  skills, tools, workflows, bots — all the same shape
+L1  KERNEL        typed syscalls, permission gates, evidence ledger, memory
+                  — agentic-os-proven doctrine
+L0  BARE METAL    the machine: shell, filesystem, browser, processes, network
+                  — reached only through the kernel, never around it
+```
+
+The inversion that matters: most agent systems are a chat layer glued onto tools. This is a factory with a chat surface. Conversation is the *control surface*, not the product. The product is **verified work**.
+
+---
+
+## 2. The component contract — everything is the same shape
+
+kwant proved this shape works at production scale. Every component in the factory — whether it's a shell tool, a skill, a worker bot, or a C-level executive — has:
+
+| element | what it is | kwant's proof |
+|---|---|---|
+| **inputs** | typed, validated, bounded | task `{title, acceptance, checks, budget}` |
+| **outputs** | typed, witnessed | evidence with sha256 — *kwant hashes the file itself; the bot's own hash is ignored* |
+| **contract** | acceptance criteria + must-not-change as data | the task contract: `criteria`, `must_not_change`, `risk_flags` |
+| **verification** | executable checks, independence required | owner can't self-verify; verifier model ≠ author model |
+| **sockets** | how it composes | handoffs (@mention lines become typed delegations), dependencies (no cycles) |
+| **budget** | cost ceiling as first-class data | `budget_tokens`/`spent_tokens` on every mission and task |
+| **state** | explicit, honest states only | `backlog/ready/working/needs_you/review/verified/failed` — no success-shaped lies |
+| **lease** | work-holding with expiry | claims expire; zombie work returns to the pool |
+| **evidence** | everything it produces is inspectable | append-only events; UPDATE/DELETE abort at the trigger level |
+
+A component that doesn't verify is not a component — it's a rumor.
+
+---
+
+## 3. The extraction — everything kwant has that the factory needs
+
+Organized as the four things you asked for: **functionality, tools, skills, feel**. This is the strip-for-parts inventory.
+
+### 3a. FUNCTIONALITY — the capability inventory (what it does for the operator)
+
+**Work orchestration (the factory floor):**
+- Mission board: work as cards — one per hand-off — through honest states, with the check receipt on the card
+- Mission runner: claims highest-priority ready tasks, bounded parallelism, leases with expiry
+- Hand-offs: natural-language delegation — one line per @mention becomes a typed card; interrupted work *carries on* with cause-annotated resumption; lead review structurally required
+- Outcome checks: command/http/file_exists/file_contains/file_sha256 executed by the system itself + peer review with mandatory evidence citation + person verify
+- Waiting checks: exit 75 = "not ready yet" — recheck on schedule, deadline-bounded, costs nothing
+- Drift scan: verified work is re-audited when its evidence files change — truth has a shelf life; flags only the person can resolve
+- AutoFix: deterministic failure classification → class-driven bounded retry — human-owned failure classes (auth/quota/budget/denied) never retried
+- Checkpoints: before/after every run; restore is surgical (only what the task changed) and impossible without a before_restore snapshot
+- Goals: keep-this-true monitoring with remediation missions, flap-quieting, conflict detection
+- Routines: cron-scheduled agent runs + follow-ups bots schedule for themselves + automation discovery (suggests routines for repeated asks)
+
+**Trust and permission:**
+- Approval cards with the exact command, Allow once/Always/Deny — payments ALWAYS ask in every mode, no setting turns it off
+- Smart mode: adversarial shell-risk classification (allowlist, fails closed, wrapper-aware, `npm run x` asks because it looks like `npm x`)
+- Flight School: trust earned per task-class from measured performance — observe/sandbox/act ceilings; revocation instant, granting re-verified
+- Truth Ledger: taint-tracked facts — outside-text turns produce proposed-not-accepted knowledge; person > evidence > bot in database triggers
+- Swarm Auditor: adversarial peer review — challenger must cite evidence; unresolved risks stay listed
+- run_check: forensic audit of the gate itself over real history
+
+**Knowledge and memory:**
+- Per-bot memory with hybrid recall (FTS5 + embeddings, RRF fusion, honest degradation)
+- Lessons: improvement derived from failure records — bots can't write them; prompt-injection-hardened; A/B-tested with a holdout group
+- Loose ends: read-only scanning of email/GitHub/chats for unfinished business, verbatim evidence, drafted replies — never sends
+- Facts with sources: quotes verified word-for-word against pages, refused when absent or ambiguous, deep-linked citations
+
+**Multi-everything:**
+- Spaces: isolated worlds (bots, teams, accounts, rules) — multi-tenancy on one machine
+- Accounts: multiple per engine with failover order — degradation announced visibly
+- MCP: full client with OAuth, per-bot opt-out, tool risk classification
+- Browser: shared, streamed, operator can take over — with citation verification
+- Computer mode: local Chrome or isolated containers; VM credential broker — `--network none`, credentials never enter the sandbox
+
+### 3b. TOOLS — the bot-facing instrument inventory (what agents operate)
+
+The self-tools layer (bots reach them through the MCP gateway, classified by effect):
+- **Mission/task**: `mission_plan` (draft-only — person approves), `task_list`, `task_claim` (atomic lease), `task_update` (never `verified`), `task_attach_evidence`, `task_request_check`, `task_review` (refused for owner, evidence required), `task_cite_fact`
+- **Knowledge**: `memory_add/update/delete/search`, `fact_propose/get/search/dispute` (shared facts need person acceptance)
+- **Self-improvement**: `skill_propose` (pending until person enables), `skill_draft` (Foundry), `tier_propose` (ask for trust — person decides), `tier_status`
+- **Audit**: `audit_challenge/rebut` (evidence-mandatory)
+- **Interaction**: `ask_user` (structured questions that become needs-you items), `hand_back` (once per message), `routine_create/update/pause/resume/delete` (with Undo), `goal_propose`, `workflow_propose` (changes apply only if `before` still holds)
+- **Browser**: `browser_open/navigate/act/click/type/scroll/read/screenshot/cite/login/upload` — with payment detection on every click by label
+- **Platform-native**: shell (risk-classified), file tools (folder-confined, symlink-hardened), MCP server tools (per-server risk floors)
+
+Design law of the inventory: **every tool that changes state is typed, effect-classified, and routed through one gate** — and read tools vastly outnumber write tools. Note what is NOT there: no tool grants permission, no tool resolves flags, no tool accepts facts, no tool edits lessons, no tool verifies its own work. The inventory is shaped so that epistemic authority is unreachable by agents.
+
+### 3c. SKILLS — how capability compounds
+
+- A skill is **text only — no tool list, grants nothing**. Enabling changes no permissions. This is the deepest design law: *text is not permission*.
+- Lifecycle: agent proposes from work that succeeded → `pending` → person reviews → `enabled`. Only enabled skills reach prompts. Flood-capped.
+- Scope: per-bot or space-shared, versioned (`replaces_id` chains, rollback).
+- **Skill Foundry**: the factory manufacturing its own workforce capability — clusters of repeated verified work (≥3 verified, ≥70% rate) trigger draft turns; drafts are replayed as dry-runs in scratch folders (mutations refused and recorded as "would have"); replays are evidence for the person's enable decision, never a gate.
+- Import surfaces: SKILL.md files, Claude Code subagents, character cards, JSON bundles — with steering-pattern injection scanning on import.
+
+### 3d. FEEL — the operator's lived experience
+
+What kwant feels like, extracted as design requirements:
+
+1. **"Done means checked" is visible everywhere.** The board shows `8 verified this week, 0 false successes, cost $0.30 per verified result`. Verification receipts are on the cards. The operator never trusts — they inspect.
+2. **Cards, not interruptions.** Approval cards show the exact command with reasons ("Payments always ask", "Sandbox: commands that can change things ask"). Waiting-on-you is one Inbox, not scattered pings. Needs-you items are typed and actionable (`wait_more`, `verify`, `grant`, `decline`).
+3. **Undo and reversibility.** Routines have Undo buttons. Rollback restores surgically. Mistakes are cheap because time travel is structural.
+4. **The system explains itself.** Every routed reply says why that bot was picked (fit score + matched skills chip). Failover announces itself. "Wrong bot?" is one click and teaches the router.
+5. **Cost is always visible.** The status bar shows nearest limit next to live cost. Budgets are first-class. Overshoot honesty ("one turn can overshoot because kwant counts when the call returns").
+6. **Bots are beings, not machinery** — but honest ones. Souls, voices, avatars with moods, levels — the *feel* of a team — while every claim they make is checked. Warmth in the surface, steel in the substrate.
+7. **Plain language everywhere.** kwant's copy never says "orchestrate multi-agent workflows" — it says "the lead bot hands work to the others, risky steps wait for your OK, and 'done' means a check passed." The system talks like a person.
+8. **The operator is never locked out.** Take over the browser. Read any file — it's all SQLite and folders. The binary is 40MB, no telemetry, no sign-up. Sovereignty you can feel.
+
+---
+
+## 4. The factory levels — how agents become employees become executives
+
+The component ladder, mapping kwant's mechanisms onto the hierarchy:
+
+**L4 Workers** = bots with skills. kwant-proven mechanics: per-bot memory, lessons, skills, souls, tiers. Workers *earn* capability (Flight School) — trust is a measurement, not a configuration.
+
+**L5 Management** = leads. kwant-proven: leads decompose into `mission_plan` drafts (person-approved), hand off by @mention lines, review evidence-cited work, are themselves bounded (a lead can't verify — only review for the board). Management is a component type with its own contract: decomposition quality, review thoroughness.
+
+**L6 C-level** = executives. kwant doesn't fully have this — it's the frontier. What it has pieces of: the Concierge (suggests hires), automation discovery (proposes routines), the Performance Market (measurement substrate), budget allocation mechanics. A C-level component is: given a division goal → plans missions, allocates budgets across them, hires/configures workers, reads performance truth, reports compressed verified status upward to the operator-CEO. **Its outputs are missions; its verification is division-level outcomes.**
+
+The factory builds employees: the Skill Foundry is the training pipeline, Flight School is the promotion track, the Performance Market is HR analytics, hiring is component assembly (soul + skills + model + tier + folder).
+
+---
+
+## 5. What exists vs what must be built — the honest gap map
+
+| factory element | exists today | where | must build |
+|---|---|---|---|
+| kernel syscalls + evidence ledger | ✅ attack-proven | agentic-os-v1 | — |
+| interactive approval gate | ✅ live | a0-native | smart risk classification (kwant §8) |
+| component composition (sockets) | ✅ composer.mjs | agentic-os-v1 | connect to mission layer |
+| crystal/capsule transport | ✅ verified | agentic-os-v1 | — |
+| time travel | ✅ automatic | a0-native | surgical per-task restore |
+| memory file-first | ✅ | a0-native | taint tracking, contradiction scan |
+| cowork CRDT | ✅ convergent | a0-native | — |
+| mission state machine | ❌ | kwant §2 | **BUILD FIRST** — the factory floor |
+| outcome checks | ❌ | kwant §4 | with independence law |
+| flight school | ❌ | kwant §14 | after measurement exists |
+| truth ledger | ❌ | kwant §21 | after memory matures |
+| skills lifecycle | ⚠️ static injection | a0-native | proposal→review→enable + foundry |
+| lessons | ❌ | kwant §23 | derived-only + holdout measurement |
+| executives | ❌ | nowhere yet | after the floor proves out |
+
+---
+
+## 6. The build order — factory-first
+
+The mistake was building agent capabilities before the factory floor existed. Corrected:
+
+1. **The factory floor**: missions/tasks/state machine/claims/evidence — in a0-native's daemon, SQLite-backed (node:sqlite), triggers enforcing the append-only laws. The component contract made real.
+2. **Outcome checks**: the five executable kinds + independence law + waiting state. "Done means checked" becomes true of this system.
+3. **Smart risk classification**: the shell-risk allowlist, ported adversarially.
+4. **The worker layer connects**: existing a0-native loop becomes how a worker executes a claimed task. Profiles become job descriptions. Skills get the proposal lifecycle.
+5. **Drift + checkpoints**: truth shelf-life, surgical restore.
+6. **Measurement before trust**: performance observations, then Flight School.
+7. **Management**: hand-offs become typed delegations; lead review required.
+8. **C-level**: only when the floor produces enough verified truth for an executive to read.
+
+Every layer lands attack-tested, with the kwant mechanisms as reference implementation and the kwant abstraction document as the contract.
