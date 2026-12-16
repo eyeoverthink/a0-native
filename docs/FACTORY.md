@@ -143,7 +143,7 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 ## 5. What exists vs what must be built — the honest gap map
 
-*Updated through the operator-surface sessions — every pillar below is REAL, law-tested, most live-proven. 512/512 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live, repeatedly. The factory is running machinery, not a direction.*
+*Updated through the operator-surface sessions — every pillar below is REAL, law-tested, most live-proven. 563/563 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live, repeatedly. The factory is running machinery, not a direction.*
 
 | factory element | exists today | where | status |
 |---|---|---|---|
@@ -209,11 +209,12 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 | **reactions + persistent chat** | ✅ **BUILT** | a0-native messages.ts | kwant's feel doctrine whole: a 👍 on a question answers it, NEVER approves (structural), told-exactly-once feedback, frame neutralization against quote injection |
 | **model failover** | ✅ **BUILT** | a0-native router.ts + loop.ts | llm-profiles essence scoped honestly: the operator names a comma-ordered chain; dead endpoints fail over before the first token; every switch is visible in result, live activity, and TUI; total failure names every attempt |
 | **letter deadline board surface** | ✅ **BUILT** | a0-native letters.ts + server.ts + tui.ts | count-only forever: nearest-per-case dedupe, open letters only, no sender/amount/word ever reaches the board — privacy holds even in the operator's own inbox |
-| **THE CRYSTALLIZATION ECONOMY** | ✅ **LIVE-PROVEN** | a0-native crystal.ts | the factory-system correction: what models figure out becomes property, not rent. cover machinery person-owned, deterministic execution under the floor's FULL law, savings honestly labeled estimates, the runner crystallizes unpumped — crystal-live: zero inference, floor-verified, tokens saved on the first run |
 | **the lattice teaching** | ✅ **BUILT** | a0-native factory.ts | crystals unknown are crystals unused: the contract brief carries the lattice inventory and the economics — component.run costs zero inference, component.compose crystallizes for everyone after |
 | **the capability registry** | ✅ **BUILT** | a0-native capabilities.ts | the user's master-index doctrine: immutable records, trigger-enforced; LAW 1 — phantom tools refuse at registration, the registry never lies about what exists; planned-is-not-available as mechanism — no placeholder layers, ever |
 | **the entity layer** | ✅ **BUILT** | a0-native entities.ts | employees are compositions: identity + roster + role + model + folder. the roster IS the power — tools derive as the union of capabilities. hiring person-owned; the org map answers cost + verification from floor truth |
 | **fit-based assignment** | ✅ **BUILT** | a0-native fit.ts | kwant's channel-routing doctrine factory-shaped: covers count double, avoids veto, exclusivity decides, measured Wilson performance speaks — the measurement substrate's first consumer. corrections teach forward, never rerun; every assignment carries its basis in the append-only trail |
+| **the hand-back** | ✅ **BUILT** | a0-native fit.ts + tools.ts | honest incapacity beats repeated failure: a worker can hand work back once, with a witnessed reason, and is structurally excluded from the re-pick; the second hop refuses because hot-potato is not honesty |
+| **the daily spending stop** | ✅ **BUILT** | a0-native spendstop.ts | cost sovereignty as law: opt-in always, measured spend, one gate where inference starts, skips are pauses never punishments, continue-today is the person's, and crystallized deterministic work remains free by construction |
 | **the crystallization economy** | ✅ **BUILT + LIVE-PROVEN** | a0-native crystal.ts + runner.ts + tui.ts | pay once → crystallize → own → never pay again: covered work executes deterministically with ZERO inference under the same floor checks; cover assignment is person-owned; savings are measured-or-null and append-only; the scan shows where rent burns; live proof verifies the cascade end-to-end |
 
 ### genuinely future depth
