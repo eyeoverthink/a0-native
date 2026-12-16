@@ -38,6 +38,7 @@ function isTransient(t: string): boolean {
 }
 
 export type FailureClass =
+  | "waited_too_long"
   | "check_failed"
   | "bad_spec"
   | "transient"
@@ -51,6 +52,9 @@ export type FailureClass =
 
 export function classify(source: string, status: string, text: string): FailureClass {
   const t = text.toLowerCase();
+  // the honest end of patience: not the work's failure, and NEVER retried —
+  // only the person can wait longer or verify by hand
+  if (source === "wait" && status === "waited_too_long") return "waited_too_long";
   if (source === "check" && status === "failed" && (t.includes("command not found") || t.includes("exit code 127") || t.includes("is not recognized"))) return "bad_spec";
   if (source === "check" && status === "failed") return "check_failed";
   if (source === "check") return isTransient(t) ? "transient" : "bad_spec";

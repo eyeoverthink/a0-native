@@ -51,7 +51,11 @@ export function scorecard(worker: string, taskClass: string): Scorecard {
   const d = factoryDb();
   const tasks = listTasks({ limit: 500 }).filter((t) => t.owner === worker && t.task_class === taskClass);
   const verified = tasks.filter((t) => t.state === "verified");
-  const firstTry = verified.filter((t) => t.attempts === 0).length;
+  // first-try with claim-counting: attempts increments when work is claimed,
+  // so a clean first try is exactly 1 — never retried, never stalled.
+  // (the pre-claim-counting semantic was attempts === 0; the measurement is
+  // the same truth, honestly re-based)
+  const firstTry = verified.filter((t) => t.attempts <= 1).length;
   const failed = tasks.filter((t) => t.state === "failed").length;
   const working = tasks.filter((t) => t.state === "working").length;
   // false success: verified work with an open may_be_invalid flag — the system

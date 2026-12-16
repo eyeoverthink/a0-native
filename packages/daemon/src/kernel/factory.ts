@@ -14,6 +14,7 @@
 // the floor — inspectable with any sqlite tool, no hidden state.
 
 import { DatabaseSync } from "node:sqlite";
+import { recordFailure } from "./autofix.ts";
 import { mkdirSync, existsSync, readFileSync, statSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { join } from "node:path";
@@ -134,6 +135,8 @@ CREATE TABLE IF NOT EXISTS outcome_checks (
   finished_at TEXT
 );
 
+-- waiting checks: exit 75 means not-ready-yet — a third verdict state with a deadline
+-- (migration-style: ALTER guarded, because the table predates the columns)
 -- THE APPEND-ONLY LAW, enforced by the database itself
 CREATE TRIGGER IF NOT EXISTS task_events_no_update BEFORE UPDATE ON task_events
 BEGIN SELECT RAISE(ABORT, 'task_events is append-only'); END;
@@ -356,6 +359,12 @@ export function factoryDb(): DatabaseSync {
   if (!dbInstance) {
     dbInstance = new DatabaseSync(dbPath());
     dbInstance.exec(SCHEMA);
+    // waiting-check columns: guarded migration for databases created before them
+    for (const col of ["waiting_since TEXT", "next_run_at TEXT", "wait_until TEXT", "runs INTEGER NOT NULL DEFAULT 0"]) {
+      const name = col.split(" ")[0];
+      const has = dbInstance.prepare("SELECT 1 FROM pragma_table_info('outcome_checks') WHERE name = ?").get(name);
+      if (!has) dbInstance.exec(`ALTER TABLE outcome_checks ADD COLUMN ${col}`);
+    }
   }
   return dbInstance;
 }
@@ -626,7 +635,8 @@ export function evaluateVerification(taskId: string): { verdict: "verified" | "s
   const allCounting = [...counting, ...ownerChecks];
   const failed = allCounting.filter((c) => c.status === "failed" || c.status === "error");
   if (failed.length) {
-    db.prepare("UPDATE tasks SET attempts = attempts + 1 WHERE id = ?").run(taskId);
+    // attempts count at claim time — the retry ahead will count itself when
+    // claimed. incrementing here would count one retry as two
     const refreshed = getTask(taskId)!;
     if (refreshed.attempts >= refreshed.max_attempts) {
       move(taskId, "fail", "failed", "kwant", { reason: "checks failed past max_attempts", failed: failed.map((c) => c.id) });
@@ -745,11 +755,43 @@ export function runCheck(checkId: string, missionFolder: string): { status: stri
       output = `check kind '${check.kind}' is not executable by the system`;
     }
   } catch (e) {
-    status = "failed";
-    output = String((e as Error).message || e).slice(-2000);
+    // exit 75 is not failure — it is "not ready yet": the thing the check
+    // watches is real but still running elsewhere. the third verdict state.
+    const exitCode = (e as { status?: number }).status;
+    if (check.kind === "command" && exitCode === 75) {
+      status = "waiting";
+      output = String((e as { stderr?: string }).stderr || (e as Error).message || "not ready yet").slice(-2000);
+    } else {
+      status = "failed";
+      output = String((e as Error).message || e).slice(-2000);
+    }
   }
 
-  db.prepare("UPDATE outcome_checks SET status = ?, output_excerpt = ?, checked_by = 'kwant', finished_at = datetime('now') WHERE id = ?").run(status, output, checkId);
+  if (status === "waiting") {
+    // waiting costs nothing: no failure row, no autofix, no tokens — but every
+    // run still stores its output as evidence. the schedule: recheck_mins gap
+    // (default 15), wait_until deadline (default 72h) from the FIRST not-yet
+    const recheckMins = Math.min(Math.max(Number(spec.recheck_mins ?? 15), 5), 1440);
+    const waitHours = Math.min(Math.max(Number(spec.wait_hours ?? 72), 1), 336);
+    const waitingSince = check.waiting_since || new Date().toISOString().replace("T", " ").slice(0, 19);
+    const deadline = new Date(new Date(waitingSince.replace(" ", "T") + "Z").getTime() + waitHours * 3600_000);
+    const nowMs = Date.now();
+    if (nowMs >= deadline.getTime()) {
+      // past the deadline: waiting ends honestly as error — never as pass
+      status = "error";
+      output = `waited too long — deadline ${waitHours}h passed without the thing becoming ready. this is not a failure of the work; it is the honest end of patience`;
+      db.prepare("UPDATE outcome_checks SET status = 'error', output_excerpt = ?, checked_by = 'kwant', finished_at = datetime('now') WHERE id = ?").run(output, checkId);
+      recordFailure({ taskId: check.task_id, source: "wait", status: "waited_too_long", output });
+    } else {
+      const nextRun = new Date(nowMs + recheckMins * 60_000).toISOString().replace("T", " ").slice(0, 19);
+      db.prepare(
+        "UPDATE outcome_checks SET status = 'waiting', output_excerpt = ?, checked_by = 'kwant', waiting_since = ?, next_run_at = ?, wait_until = ?, runs = runs + 1, finished_at = datetime('now') WHERE id = ?",
+      ).run(output.slice(0, 2000), waitingSince, nextRun, deadline.toISOString().replace("T", " ").slice(0, 19), checkId);
+    }
+  }
+  if (status !== "waiting") {
+    db.prepare("UPDATE outcome_checks SET status = ?, output_excerpt = ?, checked_by = 'kwant', finished_at = datetime('now') WHERE id = ?").run(status, output, checkId);
+  }
   // check output IS evidence
   attachEvidence(check.task_id, {
     kind: "check_output",
@@ -901,4 +943,35 @@ export function taskDetail(taskId: string) {
     evidence: db.prepare("SELECT id, kind, label, sha256, bytes, captured_by, created_at FROM evidence WHERE task_id = ? ORDER BY created_at").all(taskId),
     events: db.prepare("SELECT kind, actor, from_state, to_state, detail, created_at FROM task_events WHERE task_id = ? ORDER BY id").all(taskId),
   };
+}
+
+// ———————————————————————————— waiting rechecks ————————————————————————————
+// the tick re-runs due waiting checks — one at a time, only while the task is
+// in review. waiting costs nothing: no failure rows, no autofix attempts, no
+// tokens — but every run stores its output as evidence, exactly like the first.
+
+export function recheckWaitingChecks(missionFolderFor: (taskId: string) => string, limit = 8): { rechecked: number; expired: number } {
+  const db = factoryDb();
+  const due = db
+    .prepare(
+      `SELECT oc.id, oc.task_id FROM outcome_checks oc
+       JOIN tasks t ON t.id = oc.task_id
+       WHERE oc.status = 'waiting' AND oc.next_run_at <= datetime('now') AND t.state = 'review'
+       ORDER BY oc.next_run_at LIMIT ?`,
+    )
+    .all(limit) as { id: string; task_id: string }[];
+  let rechecked = 0;
+  let expired = 0;
+  for (const row of due) {
+    try {
+      const before = db.prepare("SELECT status FROM outcome_checks WHERE id = ?").get(row.id) as any;
+      runCheck(row.id, missionFolderFor(row.task_id));
+      const after = db.prepare("SELECT status FROM outcome_checks WHERE id = ?").get(row.id) as any;
+      rechecked++;
+      if (before.status === "waiting" && after.status === "error") expired++;
+    } catch {
+      // a recheck error is honest evidence inside runCheck already — the tick never crashes
+    }
+  }
+  return { rechecked, expired };
 }

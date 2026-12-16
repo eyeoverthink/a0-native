@@ -526,6 +526,17 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
     const executeJob = async (job: CronJob) => {
       return runLoop(job.task, [], loopConfig(job.tier || "ask", job.projectRoot || process.cwd(), undefined, job.profile));
     };
+    // waiting rechecks: due not-ready-yet checks run again — costing nothing,
+    // on schedule, one honest run at a time
+    setInterval(async () => {
+      try {
+        const { recheckWaitingChecks } = await import("./kernel/factory.ts");
+        const result = recheckWaitingChecks(() => process.cwd());
+        if (result.rechecked) console.log(`  waiting: ${result.rechecked} check(s) rechecked${result.expired ? `, ${result.expired} ran out of patience honestly` : ""}`);
+      } catch {
+        /* the tick never crashes the daemon */
+      }
+    }, 60_000);
     // the goal heartbeat: keep-this-true objectives re-verify on schedule.
     // file-based checks execute through the same lawed machinery as everything
     // else — a goal is a check that never stops mattering
