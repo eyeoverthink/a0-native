@@ -64,6 +64,13 @@ async function runLoopInner(userMessage: string, history: ChatMessage[], cfg: Lo
     { role: "system", content: cfg.systemPrompt },
     ...history,
     { role: "user", content: userMessage },
+    // the step budget is physics the worker cannot see unless told — and a
+    // worker who cannot see its rope cannot plan within it. stated once,
+    // system-side, like the retry diagnostics: the situation, honestly
+    {
+      role: "system",
+      content: `the step budget: this turn allows ${maxSteps} tool-using steps in total, then it ends — finished or not. plan the whole turn before spending the first step: read what you need, write outputs EARLY, verify once, report. wandering spends the rope; the work is what counts.`,
+    },
   ];
 
   const { tools, refreshBridgedTools } = await import("./tools.ts");
@@ -129,6 +136,15 @@ async function runLoopInner(userMessage: string, history: ChatMessage[], cfg: Lo
   while (steps < maxSteps) {
     compactMessages();
     steps++;
+    // the rope-shortening warning: a worker deep in exploration cannot feel
+    // the budget end approaching. when three steps remain the loop says so —
+    // once, plainly — because finishing within the rope is the work
+    if (maxSteps - steps === 3 && !messages.some((m) => m.content?.includes("the rope is short"))) {
+      messages.push({
+        role: "system",
+        content: `the rope is short: 3 tool-steps remain in this turn. if outputs are unwritten, write them NOW — a partial artifact honestly reported beats a perfect plan that never landed. finish.`,
+      });
+    }
     let result;
     const thinkStep = stepStart(actKey, "thinking", steps === 1 ? "Thinking" : `Thinking (step ${steps})`);
     try {

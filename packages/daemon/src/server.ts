@@ -1211,6 +1211,12 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
           const resolved = resolveEntityTools(workerId);
           const entity = resolved.entity;
           const config = loopConfig("project_auto", ws, undefined, entity?.profile || undefined, workerId, taskId);
+          // the floor turn is the unit of AUTONOMOUS work — nobody watches
+          // each step, and the whole task must complete inside it: read the
+          // inputs, ask what must be asked, write the outputs, verify them.
+          // the interactive default of 8 was tuned for conversation; floor
+          // work gets double rope, still bounded — autonomy is not infinity
+          config.maxSteps = 16;
           if (entity) {
             // the roster governs POWERS; working conditions (floor speech,
             // confined fs) union in at the derivation layer — entities.ts
