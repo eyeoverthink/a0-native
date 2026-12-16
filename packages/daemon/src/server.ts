@@ -12,6 +12,7 @@ import { spawnSubagent } from "./kernel/subagent.ts";
 import type { ChatMessage } from "./kernel/router.ts";
 import type { Tier } from "./kernel/permissions.ts";
 import { composeSystemPrompt } from "./kernel/profiles.ts";
+import { tick as cronTick, loadJobs as cronJobs, type CronJob } from "./kernel/cron.ts";
 
 const PORT = Number(process.env.A0_PORT || 7777);
 const HOST = "127.0.0.1"; // loopback — doctrine, not default
@@ -175,6 +176,9 @@ export function createDaemon() {
         const result = await spawnSubagent(task, loopConfig(tier, String(body.projectRoot || process.cwd())));
         return sendJson(res, 200, { ok: true, ...result });
       }
+      if (url.pathname === "/cron" && req.method === "GET") {
+        return sendJson(res, 200, { ok: true, jobs: cronJobs() });
+      }
       return sendJson(res, 404, { ok: false, error: `no route for ${req.method} ${url.pathname}` });
     } catch (e) {
       return sendJson(res, 500, { ok: false, error: String(e.message || e).slice(0, 300) });
@@ -188,5 +192,19 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
     console.log(`a0-native daemon listening on http://${HOST}:${PORT}`);
     console.log(`  main model: ${cfg.mainModel} | utility: ${cfg.utilityModel}`);
     console.log(`  loopback only — the daemon hears nobody but this machine`);
+    // the cron heartbeat: unattended does not mean ungoverned. jobs run through
+    // the same loop, the same gate, the same laws — irreversibles will await an
+    // operator who may not be watching, and time out refused. that is correct.
+    const executeJob = async (job: CronJob) => {
+      return runLoop(job.task, [], loopConfig(job.tier || "ask", job.projectRoot || process.cwd(), undefined, job.profile));
+    };
+    setInterval(() => {
+      cronTick(executeJob).then(({ fired, errors }) => {
+        for (const id of fired) console.log(`  cron: fired ${id} — evidence in ~/.agent/cron-runs/`);
+        for (const e of errors) console.log(`  cron: ${e.job} errored honestly: ${e.error}`);
+      }).catch(() => {});
+    }, 30_000);
+    const jobs = cronJobs();
+    if (jobs.length) console.log(`  cron: ${jobs.filter((j) => j.enabled).length} enabled jobs watching`);
   });
 }
