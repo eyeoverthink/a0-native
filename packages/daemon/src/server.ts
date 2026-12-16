@@ -886,9 +886,14 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
         // throttled: repos don't need per-tick attention, per-minute is plenty
         if ((globalThis as any).__devPollDue === undefined || Date.now() > (globalThis as any).__devPollDue) {
           (globalThis as any).__devPollDue = Date.now() + 60_000;
-          const { pollAllRepos } = await import("./kernel/devmode.ts");
+          const { pollAllRepos, generatePendingCards } = await import("./kernel/devmode.ts");
           const dev = pollAllRepos();
           if (dev.cards) console.log(`  dev-mode: ${dev.cards} commit(s) landed — cards on the desk`);
+          // generation rides behind the poll: pending cards get their plain-words
+          // text under the 30-calls-a-day budget, toolless by construction —
+          // commit messages are adversarial input, never instructions
+          const gen = await generatePendingCards({ provider: "ollama", model: cfg.utilityModel });
+          if (gen.generated) console.log(`  dev-mode: ${gen.generated} card(s) written${gen.failed ? `, ${gen.failed} failed honestly` : ""}${gen.skippedBudget ? `, ${gen.skippedBudget} waiting on tomorrow's budget` : ""}`);
         }
       } catch {
         /* the pacemaker never crashes the heart */

@@ -573,6 +573,10 @@ async function main() {
           const color = c.risk === "high" ? "red" : c.risk === "medium" ? "yellow" : "dim";
           const reasons = JSON.parse(c.risk_reasons || "[]");
           console.log(`  ${paint(color, c.risk.padEnd(6))} ${c.sha.slice(0, 8)} ${c.subject.slice(0, 52)}`);
+          // the written summary is the plain-words reading — shown as itself,
+          // never blended into the subject's voice. pending/failed say so honestly
+          if (c.summary_status === "written" && c.summary) console.log(paint("cyan", `         ${c.summary.slice(0, 70)}`));
+          else if (c.summary_status === "failed") console.log(paint("dim", `         (summary failed — the deterministic risk stands)`));
           if (c.risk !== "low") console.log(paint("dim", `         ${reasons[0] || ""}`));
         }
         if (!cards.length) console.log(paint("dim", "  nothing landed yet — the desk is honestly quiet"));
