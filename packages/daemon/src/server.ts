@@ -250,6 +250,36 @@ export function createDaemon() {
           return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
         }
       }
+      // the C-level: divisions, mission planning, draft-commit, reports.
+      // executives plan — only the person commits.
+      if (url.pathname === "/factory/divisions" && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        if (!body.name || !body.executive) return sendJson(res, 400, { ok: false, error: "name and executive required" });
+        const { createDivision } = await import("./kernel/executive.ts");
+        const id = createDivision(String(body.name), String(body.goal || ""), String(body.executive));
+        return sendJson(res, 200, { ok: true, divisionId: id });
+      }
+      const divisionPlanMatch = url.pathname.match(/^\/factory\/divisions\/([\w-]+)\/plan$/);
+      if (divisionPlanMatch && req.method === "POST") {
+        const { runExecutiveCycle } = await import("./kernel/executive.ts");
+        const executor = async (prompt: string, ws: string) => {
+          const result = await runLoop(prompt, [], loopConfig("project_auto", ws));
+          return { reply: result.reply, steps: result.steps };
+        };
+        const result = await runExecutiveCycle(divisionPlanMatch[1], executor);
+        return sendJson(res, 200, { ok: true, ...result });
+      }
+      const divisionReportMatch = url.pathname.match(/^\/factory\/divisions\/([\w-]+)\/report$/);
+      if (divisionReportMatch && req.method === "GET") {
+        const { divisionReport } = await import("./kernel/executive.ts");
+        return sendJson(res, 200, { ok: true, report: divisionReport(divisionReportMatch[1]) });
+      }
+      const missionActivateMatch = url.pathname.match(/^\/factory\/missions\/([\w-]+)\/activate$/);
+      if (missionActivateMatch && req.method === "POST") {
+        const { activateMission } = await import("./kernel/executive.ts");
+        const result = activateMission(missionActivateMatch[1], "person");
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
       // drift: truth has a shelf life. flags never move state — only the
       // person declares truth restored, and redo forks forward.
       if (url.pathname === "/factory/drift/scan" && req.method === "POST") {
