@@ -143,7 +143,7 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 ## 5. What exists vs what must be built — the honest gap map
 
-*Updated through the operator-surface sessions — every pillar below is REAL, law-tested, most live-proven. 490/490 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live, repeatedly. The factory is running machinery, not a direction.*
+*Updated through the operator-surface sessions — every pillar below is REAL, law-tested, most live-proven. 512/512 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live, repeatedly. The factory is running machinery, not a direction.*
 
 | factory element | exists today | where | status |
 |---|---|---|---|
