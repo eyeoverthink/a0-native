@@ -244,6 +244,8 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 *so no session re-litigates what is already harvested. status as of the capstone batch (617/617 laws).*
 
+*capstone-earned since: the coherence law (checks the contract never names are traps — incoherent plans get one bounded correction pass, then refuse), workspace physics in the executive brief, the step budget made visible to workers (floor rope 2× conversational, stated at turn start, warned at three-remaining), terminal handbacks, context bounded by construction.*
+
 | source | what it held | status |
 |---|---|---|
 | **kwant (mission-control abstraction)** | the floor itself: state machine, verification-is-execution, outcome checks, spending stop, fit/corrections, hand-back, questions, drift, autofix, lessons, checkpoints | ✅ extracted, law-tested, live-proven — the floor IS this |
