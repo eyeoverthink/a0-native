@@ -143,7 +143,7 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 ## 5. What exists vs what must be built — the honest gap map
 
-*Updated through the operator-surface sessions — every pillar below is REAL, law-tested, most live-proven. 410/410 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live, repeatedly. The factory is running machinery, not a direction.*
+*Updated through the operator-surface sessions — every pillar below is REAL, law-tested, most live-proven. 482/482 tests at last full-suite verification. THE FACTORY RUNS UNPUMPED: work posted through the API is picked up, worked by the real model, and verified by execution with nobody touching anything — proven live, repeatedly. The factory is running machinery, not a direction.*
 
 | factory element | exists today | where | status |
 |---|---|---|---|
@@ -202,10 +202,15 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 | **pinned-shell components** | ✅ **BUILT** | a0-native components.ts | process capability enters the component world: the pinning IS the closure — hash-verified commands, input never interpolates, irreversibles can't pin FOR ANYONE, model-free workflows compose real process output |
 | **the production floor** | ✅ **VERIFIED PRESENT** | a0-native shellrisk.ts | kwant's seven kinds proven carding at full_agency — the floor holds structurally, unconditional, stronger than kwant's dev-mode scoping |
 | **dev-mode v1** | ✅ **BUILT** | a0-native devmode.ts | the landed-cards core: repos watched read-only, one card per commit EXACTLY ONCE, deterministic risk with stated reasons, release notes by git ancestry, person-owned reads-included, errors local and honest |
+| **letters (camera-to-completed)** | ✅ **BUILT** | a0-native letters.ts | quote-backed extraction as law — cite.rs applied to documents; uncertainty forces unconfirmed; privacy test-verified (no letter word ever logs); delete removes everything; restart admits itself |
+| **live activity** | ✅ **BUILT** | a0-native liveactivity.ts | the operator watches work AS it happens — declined is not failed ("you said no; nothing ran"), the crash law ends open steps, redaction at write-time, ephemeral truth |
+| **bot actions** | ✅ **BUILT** | a0-native botactions.ts | the workforce changes the system: applied-immediately with before/after register, undo is person-only and STACK-ORDERED, the turn cap is ten, secrets never actionable, outcome fields untouchable |
+| **the generation layer** | ✅ **BUILT** | a0-native devmode.ts | model-written card text under the 30-calls/day honesty budget — commit messages are adversarial input, toolless by construction, failure keeps deterministic parts |
+| **reactions + persistent chat** | ✅ **BUILT** | a0-native messages.ts | kwant's feel doctrine whole: a 👍 on a question answers it, NEVER approves (structural), told-exactly-once feedback, frame neutralization against quote injection |
 
 ### genuinely future depth
 
-- **dev-mode depth** — v1 landed-cards core DONE; remaining: PR review machinery (needs the reviewer pipeline), GitHub posting (needs the forge connection), CI checks, backup commands, model-written card summaries
+- **dev-mode depth** — landed cards + model-written summaries DONE (under the honesty budget); remaining: PR review machinery (needs the reviewer pipeline), GitHub posting (needs the forge connection), CI checks, backup commands
 - **frontend surfaces** — kwant's web UI is a product in itself; the TUI decision surface covers the operator loop honestly for now
 - **bot-browser** — full browser automation; web.fetch covers citation-grade reading, not interaction
 - **life-sources** — home-assistant et al; niche until an operator needs it
