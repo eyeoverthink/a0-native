@@ -194,6 +194,7 @@ export async function runLoop(userMessage: string, history: ChatMessage[], cfg: 
         // out-of-scope reads are outside text. in-scope reads and writes of
         // our own artifacts do not taint.
         if (tool.name === "shell.exec") tainted = true;
+        if (tool.name === "web.fetch") tainted = true; // the world's words are outside text — always, no exceptions
         if (tool.name === "fs.read" && targetPath && !inScope) tainted = true;
         toolExecutions.push({ tool: tool.name, ok: true, ms: Date.now() - tExec, effect: tool.effect });
         messages.push({ role: "tool", content: JSON.stringify(output).slice(0, 6000), tool_call_id: call.id });
