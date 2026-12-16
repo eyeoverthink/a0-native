@@ -15,7 +15,7 @@
 // 5. the lead cannot verify either: management review is evidence for the
 //    floor's checks, never a replacement — the independence law still holds
 
-import { factoryDb, createTask, getTask, promoteIfReady, claimTask, submitReview, attachEvidence, runCheck, evaluateVerification, addCheck, type Task, type LoopExecutor } from "./factory.ts";
+import { factoryDb, createTask, getTask, promoteIfReady, claimTask, submitReview, attachEvidence, runCheck, evaluateVerification, addCheck, releaseClaim, type Task, type LoopExecutor } from "./factory.ts";
 import { randomUUID } from "node:crypto";
 
 export interface Delegation {
@@ -225,4 +225,53 @@ export async function runDelegationCycle(
     carries,
     reason: verdict.reason,
   };
+}
+
+// ———————————————————————— restart reconciliation ————————————————————————
+// kwant doctrine: a restart is a KNOWABLE event — work in flight when the
+// process died is interrupted NOW, not after the lease slowly times out.
+// the laws:
+//   1. working-at-startup is zombie BY DEFINITION — the process that held
+//      the claim no longer exists. reconciling immediately is not
+//      impatience; it is the truth said on time
+//   2. interruptions COUNT — carry_count increments feed MAX_CARRY, so a
+//      crash-looping task fails honestly instead of resurrecting forever
+//   3. needs_you and review are NOT zombies — waiting on the person and
+//      awaiting checks both survive restarts legitimately
+//   4. the sweep ledgers everything — a restart that silently rearranged
+//      the floor would be a lie by omission
+
+export interface Reconciliation {
+  workingTasks: number;
+  delegationsInterrupted: number;
+  details: string[];
+}
+
+export function reconcileOnStartup(): Reconciliation {
+  const db = factoryDb();
+  const details: string[] = [];
+  // tasks in working: the process holding them is gone — this process just
+  // started. release every live claim as interrupted-at-restart; the lease
+  // machinery's semantics (attempts counted at claim) already hold
+  const working = db.prepare("SELECT id, owner FROM tasks WHERE state = 'working'").all() as { id: string; owner: string }[];
+  for (const t of working) {
+    const live = db.prepare("SELECT 1 FROM agent_claims WHERE task_id = ? AND released_at IS NULL").get(t.id);
+    if (!live) continue; // no live claim — already orphaned honestly, the settlement machinery owns it
+    releaseClaim(t.id, "interrupted_at_restart");
+    db.prepare("INSERT INTO task_events (task_id, kind, actor, detail, created_at) VALUES (?, 'restart_interrupted', 'kwant', ?, datetime('now'))").run(
+      t.id,
+      JSON.stringify({ owner: t.owner, note: "the process holding this work died — interrupted now, not after a slow timeout" }),
+    );
+    details.push(`${t.id.slice(0, 8)}: working → interrupted (owner ${t.owner})`);
+  }
+  // delegations in flight: interrupted honestly, carry_count feeding MAX_CARRY
+  const inflight = db.prepare("SELECT id, task_id, carry_count FROM delegations WHERE status IN ('running','queued')").all() as { id: string; task_id: string; carry_count: number }[];
+  for (const d of inflight) {
+    db.prepare("UPDATE delegations SET status = 'interrupted', carry_count = carry_count + 1, finished_at = datetime('now') WHERE id = ?").run(d.id);
+    details.push(`delegation ${d.id.slice(0, 8)}: interrupted at restart (carry ${d.carry_count + 1})`);
+  }
+  if (working.length || inflight.length) {
+    details.unshift(`restart reconciliation: ${working.length} working task(s), ${inflight.length} delegation(s) — the truth said on time`);
+  }
+  return { workingTasks: working.length, delegationsInterrupted: inflight.length, details };
 }

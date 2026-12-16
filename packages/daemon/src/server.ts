@@ -4,6 +4,7 @@
 // owns sessions, the agent loop, approval routing, and subagent spawning.
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { reconcileOnStartup } from "./kernel/management.ts";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -659,6 +660,17 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
     console.log(`a0-native daemon listening on http://${HOST}:${PORT}`);
     console.log(`  main model: ${cfg.mainModel} | utility: ${cfg.utilityModel}`);
     console.log(`  loopback only — the daemon hears nobody but this machine`);
+    // restart reconciliation, BEFORE any heartbeat fires: work in flight when
+    // the process died is interrupted NOW — the truth said on time, not after
+    // a slow lease timeout. then the floor is honest and the heart can beat
+    try {
+      const recon = reconcileOnStartup();
+      if (recon.workingTasks || recon.delegationsInterrupted) {
+        console.log(`  restart reconciliation: ${recon.workingTasks} working, ${recon.delegationsInterrupted} delegation(s) interrupted — the truth said on time`);
+      }
+    } catch {
+      /* reconciliation failing never stops the daemon — the lease machinery is the honest backstop */
+    }
     // the cron heartbeat: unattended does not mean ungoverned. jobs run through
     // the same loop, the same gate, the same laws — irreversibles will await an
     // operator who may not be watching, and time out refused. that is correct.
