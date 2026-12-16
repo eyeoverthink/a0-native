@@ -459,6 +459,12 @@ export function factoryDb(): DatabaseSync {
       const has = dbInstance.prepare("SELECT 1 FROM pragma_table_info('facts') WHERE name = ?").get(name);
       if (!has) dbInstance.exec(`ALTER TABLE facts ADD COLUMN ${col}`);
     }
+    // tasks gain workspace: mission folders are first-class isolation. null
+    // means the daemon root — the honest default for standalone work
+    {
+      const has = dbInstance.prepare("SELECT 1 FROM pragma_table_info('tasks') WHERE name = 'workspace'").get();
+      if (!has) dbInstance.exec("ALTER TABLE tasks ADD COLUMN workspace TEXT");
+    }
   }
   return dbInstance;
 }
@@ -501,6 +507,7 @@ export interface Task {
   priority: number;
   owner: string | null;
   suggested_owner: string | null;
+  workspace?: string | null;
   task_class: string;
   budget_tokens: number;
   spent_tokens: number;
@@ -539,12 +546,13 @@ export function createTask(input: {
   sourceKind?: string;
   sourceId?: string;
   dependsOn?: string[];
+  workspace?: string;
 }): Task {
   const db = factoryDb();
   const id = randomUUID();
   db.prepare(
-    `INSERT INTO tasks (id, mission_id, title, acceptance, state, priority, suggested_owner, task_class, max_attempts, budget_tokens, source_kind, source_id, created_by)
-     VALUES (?,?,?,?, 'backlog', ?,?,?,?,?,?,?,?)`,
+    `INSERT INTO tasks (id, mission_id, title, acceptance, state, priority, suggested_owner, task_class, max_attempts, budget_tokens, source_kind, source_id, created_by, workspace)
+     VALUES (?,?,?,?, 'backlog', ?,?,?,?,?,?,?,?,?)`,
   ).run(
     id,
     input.missionId ?? null,
@@ -558,6 +566,7 @@ export function createTask(input: {
     input.sourceKind ?? "person",
     input.sourceId ?? null,
     input.createdBy,
+    input.workspace ?? null,
   );
   for (const dep of input.dependsOn ?? []) {
     db.prepare("INSERT INTO task_dependencies (task_id, depends_on_id) VALUES (?,?)").run(id, dep);

@@ -89,7 +89,9 @@ export async function runnerTick(
     // the tick itself never awaits the work: it is a pacemaker, not a worker
     void (async () => {
       try {
-        await runTaskCycle(task.id, workerId, workspaceFor(task), (prompt, ws) => executor(prompt, ws, workerId));
+        // the mission folder wins; the caller's default only fills the void —
+        // work lands in its own folder, never loose where it doesn't belong
+        await runTaskCycle(task.id, workerId, task.workspace || workspaceFor(task), (prompt, ws) => executor(prompt, ws, workerId));
       } catch (error) {
         // the cycle failing is honest work-product failure — but the tick
         // machinery itself must never die. caught, counted, moving on

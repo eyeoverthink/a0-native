@@ -1,3 +1,4 @@
 node_modules/
 .runtime/
 *.log
+.agent-missions/

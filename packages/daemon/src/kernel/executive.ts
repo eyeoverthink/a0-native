@@ -18,6 +18,8 @@ import { factoryDb, createTask, getTask, listTasks, type Task, type LoopExecutor
 import { scorecard, currentLevel } from "./trust.ts";
 import { openFlags } from "./drift.ts";
 import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 
 // the schema lives in factory.ts — one floor, one schema, initialized once.
 function db() {
@@ -49,11 +51,21 @@ export function activateMission(id: string, actor: string): { ok: boolean; reaso
   if (!mission) return { ok: false, reason: "no such mission" };
   if (mission.status !== "draft") return { ok: false, reason: `mission is ${mission.status}, not draft` };
   db().prepare("UPDATE missions SET status = 'active', approved_at = datetime('now'), approved_by = 'person' WHERE id = ?").run(id);
+  // the mission folder: activation materializes the workspace — first-class
+  // isolation, exactly as kwant's doctrine. the mission's work lands in its
+  // own folder, never loose in the daemon root
+  const missionFolder = join(process.cwd(), ".agent-missions", id);
+  try {
+    mkdirSync(missionFolder, { recursive: true });
+  } catch {
+    /* the folder existing already is not a failure — the mission is still honest */
+  }
   // the person's commit covers the mission's planned checks — approval by
   // activation, exactly as kwant's mission-approval doctrine
   const missionTasks = db().prepare("SELECT id FROM tasks WHERE mission_id = ?").all(id) as { id: string }[];
   for (const t of missionTasks) {
     db().prepare("UPDATE outcome_checks SET approved = 1, approved_by = 'mission', status = 'pending' WHERE task_id = ? AND approved = 0").run(t.id);
+    db().prepare("UPDATE tasks SET workspace = ? WHERE id = ? AND workspace IS NULL").run(missionFolder, t.id);
   }
   // work may FLOW: activation promotes the mission's unblocked tasks to ready.
   // a committed mission whose tasks sit in backlog is paper commitment —
