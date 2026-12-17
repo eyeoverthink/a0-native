@@ -64,6 +64,7 @@ import { phiConstants, phiObserverSynergy, phiTrustGate, dreamNrem, dreamRem, dr
 import { presetTable, presetLookup, presetComposeStyle } from "./productionpresets.ts";
 import { forgeMediaBlueprint, forgeCodePack, forgeSlugToken } from "./forgecompilers.ts";
 import { thinkApplyOperators, thinkEvaluateGoal, thinkRunLoop, thinkDefaults } from "./thinkloop.ts";
+import { chainResolveStageSlots, chainResolveReviewers, chainResolveSpecialists, chainModeDomain, chainCompileStage } from "./chainengine.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -357,6 +358,11 @@ const OPERATIONS = new Set([
   "think-evaluate-goal", // verification goal evaluation
   "think-run-loop", // the regression-gated self-repair loop
   "think-defaults",
+  "chain-resolve-stage-slots", // slot resolution algebra
+  "chain-resolve-reviewers", // jev reviewer panel resolution
+  "chain-resolve-specialists", // specialist resolution
+  "chain-mode-domain", // mode → skill domain
+  "chain-compile-stage",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1571,6 +1577,26 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = thinkDefaults(input);
       break;
     }
+    case "chain-resolve-stage-slots": {
+      output = chainResolveStageSlots(input);
+      break;
+    }
+    case "chain-resolve-reviewers": {
+      output = chainResolveReviewers(input);
+      break;
+    }
+    case "chain-resolve-specialists": {
+      output = chainResolveSpecialists(input);
+      break;
+    }
+    case "chain-mode-domain": {
+      output = chainModeDomain(input);
+      break;
+    }
+    case "chain-compile-stage": {
+      output = chainCompileStage(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2199,6 +2225,11 @@ export function seedComponents(): { seeded: number } {
     ["think.evaluate-goal", { schema: "factory.component/1", input: "object", output: "object", operation: "think-evaluate-goal", description: "verification goal arithmetic" }],
     ["think.run-loop", { schema: "factory.component/1", input: "object", output: "object", operation: "think-run-loop", description: "the regression-gated self-repair loop — commit only at zero regression" }],
     ["think.defaults", { schema: "factory.component/1", input: "object", output: "object", operation: "think-defaults", description: "the default operator table and verified goal suite" }],
+    ["chain.resolve-stage-slots", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-resolve-stage-slots", description: "slot resolution algebra — domain-exact, core-fallback, override-aware" }],
+    ["chain.resolve-reviewers", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-resolve-reviewers", description: "jev reviewer panel — the fallback verifier trio when empty" }],
+    ["chain.resolve-specialists", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-resolve-specialists", description: "specialist resolution with dedup" }],
+    ["chain.mode-domain", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-mode-domain", description: "mode → skill domain arithmetic" }],
+    ["chain.compile-stage", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-compile-stage", description: "the deterministic fallback stage compiler — rigorous output with no model at all" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

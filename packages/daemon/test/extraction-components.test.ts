@@ -1654,3 +1654,44 @@ test("think goal evaluation — expect_includes and expect_not_includes both bin
   const failNot = executeComponent(c(), { goal: { id: "G", name: "t", input: "hello", expect_not_includes: "ell" } }) as any;
   assert.equal(failNot.passed, false, "forbidden content fails the goal");
 });
+
+
+test("chain slot resolution — domain-exact beats core beats any, override wins all", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "chain-resolve-stage-slots", description: "" }) as any;
+  const slots = [
+    { id: 1, name: "AnyArch", role: "Architect", domain: "agentic", slot_code: "A-01" },
+    { id: 2, name: "CoreArch", role: "Architect", domain: "core", slot_code: "C-01" },
+    { id: 3, name: "SoftArch", role: "Architect", domain: "software", slot_code: "S-01" },
+  ];
+  const out = executeComponent(c(), { slots, mode: "software" }) as any;
+  assert.equal(out.slots.Architect.name, "SoftArch", "domain-exact wins");
+  const empty = executeComponent(c(), { slots: [], mode: "media" }) as any;
+  assert.ok(empty.slots.Critic.slot_code.startsWith("FALLBACK"), "empty slots still yield a working panel — the chain never stalls");
+  const over = executeComponent(c(), { slots, mode: "software", overrides: { Architect: "CoreArch" } }) as any;
+  assert.equal(over.slots.Architect.name, "CoreArch", "named override beats domain preference");
+});
+
+test("chain reviewer fallback — the JEV trio when no reviewers exist", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "chain-resolve-reviewers", description: "" }) as any;
+  const out = executeComponent(c(), { slots: [], mode: "software" }) as any;
+  assert.equal(out.reviewers.length, 3);
+  assert.ok(out.reviewers.some((r: any) => r.name === "JEV-Formal-Verifier"), "the formal verifier sits on the fallback panel");
+  assert.ok(out.reviewers.some((r: any) => r.system_prompt.includes("never-drop")), "the safety sentinel audits never-drop preservation");
+});
+
+test("chain compile-stage — the critic compiles never-drop warnings without any model", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "chain-compile-stage", description: "" }) as any;
+  const critic = executeComponent(c(), { role: "Critic", prompt: "build a cache layer", priorStages: [{ role: "Architect" }], accumulatedLedger: [], skills: [] }) as any;
+  assert.equal(critic.ledger_entries[0].never_drop, true, "the critic's warning is never-drop by construction");
+  assert.ok(critic.ledger_entries[0].content.includes("NEVER-DROP WARNING"), "the warning is explicit");
+  const a = executeComponent(c(), { role: "Architect", prompt: "same prompt", priorStages: [], accumulatedLedger: [], skills: [] }) as any;
+  const b = executeComponent(c(), { role: "Architect", prompt: "same prompt", priorStages: [], accumulatedLedger: [], skills: [] }) as any;
+  assert.deepEqual(a, b, "stage compilation is deterministic");
+});
+
+test("chain mode-domain — the mapping arithmetic", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "chain-mode-domain", description: "" }) as any;
+  assert.equal((executeComponent(c(), { mode: "software" }) as any).domain, "code");
+  assert.equal((executeComponent(c(), { mode: "media" }) as any).domain, "media");
+  assert.equal((executeComponent(c(), { mode: "anything-else" }) as any).domain, "agentic");
+});
