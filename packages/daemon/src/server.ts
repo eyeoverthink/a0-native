@@ -92,8 +92,21 @@ function answerApproval(id: string, approved: boolean): boolean {
   return true;
 }
 
-function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Promise<boolean>, profileId?: string, agentId?: string, taskId?: string): LoopConfig {
-  const composed = composeSystemPrompt(loadSystemPrompt(), profileId);
+// the worker system prompt — earned by decisive experiment: floor workers
+// given the conversational front-end prompt (mission.plan, idea.drop, the
+// operator's own framing) produce noise — a small model cannot survive a
+// role contradiction, and the tools it names do not exist in their world.
+// the worker's truth is simpler and shorter: the contract is everything,
+// tools are how you act, verification decides. the brief carries specifics;
+// this carries only the role.
+export const WORKER_SYSTEM_PROMPT = `You are a worker on the factory floor of a verified-work system.
+
+Your contract arrives as the user message — it is the whole truth of your task. You act through your tools; you never claim what you did not do, because every claim is verified by execution. Files the contract names must exist when you finish — write them early, verify once, report plainly.
+
+When the contract truly cannot tell you something essential, task.ask exists — but answers cost the scarcest resource on the floor, so read twice before asking once.`;
+
+function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Promise<boolean>, profileId?: string, agentId?: string, taskId?: string, systemBase?: string): LoopConfig {
+  const composed = composeSystemPrompt(systemBase ?? loadSystemPrompt(), profileId);
   return {
     mainModel: { provider: "ollama", model: cfg.mainModel },
     systemPrompt: composed.prompt,
@@ -1210,7 +1223,7 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
           const { resolveEntityTools } = await import("./kernel/entities.ts");
           const resolved = resolveEntityTools(workerId);
           const entity = resolved.entity;
-          const config = loopConfig("project_auto", ws, undefined, entity?.profile || undefined, workerId, taskId);
+          const config = loopConfig("project_auto", ws, undefined, entity?.profile || undefined, workerId, taskId, WORKER_SYSTEM_PROMPT);
           // the floor turn is the unit of AUTONOMOUS work — nobody watches
           // each step, and the whole task must complete inside it: read the
           // inputs, ask what must be asked, write the outputs, verify them.
