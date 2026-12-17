@@ -78,6 +78,17 @@ const OPERATIONS = new Set([
   "sha256-hash", // hex digest of the utf8 input — the lattice's own primitive
   "base64-encode", // utf8 string → base64
   "base64-decode", // base64 → utf8 string — invalid input throws honestly
+  // ——— the film production line: fraymus-studio filmmakers.js, the user's
+  // own multi-agent crew, its draft pipeline pure deterministic local rules.
+  // each role is a component; the chain IS the production line. state
+  // accumulates in the carried object — shots enrich role by role, exactly
+  // as the original's produce() loop composes them ———
+  "film-parse", // script text in state → beats extracted, cast validated
+  "film-direct", // beats → kind/theme/title per shot (the Director role)
+  "film-costume", // → mood/gaze/intensity/agent per shot (the Character role)
+  "film-camera", // → camera values per shot (the Cinematographer role)
+  "film-grade", // → grade/vignette per shot (the Rendering role)
+  "film-edit", // → the edit decision list (the Editor role)
 ]);
 
 export function typeOf(value: unknown): string {
@@ -473,6 +484,140 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = Buffer.from(raw.replace(/\s/g, ""), "base64").toString("utf8");
       break;
     }
+    // ——— the film production line ————————————————————————————————
+    // ported verbatim from fraymus-studio/src/filmmakers.js. every role is a
+    // deterministic transform over the carried state; the LLM augmentation
+    // of the original is exogenous — the floor may refine drafts, the
+    // component owns the deterministic truth. the seeded rng is verbatim
+    // FNV-1a + LCG from art.js — reproducibility is the point.
+    case "film-parse":
+    case "film-direct":
+    case "film-costume":
+    case "film-camera":
+    case "film-grade":
+    case "film-edit": {
+      const state = (input && typeof input === "object" && !Array.isArray(input) ? { ...(input as Record<string, any>) } : {}) as Record<string, any>;
+      const crew = Array.isArray(state.crew) && state.crew.length ? state.crew : [{ name: "Echo", style: 0 }, { name: "Vega", style: 1 }, { name: "Rook", style: 2 }, { name: "Lyra", style: 3 }, { name: "Puck", style: 4 }];
+      const alt = Boolean(state.alt);
+      const filmFail = (msg: string): never => { throw Error(msg); };
+      const bound = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
+      const field = (v: any, a: number, b: number) => {
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < a || n > b) filmFail(`value out of bounds [${a},${b}]`);
+        return n;
+      };
+      const fnvRng = (seedStr: string) => {
+        let n = 2166136261;
+        for (const a of String(seedStr)) n = Math.imul(n ^ a.charCodeAt(0), 16777619);
+        return () => ((n = (Math.imul(1664525, n) + 1013904223) | 0) >>> 0) / 4294967296;
+      };
+
+      if (spec.operation === "film-parse") {
+        // verbatim: 1–8 lines, 300 chars each; @Name routing validates cast
+        const script = String(state.script ?? input ?? "");
+        const lines = script.split(/\r?\n/).map((t: string) => t.trim()).filter(Boolean);
+        if (!lines.length || lines.length > 8 || lines.some((t: string) => t.length > 300)) filmFail("Write 1–8 lines, each up to 300 characters.");
+        state.beats = lines.map((line: string) => {
+          const m = line.match(/^@([^:]+):\s*(.*)$/);
+          const name = m?.[1].trim().toLowerCase();
+          const host = name === "host";
+          const cast = host || !m ? null : crew.findIndex((a: any) => String(a.name).toLowerCase() === name);
+          if (cast === -1) filmFail("Unknown cast member " + m![1] + ". Use an Agents name or @Host.");
+          const text = (m ? m[2] : line).trim();
+          if (!text) filmFail("Give each cast member a line.");
+          if (m && text.length > 100) filmFail("Limit dialogue to 100 characters per line.");
+          return { text, host, cast };
+        });
+        state.crew = crew;
+        state.alt = alt;
+        output = state;
+        break;
+      }
+
+      const beats = state.beats;
+      if (!Array.isArray(beats) || !beats.length) filmFail("film stages require parsed beats — film-parse comes first in the line");
+      state.shots = Array.isArray(state.shots) ? state.shots : beats.map((b: any) => ({ ...b }));
+      const n = beats.length;
+      const styles = Array.isArray(state.styles) ? state.styles : [0, 1, 2, 3, 4];
+
+      if (spec.operation === "film-direct") {
+        // the Director role, verbatim: kind cascade, theme detection, title shape
+        let prev: string | undefined;
+        state.shots = state.shots.map((s: any, i: number) => {
+          const b = beats[i];
+          const t = b.text.toLowerCase();
+          const kind = b.host ? "host" : b.cast !== null ? "agent"
+            : /^title\b/.test(t) ? "title"
+            : /dragon|winged|wyvern/.test(t) ? "flight"
+            : /race|circuit|\bcar\b|racer/.test(t) ? "race"
+            : /robot|agent|presenter/.test(t) ? "agent"
+            : /^(then |it |the camera )/.test(t) && ["flight", "race"].includes(prev || "") ? prev
+            : "world";
+          let theme = [/sunset|twilight/, /space|star|orbit|moon/, /mountain|valley|snow/, /water|ocean|sea|island/, /city|night|neon/, /dune|desert|sunrise/].findIndex((re) => re.test(t));
+          if (theme < 0) theme = (styles[0] + (alt ? 3 : 0)) % 6;
+          const title = (b.text.replace(/^title\s*:?\s*/i, "").slice(0, 36).replace(/\s+\S*$/, (mm: string, ii: number, all: string) => (all.length > 35 ? "" : mm)).slice(0, 35) || "Untitled");
+          prev = kind as string;
+          return { ...s, kind, theme, title };
+        });
+        output = state;
+        break;
+      }
+
+      if (spec.operation === "film-costume") {
+        // the Character role, verbatim: mood detection, agent assignment
+        state.shots = state.shots.map((s: any, i: number) => {
+          const b = beats[i];
+          const t = b.text;
+          const mood = /fast|accelerat|excit|!|chase/i.test(t) ? "excited" : /question|why|\?|look/i.test(t) ? "curious" : /quiet|serious|slow/i.test(t) ? "serious" : alt ? "curious" : "steady";
+          return { ...s, agent: b.cast ?? ((styles[1] + i + Number(alt)) % crew.length), mood, gaze: alt ? -1 : 1, intensity: mood === "excited" ? 3 : alt ? 1 : 2 };
+        });
+        output = state;
+        break;
+      }
+
+      if (spec.operation === "film-camera") {
+        // the Cinematographer role, verbatim: the dragon/race branch, the
+        // alternating swap, the keyword overrides, the seeded delta
+        const pick = fnvRng(String(state.script || "") + String(crew[2]?.name || "") + String(crew[2]?.mission || "") + (alt ? "B · atmospheric" : "A · kinetic"));
+        state.shots = state.shots.map((s: any, i: number) => {
+          const dragon = s.kind === "flight", r = dragon ? 13 : 8, delta = Math.floor(pick() * 13);
+          const c: Record<string, any> = { start: alt ? 155 - delta : 18 + delta, end: alt ? 25 : 126, near: r + Number(alt) * 2, far: r - 1, low: alt ? 6 : 2, high: alt ? 2 : 4, lens: alt ? 28 : 32, ease: !alt, motion: alt ? 2 : 1 };
+          if (i % 2) [c.start, c.end] = [c.end, c.start];
+          if (/chase|behind/i.test(s.text)) { c.start = alt ? -22 : 24; c.end = 0; }
+          if (/side view|profile/i.test(s.text)) { c.start = 85; c.end = 95; }
+          if (/aerial|overhead/i.test(s.text)) { c.low = 12; c.high = 9; }
+          if (/static|locked/i.test(s.text)) { c.motion = 0; c.end = c.start; c.high = c.low; c.far = c.near; }
+          return { ...s, ...c };
+        });
+        output = state;
+        break;
+      }
+
+      if (spec.operation === "film-grade") {
+        // the Rendering role, verbatim: grade by content and variant
+        state.shots = state.shots.map((s: any) => ({
+          ...s,
+          grade: /noir|black and white/i.test(s.text) ? "noir" : alt ? "blue hour" : s.kind === "flight" ? "amber" : "daylight",
+          vignette: alt ? 3 : 1,
+        }));
+        output = state;
+        break;
+      }
+
+      // film-edit — the Editor role, verbatim: seconds by duration mention or
+      // speech length, joins by variant, score by content
+      state.editor = {
+        order: state.shots.map((_: any, i: number) => i),
+        seconds: state.shots.map((s: any) => {
+          const exact = Number(s.text.match(/\b(\d+)\s*(?:s|seconds?)\b/i)?.[1]);
+          return bound(exact || Math.max(alt ? 5 : 4, s.kind === "agent" || s.kind === "host" ? Math.ceil(s.text.length / 18) : 4), 4, 12);
+        }),
+        joins: state.shots.map((s: any) => (alt || s.kind === "title" ? "dip" : "cut")),
+        score: state.shots.every((s: any) => /silent/i.test(s.text)) ? -1 : alt ? 0 : state.shots.some((s: any) => s.kind === "race") ? 1 : 2,
+      };
+      output = state;
+      break;
+    }
     default:
       throw Error(`no executor for ${spec.operation}`);
   }
@@ -650,6 +795,12 @@ export function seedComponents(): { seeded: number } {
     ["studio.depth-decode", { schema: "factory.component/1", input: "array", output: "number", operation: "depth-decode", description: "[r,g] bytes → metres — the reference-spine inverse" }],
     ["agency.quote-price", { schema: "factory.component/1", input: "object", output: "object", operation: "agency-quote-price", description: "engagement brief → Good/Better/Best tier arithmetic — the pure pricing core of agencyOs generateAgencyQuoteCore" }],
     ["agency.revision-triage", { schema: "factory.component/1", input: "object", output: "object", operation: "agency-revision-triage", description: "client feedback → structured patch tickets — the pure classification core of agencyOs triagePremiereRevisionCore" }],
+    ["film.parse", { schema: "factory.component/1", input: "object", output: "object", operation: "film-parse", description: "script text → beats with validated cast routing — filmmakers.js parse() verbatim" }],
+    ["film.direct", { schema: "factory.component/1", input: "object", output: "object", operation: "film-direct", description: "the Director role — kind/theme/title per shot, verbatim" }],
+    ["film.costume", { schema: "factory.component/1", input: "object", output: "object", operation: "film-costume", description: "the Character role — mood/gaze/intensity per shot, verbatim" }],
+    ["film.camera", { schema: "factory.component/1", input: "object", output: "object", operation: "film-camera", description: "the Cinematographer role — camera values per shot, verbatim" }],
+    ["film.grade", { schema: "factory.component/1", input: "object", output: "object", operation: "film-grade", description: "the Rendering role — grade/vignette per shot, verbatim" }],
+    ["film.edit", { schema: "factory.component/1", input: "object", output: "object", operation: "film-edit", description: "the Editor role — the edit decision list, verbatim" }],
     ["crypto.sha256", { schema: "factory.component/1", input: "any", output: "string", operation: "sha256-hash", description: "hex digest of the input — the lattice's own primitive, in the inventory it serves" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],

@@ -193,3 +193,78 @@ test("CROSS-DOMAIN COMPOSITION: a revision note flows triage → serialize — C
   const parsed = JSON.parse(result.output as string);
   assert.equal(parsed.patch_tickets[0].timecode_sec, 130, "the chain composes C-level transforms end to end");
 });
+
+// ——— the film production line: filmmakers.js, proven equivalent to the
+// original by head-to-head probe (both variants, every role, every field).
+// these laws pin the behavioral expectations so drift cannot hide ———
+
+const filmMk = (op: string) => ({ schema: "factory.component/1", input: "object", output: "object", operation: op, description: "" });
+const SAMPLE_CREW = [
+  { name: "Echo", style: 0, mission: "m0" }, { name: "Vega", style: 1, mission: "m1" },
+  { name: "Rook", style: 2, mission: "m2" }, { name: "Lyra", style: 3, mission: "m3" }, { name: "Puck", style: 4, mission: "m4" },
+];
+const SAMPLE_SCRIPT = "@Echo: We have four seconds to get airborne.\nA scarlet race car accelerates down the circuit.\nA dragon sweeps over the valley at sunrise.";
+
+function filmPipeline(script: string, alt = false): any {
+  let st: any = executeComponent(filmMk("film-parse"), { script, crew: SAMPLE_CREW, alt });
+  for (const op of ["film-direct", "film-costume", "film-camera", "film-grade", "film-edit"]) {
+    st = executeComponent(filmMk(op), st);
+  }
+  return st;
+}
+
+test("FILM PARSE VERBATIM: cast routing validates against the roster, unknown cast refuses", () => {
+  const st = executeComponent(filmMk("film-parse"), { script: SAMPLE_SCRIPT, crew: SAMPLE_CREW, alt: false }) as any;
+  assert.equal(st.beats.length, 3);
+  assert.equal(st.beats[0].cast, 0, "@Echo routes to roster index 0");
+  assert.equal(st.beats[1].cast, null, "unaddressed lines carry no cast");
+  assert.throws(() => executeComponent(filmMk("film-parse"), { script: "@Nobody: hello", crew: SAMPLE_CREW }), /Unknown cast member/, "the original's exact refusal");
+});
+
+test("FILM DIRECT VERBATIM: the kind cascade and per-role continuity", () => {
+  const st = filmPipeline(SAMPLE_SCRIPT);
+  assert.deepEqual(st.shots.map((s: any) => s.kind), ["agent", "race", "flight"], "cast→agent, race keywords→race, dragon→flight");
+  assert.equal(st.shots[2].theme, 2, "valley → theme 2 (mountain/valley/snow)");
+});
+
+test("FILM COSTUME VERBATIM: acceleration is excited, altitude is steady", () => {
+  const st = filmPipeline(SAMPLE_SCRIPT);
+  assert.equal(st.shots[1].mood, "excited", "accelerat triggers excited — the regex law");
+  assert.equal(st.shots[1].intensity, 3, "excited carries intensity 3 verbatim");
+  assert.equal(st.shots[0].mood, "steady");
+});
+
+test("FILM CAMERA VERBATIM: alternating shots swap angles, race distance is 8", () => {
+  const st = filmPipeline(SAMPLE_SCRIPT);
+  assert.equal(st.shots[1].start, 126, "odd index swaps start/end — the alternation law");
+  assert.equal(st.shots[1].near, 8, "race distance constant verbatim");
+  assert.equal(st.shots[2].near, 13, "flight distance constant verbatim");
+  assert.equal(st.shots[0].lens, 32, "kinetic variant lens");
+});
+
+test("FILM EDIT VERBATIM: seconds floor at 4, score detects race, joins cut in kinetic", () => {
+  const st = filmPipeline(SAMPLE_SCRIPT);
+  assert.deepEqual(st.editor.seconds, [4, 4, 4], "the 4-second floor binds");
+  assert.equal(st.editor.score, 1, "a race shot scores Drive — verbatim cascade");
+  assert.deepEqual(st.editor.joins, ["cut", "cut", "cut"], "kinetic joins are cuts");
+  assert.equal(st.editor.order.length, 3);
+});
+
+test("FILM VARIANT LAW: the atmospheric B-variant shifts the whole production deterministically", () => {
+  const a = filmPipeline(SAMPLE_SCRIPT, false);
+  const b = filmPipeline(SAMPLE_SCRIPT, true);
+  assert.notEqual(JSON.stringify(a.shots), JSON.stringify(b.shots), "variants diverge — that is their purpose");
+  assert.equal(b.editor.score, 0, "atmospheric variant scores Atmosphere");
+  assert.ok(b.editor.joins.includes("dip"), "atmospheric joins dip");
+  // and the deep law: same variant, byte-identical — the rng is seeded, never random
+  const b2 = filmPipeline(SAMPLE_SCRIPT, true);
+  assert.equal(JSON.stringify(b), JSON.stringify(b2), "seeded determinism — reproducibility is the point");
+});
+
+test("FILM CHAIN COMPOSITION: the production line composes as a lattice chain — the factory shape", () => {
+  seedComponents();
+  const chain = [{ use: "film.parse" }, { use: "film.direct" }, { use: "film.costume" }, { use: "film.camera" }, { use: "film.grade" }, { use: "film.edit" }];
+  const result = executeChain(chain, { script: SAMPLE_SCRIPT, crew: SAMPLE_CREW, alt: false });
+  assert.equal((result.output as any).editor.seconds.length, 3, "six roles deep, the chain produces the cut");
+  assert.equal(result.trace.length, 6, "every role traced — the production line is evidence by construction");
+});
