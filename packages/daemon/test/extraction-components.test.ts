@@ -1774,3 +1774,28 @@ test("seedance — broken endpoint chains refuse with the arithmetic shown", () 
   const good = executeComponent(c(), { shots: [{ index: 1, start_s: 0, end_s: 4 }, { index: 2, start_s: 4, end_s: 8 }] }) as any;
   assert.equal(good.ok, true, "shared endpoints validate");
 });
+
+
+test("llm extract-json — the tolerant extraction law: direct, fence, brace-scan, honest throw", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "llm-extract-json", description: "" }) as any;
+  assert.equal((executeComponent(c(), { text: '{"a":1}' }) as any).parsed.a, 1, "direct parse");
+  assert.equal((executeComponent(c(), { text: 'sure!
+```json
+{"b":2}
+```' }) as any).parsed.b, 2, "fence strip");
+  assert.equal((executeComponent(c(), { text: 'the answer is {"c":3} as shown' }) as any).parsed.c, 3, "brace scan");
+  assert.equal((executeComponent(c(), { text: 'no json here' }) as any).ok, false, "no guesses shaped like json — honest throw");
+  assert.equal((executeComponent(c(), { text: '' }) as any).ok, false, "empty refuses honestly");
+});
+
+test("llm resolve-provider — the precedence cascade with env as input", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "llm-resolve-provider", description: "" }) as any;
+  const openai = executeComponent(c(), { settings: {}, env: { OPENAI_API_KEY: "k" } }) as any;
+  assert.equal(openai.provider, "openai", "env key auto-detection cascades");
+  assert.equal(openai.isExternal, true);
+  const local = executeComponent(c(), { settings: {}, env: {} }) as any;
+  assert.equal(local.provider, "local", "no keys anywhere means local");
+  assert.equal(local.isExternal, false);
+  const explicit = executeComponent(c(), { settings: { llm_provider: "gemini" }, env: { OPENAI_API_KEY: "k" } }) as any;
+  assert.equal(explicit.provider, "gemini", "explicit db provider outranks env auto-detection");
+});

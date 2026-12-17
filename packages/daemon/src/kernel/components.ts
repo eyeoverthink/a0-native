@@ -68,6 +68,7 @@ import { thinkApplyOperators, thinkEvaluateGoal, thinkRunLoop, thinkDefaults } f
 import { chainResolveStageSlots, chainResolveReviewers, chainResolveSpecialists, chainModeDomain, chainCompileStage } from "./chainengine.ts";
 import { scrubSecrets, csvEscapeLaw, pkcs8Derive } from "./serializationlaws.ts";
 import { seedanceCompile, seedanceValidate } from "./seedancecomposer.ts";
+import { llmExtractJson, llmResolveProvider } from "./llmboundary.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -371,6 +372,8 @@ const OPERATIONS = new Set([
   "pkcs8-derive",
   "seedance-compile", // the 9-section multi-shot prompt grammar
   "seedance-validate",
+  "llm-extract-json", // the tolerant model-output extraction law
+  "llm-resolve-provider",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1625,6 +1628,14 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = seedanceValidate(input);
       break;
     }
+    case "llm-extract-json": {
+      output = llmExtractJson(input);
+      break;
+    }
+    case "llm-resolve-provider": {
+      output = llmResolveProvider(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2264,6 +2275,8 @@ export function seedComponents(): { seeded: number } {
     ["serial.pkcs8-derive", { schema: "factory.component/1", input: "object", output: "object", operation: "pkcs8-derive", description: "ed25519 private key der reconstruction from raw seed — the asn.1 prefix arithmetic" }],
     ["seedance.compile", { schema: "factory.component/1", input: "object", output: "object", operation: "seedance-compile", description: "the 9-section multi-shot prompt grammar — ordering laws, audio laws, endpoint chaining enforced" }],
     ["seedance.validate", { schema: "factory.component/1", input: "object", output: "object", operation: "seedance-validate", description: "the temporal chain arithmetic — adjacent cuts share an endpoint or the sequence refuses" }],
+    ["llm.extract-json", { schema: "factory.component/1", input: "object", output: "object", operation: "llm-extract-json", description: "the model-output extraction law — direct, fence-strip, brace-scan, honest throw" }],
+    ["llm.resolve-provider", { schema: "factory.component/1", input: "object", output: "object", operation: "llm-resolve-provider", description: "provider precedence algebra — env arrives as input, never a process read" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

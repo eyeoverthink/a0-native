@@ -270,7 +270,7 @@ const EXECUTIVE_TIER: Parameters<typeof composeEntity>[0][] = [
   {
     name: "epistemics-lead",
     role: "executive",
-    roster: ["cap.binder-induction", "cap.think-loop", "cap.phi-dream", "cap.epistemic-judge"],
+    roster: ["cap.binder-induction", "cap.think-loop", "cap.phi-dream", "cap.epistemic-judge", "cap.llm-boundary"],
     model: "gpt-oss:20b",
     covers: ["induce skill binding examples learning induction", "memory repair regression goal operator", "verify anti-lie hallucination judge epistemic"],
     createdBy: "system-seed",
