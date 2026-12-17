@@ -20,6 +20,7 @@ import { execSync } from "node:child_process";
 import { join, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { createHash, randomUUID } from "node:crypto";
+import { liveActivity } from "./liveactivity.ts";
 
 function agentHome(): string {
   return process.env.A0_AGENT_HOME || join(homedir(), ".agent");
@@ -833,6 +834,38 @@ export function expireLeases(): string[] {
     if (!task || task.state !== "working") {
       releaseClaim(lease.task_id, "expired_orphaned");
       continue;
+    }
+    // LIVENESS, earned live 2026-12-17: a 20B reasoning-model turn legitimately
+    // outlasted its 30-minute lease — the lease expired mid-work, the task was
+    // reclaimed, and two overlapping turns of the same task ran at once. leases
+    // exist to reclaim DEAD work — crashed workers, stuck engines — never to
+    // interrupt LIVE work. the measure of life is not the clock, it is motion:
+    // a turn whose activity shows a step begun inside the liveness window is
+    // working, and its lease extends rather than expires. the window sits
+    // beyond the inference watchdog's own bound, so a step older than it
+    // honestly means the turn is dead — the watchdog would have fired.
+    try {
+      const activity = liveActivity().find((a) => a.key === lease.task_id);
+      // life is MOTION, measured at the latest beat: a step's start if it is
+      // open, its end if it ended. active turns beat constantly — every tool
+      // call ends and the next begins — so recent motion means the turn is
+      // alive even in the microsecond between beats. a turn whose last motion
+      // is beyond the window is stuck or dead: the inference watchdog bounds
+      // honest steps well inside it. ended executions linger one minute for
+      // observability — a grace, not a lie: then the registry reclaims them.
+      const LIVENESS_WINDOW_MS = 15 * 60_000;
+      let latestMotion = 0;
+      for (const s of activity?.steps || []) {
+        latestMotion = Math.max(latestMotion, Date.parse(s.ended_at || s.started_at));
+      }
+      if (latestMotion && Date.now() - latestMotion < LIVENESS_WINDOW_MS) {
+        const extended = new Date(Date.now() + 30 * 60_000).toISOString().replace("T", " ").slice(0, 19);
+        db.prepare("UPDATE agent_claims SET expires_at = ? WHERE id = ?").run(extended, lease.id);
+        event(db, lease.task_id, task.mission_id, "lease_extended", "kwant", { reason: "the turn is alive — motion within the liveness window", last_motion: new Date(latestMotion).toISOString() }, "working", "working");
+        continue;
+      }
+    } catch {
+      // liveness unreadable is no evidence of life — expiry proceeds honestly
     }
     db.prepare("UPDATE agent_claims SET released_at = datetime('now'), release_reason = 'expired' WHERE id = ?").run(lease.id);
     // attempts count at CLAIM time, not here — a try is counted when it starts.
