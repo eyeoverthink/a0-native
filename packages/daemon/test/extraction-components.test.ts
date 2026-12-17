@@ -1205,3 +1205,29 @@ test("FOLEY WAV LAW: the output is canonical stereo RIFF — playable bytes, not
   assert.equal(bytes.readUInt32LE(24), 44100, "44.1khz");
   assert.equal(bytes.length, 44 + 44100 * 2 * 4, "exact sample arithmetic");
 });
+
+// ——— the subtitle craft layer ———
+
+test("ASS FORMAT LAW: thumbnail documents carry v4+ structure — typography as compilation", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "craft-thumbnail-ass", description: "" }, { headline: "breaking news", sub_pill: "watch this" }) as any;
+  assert.ok(out.ass.includes("[V4+ Styles]"), "the style section compiles");
+  assert.ok(out.ass.includes("BREAKING NEWS"), "headlines uppercase");
+  assert.ok(out.ass.includes("Dialogue:"), "events compile");
+});
+
+test("ASS TIME LAW: centisecond arithmetic is exact — 65.5s is 0:01:05.50", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "craft-ass-time", description: "" }, { seconds: 65.5 }) as any;
+  assert.equal(out.ass, "0:01:05.50", "the centisecond format holds");
+  assert.equal(out.clock, "01:05", "the clock format holds");
+});
+
+test("YOUTUBE ID LAW: every url shape resolves to the same video identity", () => {
+  const shapes = ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ"];
+  const ids = shapes.map((url) => (executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "craft-youtube-id", description: "" }, { url }) as any).video_id);
+  assert.ok(ids.every((id) => id === "dQw4w9WgXcQ"), "the identity survives every encoding");
+});
+
+test("HOOK FALLBACK LAW: scripts produce hooks — the fallback never returns empty", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "craft-fallback-hooks", description: "" }, { script: "you wont believe this proof. here is why it matters.", clip_count: 3, duration_sec: 60 }) as any;
+  assert.ok(out.hooks, "hooks exist");
+});

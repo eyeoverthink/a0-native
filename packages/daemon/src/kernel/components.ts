@@ -48,6 +48,7 @@ import { scriptCheck, shotPlanBuild, shotPlanVerify, dagTopoSort, cadencePlan } 
 import { compilePixelPlan, compileBlenderPreviz, formatCreatorDna, parseEpisodeDialogue } from "./productioncompilers.ts";
 import { ipClassify, ipv6Parse, secretCompare } from "./ssrfshield.ts";
 import { synthesizeFoley } from "./foleysynth.ts";
+import { thumbnailAss, fallbackTitles, fallbackHooks, clipAssOverlay, cinematicHtml, youtubeId, assTime } from "./subcraft.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -261,6 +262,14 @@ const OPERATIONS = new Set([
   "ssrf-secret-compare",
   // the foley synthesizer — deterministic sound ———
   "foley-synthesize",
+  // the subtitle craft layer — ass compilation, hooks, cinematic html ———
+  "craft-thumbnail-ass", // headline → ass thumbnail document
+  "craft-fallback-titles", // topic → title variants
+  "craft-fallback-hooks", // script → hook titles
+  "craft-clip-overlay", // hook+caption → ass overlay
+  "craft-cinematic-html", // beats → cinematic composition
+  "craft-youtube-id", // url → video id
+  "craft-ass-time",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1195,6 +1204,34 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = synthesizeFoley(input);
       break;
     }
+    case "craft-thumbnail-ass": {
+      output = thumbnailAss(input);
+      break;
+    }
+    case "craft-fallback-titles": {
+      output = fallbackTitles(input);
+      break;
+    }
+    case "craft-fallback-hooks": {
+      output = fallbackHooks(input);
+      break;
+    }
+    case "craft-clip-overlay": {
+      output = clipAssOverlay(input);
+      break;
+    }
+    case "craft-cinematic-html": {
+      output = cinematicHtml(input);
+      break;
+    }
+    case "craft-youtube-id": {
+      output = youtubeId(input);
+      break;
+    }
+    case "craft-ass-time": {
+      output = assTime(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1753,6 +1790,13 @@ export function seedComponents(): { seeded: number } {
     ["membrane.ipv6-parse", { schema: "factory.component/1", input: "object", output: "object", operation: "ssrf-ipv6-parse", description: "ipv6 parsing with embedded v4 conversion" }],
     ["membrane.secret-compare", { schema: "factory.component/1", input: "object", output: "object", operation: "ssrf-secret-compare", description: "timing-safe secret comparison" }],
     ["audio.foley-synthesize", { schema: "factory.component/1", input: "object", output: "object", operation: "foley-synthesize", description: "the procedural foley synthesizer — deterministic sound, same seed same wave" }],
+    ["craft.thumbnail-ass", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-thumbnail-ass", description: "ass document compilation — hero/pill typography" }],
+    ["craft.fallback-titles", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-fallback-titles", description: "topic → title variants" }],
+    ["craft.fallback-hooks", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-fallback-hooks", description: "script → hook titles" }],
+    ["craft.clip-overlay", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-clip-overlay", description: "hook+caption → ass overlay compilation" }],
+    ["craft.cinematic-html", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-cinematic-html", description: "the cinematic composition variant" }],
+    ["craft.youtube-id", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-youtube-id", description: "url → video id extraction" }],
+    ["craft.ass-time", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-ass-time", description: "seconds → clock + ass centisecond formats" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
