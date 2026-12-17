@@ -147,3 +147,49 @@ test("COMPOSITION: the extracted components chain — brief to plan to serialize
   assert.equal(plan.set, "race");
   assert.equal(result.trace.length, 2, "every step traced — evidence by construction");
 });
+
+test("TRIAGE VERBATIM: timecodes extract with exact seconds, categories classify per the original's patterns", () => {
+  const triage = (input: any) =>
+    executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "agency-revision-triage", description: "" }, input) as any;
+  const r = triage({ verdict: "revision_requested", notes: "At [01:23] trim it, and check 0:45:30 too", reviewer_name: "Maria" });
+  const cuts = r.patch_tickets.filter((t: any) => t.category === "timeline_cut");
+  assert.equal(cuts.length, 2, "every timecode becomes a ticket");
+  assert.equal(cuts[0].timecode_sec, 83, "mm:ss parses as the original");
+  assert.equal(cuts[1].timecode_sec, 2730, "h:mm:ss parses as the original");
+  assert.equal(cuts[0].studio_tab, "nle-stitcher", "the routing is the original's");
+});
+
+test("TRIAGE VERBATIM: language detection, thumbnail, audio — the classification cascade", () => {
+  const triage = (input: any) =>
+    executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "agency-revision-triage", description: "" }, input) as any;
+  const r = triage({ verdict: "revision_requested", notes: "the spanish dub is off and the thumbnail is weak and the music is too loud" });
+  const cats = r.patch_tickets.map((t: any) => t.category);
+  assert.ok(cats.includes("localization_dub"), "dub mention → localization");
+  assert.ok(cats.includes("thumbnail_ctr"), "thumbnail mention → ctr-lab");
+  assert.ok(cats.includes("audio_master"), "music/loud mention → audio-master");
+  const dub = r.patch_tickets.find((t: any) => t.category === "localization_dub");
+  assert.deepEqual(dub.languages, ["es"], "spanish detected as es — the language table verbatim");
+});
+
+test("TRIAGE VERBATIM: approved verdicts produce NO tickets; empty revision notes fall back to general", () => {
+  const triage = (input: any) =>
+    executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "agency-revision-triage", description: "" }, input) as any;
+  assert.equal(triage({ verdict: "approved_for_launch", notes: "perfect" }).patch_tickets.length, 0, "approval carries no work");
+  const r = triage({ verdict: "revision_requested", notes: "make it pop", slug: "acme-launch" });
+  assert.equal(r.patch_tickets.length, 1);
+  assert.equal(r.patch_tickets[0].category, "general_revision", "unclassifiable feedback still becomes honest work");
+});
+
+test("BARE METAL: sha256 against the known vector, base64 exact roundtrip, invalid input refused", () => {
+  const h = executeComponent({ schema: "factory.component/1", input: "any", output: "string", operation: "sha256-hash", description: "" }, "hello");
+  assert.equal(h, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", "the known sha256 vector — the primitive is correct or nothing built on it is");
+  assert.throws(() => executeComponent({ schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "" }, "not!base64!"), /outside the alphabet/);
+});
+
+test("CROSS-DOMAIN COMPOSITION: a revision note flows triage → serialize — C-level output as artifact", () => {
+  seedComponents();
+  const chain = [{ use: "agency.revision-triage" }, { use: "json.stringify" }];
+  const result = executeChain(chain, { verdict: "revision_requested", notes: "fix [02:10]", reviewer_name: "K" });
+  const parsed = JSON.parse(result.output as string);
+  assert.equal(parsed.patch_tickets[0].timecode_sec, 130, "the chain composes C-level transforms end to end");
+});

@@ -68,6 +68,16 @@ const OPERATIONS = new Set([
   "agency-quote-price", // fraymus-logic-agent agencyOs.js: engagement brief →
   // Good/Better/Best tier arithmetic. the pure pricing core — no ids, no
   // timestamps, no signing: those are exogenous and stay at the floor
+  "agency-revision-triage", // agencyOs triagePremiereRevisionCore: client
+  // feedback → structured patch tickets. timecode extraction, language
+  // detection, category classification — pure deterministic triage. ticket
+  // ids and engagement sync are exogenous and stay at the floor
+  // ——— the bare-metal layer: the index's crypto/encoding primitives. the
+  // lattice itself runs on sha256 — the primitive belongs in the inventory
+  // it serves ———
+  "sha256-hash", // hex digest of the utf8 input — the lattice's own primitive
+  "base64-encode", // utf8 string → base64
+  "base64-decode", // base64 → utf8 string — invalid input throws honestly
 ]);
 
 export function typeOf(value: unknown): string {
@@ -369,6 +379,100 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       };
       break;
     }
+    case "agency-revision-triage": {
+      // ported verbatim from agencyOs.js triagePremiereRevisionCore — the
+      // pure classification core. input: { verdict, notes, reviewer_name }.
+      // output: the patch ticket list, ids stripped — the floor mints those.
+      const fb = (input && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, any>;
+      const verdict = fb.verdict === "revision_requested" ? "revision_requested" : "approved_for_launch";
+      const reviewerName = String(fb.reviewer_name || "Client Reviewer").trim() || "Client Reviewer";
+      const notes = String(fb.notes || "").trim();
+      const patchTickets: any[] = [];
+      const parseTimecodeSeconds = (matchStr: string): number => {
+        const clean = String(matchStr || "").replace(/^\[|\]$/g, "");
+        const parts = clean.split(":").map((n) => Number.parseInt(n, 10));
+        if (parts.some((n) => !Number.isFinite(n))) return 0;
+        if (parts.length === 2) return parts[0] * 60 + parts[1];
+        if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+        return 0;
+      };
+      if (verdict === "revision_requested") {
+        const tcMatches = [...notes.matchAll(/\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?/g)];
+        for (const m of tcMatches) {
+          patchTickets.push({
+            category: "timeline_cut",
+            studio_tab: "nle-stitcher",
+            timecode: m[1],
+            timecode_sec: parseTimecodeSeconds(m[1]),
+            summary: `Review & trim sequence around ${m[1]} per ${reviewerName}`,
+            status: "open",
+          });
+        }
+        const LANGUAGE_PATTERNS = [
+          { code: "es", re: /\b(es|spanish|espanol|español)\b/i },
+          { code: "fr", re: /\b(fr|french|francais|français)\b/i },
+          { code: "ja", re: /\b(ja|japanese)\b/i },
+          { code: "de", re: /\b(de|german|deutsch)\b/i },
+          { code: "pt", re: /\b(pt|portuguese|português)\b/i },
+        ];
+        const detectedLangs = LANGUAGE_PATTERNS.filter((p) => p.re.test(notes)).map((p) => p.code);
+        if (detectedLangs.length > 0 || /\b(dub|dubbing|caption|subtitle|translate|language)\b/i.test(notes)) {
+          patchTickets.push({
+            category: "localization_dub",
+            studio_tab: "global-dubbing",
+            languages: detectedLangs,
+            timecode_sec: patchTickets[0]?.timecode_sec ?? 0,
+            summary: detectedLangs.length
+              ? `Regenerate localized dub/captions for: ${detectedLangs.join(", ")}`
+              : `Update localized dubbing/captions track per client note`,
+            status: "open",
+          });
+        }
+        if (/\b(thumb|thumbnail|cover|poster|ctr|title|headline)\b/i.test(notes)) {
+          patchTickets.push({
+            category: "thumbnail_ctr",
+            studio_tab: "ctr-lab",
+            timecode_sec: 0,
+            summary: `Iterate cover frame / CTR thumbnail variant per ${reviewerName}`,
+            status: "open",
+          });
+        }
+        if (/\b(audio|lufs|loud|quiet|music|voice|vo|sfx|mix|duck|volume)\b/i.test(notes)) {
+          patchTickets.push({
+            category: "audio_master",
+            studio_tab: "audio-master",
+            timecode_sec: patchTickets[0]?.timecode_sec ?? 0,
+            summary: `Adjust dialogue/music stem balance (-14 LUFS target) per ${reviewerName}`,
+            status: "open",
+          });
+        }
+        if (patchTickets.length === 0) {
+          patchTickets.push({
+            category: "general_revision",
+            studio_tab: "director-agent",
+            timecode_sec: 0,
+            summary: notes ? notes.slice(0, 180) : `Client requested revision on "${String(fb.slug || "").trim()}"`,
+            status: "open",
+          });
+        }
+      }
+      output = { verdict, reviewer_name: reviewerName, patch_tickets: patchTickets };
+      break;
+    }
+    case "sha256-hash": {
+      output = createHash("sha256").update(String(input), "utf8").digest("hex");
+      break;
+    }
+    case "base64-encode": {
+      output = Buffer.from(String(input), "utf8").toString("base64");
+      break;
+    }
+    case "base64-decode": {
+      const raw = String(input);
+      if (!/^[A-Za-z0-9+/\s]*={0,2}$/.test(raw)) throw Error("base64-decode: input carries characters outside the alphabet — refused honestly");
+      output = Buffer.from(raw.replace(/\s/g, ""), "base64").toString("utf8");
+      break;
+    }
     default:
       throw Error(`no executor for ${spec.operation}`);
   }
@@ -545,6 +649,10 @@ export function seedComponents(): { seeded: number } {
     ["studio.depth-encode", { schema: "factory.component/1", input: "number", output: "object", operation: "depth-encode", description: "metres → 16-bit big-endian byte pair at cm resolution — the reference-spine codec" }],
     ["studio.depth-decode", { schema: "factory.component/1", input: "array", output: "number", operation: "depth-decode", description: "[r,g] bytes → metres — the reference-spine inverse" }],
     ["agency.quote-price", { schema: "factory.component/1", input: "object", output: "object", operation: "agency-quote-price", description: "engagement brief → Good/Better/Best tier arithmetic — the pure pricing core of agencyOs generateAgencyQuoteCore" }],
+    ["agency.revision-triage", { schema: "factory.component/1", input: "object", output: "object", operation: "agency-revision-triage", description: "client feedback → structured patch tickets — the pure classification core of agencyOs triagePremiereRevisionCore" }],
+    ["crypto.sha256", { schema: "factory.component/1", input: "any", output: "string", operation: "sha256-hash", description: "hex digest of the input — the lattice's own primitive, in the inventory it serves" }],
+    ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
+    ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
   ];
   let count = 0;
   for (const [name, manifest] of seeds) {
