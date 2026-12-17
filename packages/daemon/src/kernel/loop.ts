@@ -192,7 +192,10 @@ async function runLoopInner(userMessage: string, history: ChatMessage[], cfg: Lo
       // a write lands: the gate tests one path, the tool writes another.
       // resolution happens BEFORE the signature so semantically identical
       // calls in different spellings are the same call to the repeat law.
-      if (typeof call.arguments?.path === "string" && call.arguments.path && !isAbsolute(call.arguments.path)) {
+      // foreign tools are exempt: their paths live in the server's world, not
+      // the mission workspace — rewriting them is pure corruption, and the
+      // rewrite buys no security the tier does not already decide.
+      if (!tool.name.startsWith("mcp__") && typeof call.arguments?.path === "string" && call.arguments.path && !isAbsolute(call.arguments.path)) {
         call.arguments = { ...call.arguments, path: resolve(cfg.projectRoot, call.arguments.path) };
       }
       const signature = `${call.name}:${JSON.stringify(call.arguments)}`;
@@ -214,6 +217,14 @@ async function runLoopInner(userMessage: string, history: ChatMessage[], cfg: Lo
       // without a path is outside — fail closed.
       const targetPath = typeof call.arguments.path === "string" ? call.arguments.path : "";
       let inScope = targetPath ? insideScope(cfg.projectRoot, targetPath) : tool.internal === true;
+      // foreign tools carry no filesystem scope — scope is a category error for
+      // effects the bridge cannot see. kwant's written doctrine: the TIER governs
+      // foreign tools — carded at ask, flowing at project_auto — because the fleet
+      // registration is itself the person's trust decision. without this exemption
+      // every bridged tool cards forever in autonomous floor turns: a composed
+      // entity whose roster can never execute is a dishonest affordance. the
+      // payment floor below still stands unconditional — no tier lifts it.
+      if (!inScope && tool.name.startsWith("mcp__")) inScope = true;
       // per-command risk classification: shell.exec is declared irreversible
       // as a ceiling, but the gate re-classifies each command adversarially —
       // pure reads are observation, provably in-scope simple writes are writes,
