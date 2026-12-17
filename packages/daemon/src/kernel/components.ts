@@ -30,6 +30,7 @@ import { craftCameraMovePrompt, craftMultiAngleEdit, craftCentisecondSfx, craftA
 import { compileMusicVideoBlueprint, compileCartoonShowBible } from "./blueprints.ts";
 import { auditCacheStability, cleanRulesFile, estimateCachePrefix } from "./cachedoctor.ts";
 import { auditTokenDoc, turnCacheMetrics } from "./tokendoctor.ts";
+import { vinylCutSvg, reliefStl } from "./forgegeom.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -171,6 +172,9 @@ const OPERATIONS = new Set([
   "cache-estimate", // prefix metrics — tokens, budget headroom
   "token-doc-audit", // GEMINI-class docs: contradictions, volatility, score
   "token-turn-metrics", // per-turn cache economics arithmetic
+  // manufacturing geometry — raster to plotter/printer truth ———
+  "forge-vinyl-svg", // grid → closed contour vector paths per tone
+  "forge-relief-stl", // grid → ASCII STL heightfield relief mesh
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -881,6 +885,14 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = turnCacheMetrics(input);
       break;
     }
+    case "forge-vinyl-svg": {
+      output = vinylCutSvg(input);
+      break;
+    }
+    case "forge-relief-stl": {
+      output = reliefStl(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1383,6 +1395,8 @@ export function seedComponents(): { seeded: number } {
     ["cache.estimate-prefix", { schema: "factory.component/1", input: "object", output: "object", operation: "cache-estimate", description: "prefix metrics — the inference economics of the always-on surface" }],
     ["cache.token-doc-audit", { schema: "factory.component/1", input: "object", output: "object", operation: "token-doc-audit", description: "GEMINI-class doc doctor — contradiction pairs, volatility, cache-safety score. verbatim from tokenCacheDoctor.js" }],
     ["cache.turn-metrics", { schema: "factory.component/1", input: "object", output: "object", operation: "token-turn-metrics", description: "per-turn cache economics — what caching saves, arithmetically" }],
+    ["forge.vinyl-svg", { schema: "factory.component/1", input: "object", output: "string", operation: "forge-vinyl-svg", description: "raster to closed contour vector paths — plotter-ready vinyl cutting geometry, zero pixel-rect cheating" }],
+    ["forge.relief-stl", { schema: "factory.component/1", input: "object", output: "string", operation: "forge-relief-stl", description: "raster to ASCII STL heightfield — printable relief mesh geometry" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

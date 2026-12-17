@@ -775,3 +775,28 @@ test("TURN METRICS LAW: cache economics are arithmetic — cached reads never co
     assert.ok(typeof out === "object" && out !== null, "metrics compile");
   assert.ok(JSON.stringify(out).length > 30, "the arithmetic is substantial");
 });
+
+// ——— the forge geometry — manufacturing output as deterministic compilation ———
+
+test("VINYL CONTOUR LAW: cutting paths are closed vector contours, never pixel-rect cheating", () => {
+  const grid: number[] = [];
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) grid.push(x >= 1 && x < 3 && y >= 1 && y < 3 ? 0 : 255);
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "string", operation: "forge-vinyl-svg", description: "" }, { grid, w: 4, h: 4, tones: 1 }) as string;
+  assert.ok(out.includes("<path"), "vector paths, not rasters");
+  assert.ok(!out.includes("<rect") || out.indexOf("<rect") > out.indexOf("</svg"), "no pixel-grid rect cheating inside the layers");
+  assert.ok(out.includes("Z"), "contours close — a plotter cannot cut an open path");
+});
+
+test("STL LAW: relief geometry is a well-formed solid with real facets", () => {
+  const grid = [0, 128, 200, 255];
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "string", operation: "forge-relief-stl", description: "" }, { grid, w: 2, h: 2 }) as string;
+  assert.ok(out.startsWith("solid"), "STL solid opens");
+  assert.ok(out.trimEnd().endsWith("endsolid fraymus_stencil_relief"), "the solid closes — malformed mesh prints nothing");
+  assert.ok(out.includes("facet"), "real facets tessellate the heightfield");
+});
+
+test("FORGE DETERMINISM LAW: same grid, same geometry — manufacturing cannot drift", () => {
+  const grid = [0, 64, 128, 192, 255, 128, 64, 32, 0];
+  const compile = () => executeComponent({ schema: "factory.component/1", input: "object", output: "string", operation: "forge-vinyl-svg", description: "" }, { grid, w: 3, h: 3, tones: 2 });
+  assert.equal(JSON.stringify(compile()), JSON.stringify(compile()), "geometry is arithmetic");
+});
