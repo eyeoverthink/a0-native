@@ -1320,13 +1320,15 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
       const { seedCapabilities } = await import("./kernel/capabilities.ts");
       const { seedComponents } = await import("./kernel/components.ts");
       const { seedExecutiveTier } = await import("./kernel/entities.ts");
+      const { seedWorkflows } = await import("./kernel/components.ts");
       const caps = seedCapabilities();
       const comps = seedComponents();
       // the executive tier seeds AFTER the capabilities it rosters — the org
       // is the genome expressed, not a parallel construction. bare metal to
       // c-level, composed at boot like everything else
       const tier = seedExecutiveTier();
-      if (caps.seeded || comps.seeded || tier.seeded) console.log(`  genesis: ${caps.seeded} capabilities, ${comps.seeded} components, ${tier.seeded} executives planted`);
+      const wfs = seedWorkflows();
+      if (caps.seeded || comps.seeded || tier.seeded || wfs.seeded) console.log(`  genesis: ${caps.seeded} capabilities, ${comps.seeded} components, ${tier.seeded} executives, ${wfs.seeded} recipes planted${wfs.refused.length ? ` — REFUSED: ${wfs.refused.map((r: any) => r.name).join(",")}` : ""}`);
     } catch {
       /* genesis failure surfaces in the routes that need it — boot continues honest */
     }

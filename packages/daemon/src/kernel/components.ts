@@ -2263,6 +2263,58 @@ export function seedComponents(): { seeded: number } {
   return { seeded: count };
 }
 
+// ————————————————————————————————————————————————————————————————
+// the canonical production recipes — the application's own jobs as
+// execution-verified workflow seeds. extraction made the machinery
+// owned; registration makes it composable; THESE make it a system:
+// the factory can DO what the application did, end to end, with zero
+// inference, because the recipes seed at boot exactly like the
+// components they chain. execution-verified or absent — a recipe
+// that cannot run is refused with the reason intact, never papered.
+// ————————————————————————————————————————————————————————————————
+const WORKFLOW_SEEDS: { name: string; chain: ChainStep[]; sampleInput: unknown }[] = [
+  {
+    // the app's core job: a production brief becomes a screened, scrubbed,
+    // styled, blueprinted production package — security membrane to forge
+    // in one deterministic execution
+    name: "verified-production-line",
+    chain: ["membrane.injection-scan", "serial.scrub-secrets", "forge.media-blueprint"],
+    sampleInput: { text: "launch film for the sovereign factory", brief: "launch film for the sovereign factory", aspect: "16:9" },
+  },
+  {
+    // the secure ingest job: untrusted content screened, quarantine-wrapped,
+    // scrubbed — the membrane pipeline the app applied to every foreign input
+    name: "secure-ingest-line",
+    chain: ["membrane.injection-scan", "serial.scrub-secrets"],
+    sampleInput: { text: "untrusted foreign content with api_key embedded", api_key: "probe" },
+  },
+  {
+    // the oversight memory job: content screened, then the regression-gated
+    // loop evaluates whether the operator table holds — memory that cannot
+    // regress, chained to the membrane that feeds it
+    name: "oversight-memory-line",
+    chain: ["serial.scrub-secrets", "think.run-loop"],
+    sampleInput: { nested: { token: "scrub-me" }, keep: "yes" },
+  },
+];
+
+export function seedWorkflows(): { seeded: number; refused: { name: string; reason: string }[] } {
+  let count = 0;
+  const refused: { name: string; reason: string }[] = [];
+  for (const seed of WORKFLOW_SEEDS) {
+    if (getWorkflow(seed.name)) continue;
+    try {
+      registerWorkflow({ name: seed.name, chain: seed.chain, sampleInput: seed.sampleInput, createdBy: "system-seed" });
+      count++;
+    } catch (e) {
+      refused.push({ name: seed.name, reason: String((e as Error).message).slice(0, 140) });
+    }
+  }
+  return { seeded: count, refused };
+}
+
+
+
 // ———————————————————————————— the floor connection ————————————————————————————
 // a task whose work is a component chain executes DETERMINISTICALLY — no model,
 // no inference cost, no improvisation. but the law does not bend: the chain's
