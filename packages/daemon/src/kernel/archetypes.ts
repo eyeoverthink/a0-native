@@ -48,6 +48,19 @@ const KERNEL_ALIGNED: Record<string, { capId: string; note: string }> = {
   C039: { capId: "cap.routines", note: "kernel cron — the pacemaker's schedule" },
   C097: { capId: "cap.floor", note: "acceptance criteria are the floor itself — verification decides, not narration" },
   C005: { capId: "cap.truth-ledger", note: "hash-chained sealing over the append-only ledger — permanence arrives on a cadence, verified never trusted" },
+  // ——— closed by the extraction arc 2026-12-17: these were bridge-bound or
+  // absent; the deterministic cores are now lattice-native, equivalence-proven ———
+  C002: { capId: "cap.merkle", note: "RFC 6962 merkle — extracted from intelligenceLoopEngine, equivalence-proven 282 checks: crypto.merkle-tree/proof/verify" },
+  C021: { capId: "cap.cache-doctor", note: "lattice-native now: cache.audit-stability + cache.clean-rules — FIRMX-05's namesake, equivalence-proven" },
+  C026: { capId: "cap.token-doctor", note: "lattice-native now: cache.token-doc-audit contradiction detection — equivalence-proven" },
+  C051: { capId: "cap.craft-pack", note: "lattice-native now: cinema.craft-pack-compile — continuity compilation, equivalence-proven" },
+  C052: { capId: "cap.camera-move", note: "lattice-native now: craft.camera-move — the 46-move dictionary + one-move linter, whole-file equivalence" },
+  C053: { capId: "cap.multiangle", note: "lattice-native now: craft.multiangle-edit — markers + Premiere XML, whole-file equivalence" },
+  C054: { capId: "cap.converging-cinema", note: "lattice-native now: cinema.converging-compile — the Signal architecture, equivalence-proven" },
+  C055: { capId: "cap.cartoon-bible", note: "lattice-native now: blueprint.cartoon-bible — original file as reference, equivalence-proven" },
+  C056: { capId: "cap.acting-realism", note: "lattice-native now: craft.acting-realism — whole-file equivalence" },
+  C057: { capId: "cap.otio", note: "lattice-native now: media.timeline-export — OTIO+FCPXML byte-identical equivalence" },
+  C003: { capId: "cap.ed25519-verify", note: "verification half lattice-native: crypto.ed25519-verify — signing deliberately never a component (keys in evidence would leak)" },
 };
 
 // bridge-bound: the component exists as foreign power in the user's fleet,
@@ -107,7 +120,6 @@ const BRIDGE_BOUND: {
 // honestly absent: canonical components with no machinery here yet. marked,
 // never papered — the master index is the map, absence is the territory's truth
 const ABSENT: Record<string, string> = {
-  C002: "MerkleTree — no inclusion-proof machinery here",
   C008: "SignerQuorum — no threshold signature machinery",
   C036: "SkillVotingQuorum — skills are crystallized, not yet voted",
   C030: "ReflectionLedger — outcome checks exist in embryo; the full pre/post ledger is absent",

@@ -190,6 +190,20 @@ export function seedCapabilities(): { seeded: number } {
     { id: "cap.floor", name: "FactoryFloor", domain: "execution", traits: ["execution", "truth"], provides: ["task.list", "task.attach_evidence", "task.ask"], binds: "kernel/factory.ts", description: "mission state machine, outcome checks, evidence" },
     { id: "cap.lattice", name: "ComponentLattice", domain: "execution", traits: ["execution", "efficiency"], provides: ["component.list", "component.run", "component.compose"], binds: "kernel/components.ts", description: "typed components composed into verified workflows" },
     { id: "cap.crystal", name: "CrystalEconomy", domain: "execution", traits: ["efficiency", "truth"], provides: [], binds: "kernel/crystal.ts", description: "inference crystallized into owned deterministic capability" },
+    // ——— the extraction arc families: lattice-native components, equivalence-
+    // proven against their sources, composable as entity capability ———
+    { id: "cap.merkle", name: "MerkleProofs", domain: "crypto", traits: ["truth", "tracking"], provides: [], binds: "kernel/components.ts", description: "RFC 6962 inclusion proofs — equivalence-proven 282 checks" },
+    { id: "cap.ed25519-verify", name: "Ed25519Verification", domain: "crypto", traits: ["truth", "tracking"], provides: [], binds: "kernel/components.ts", description: "receipt verification — the public half only, signing never a component" },
+    { id: "cap.cache-doctor", name: "PromptCacheDoctor", domain: "cognition", traits: ["efficiency", "reasoning"], provides: [], binds: "kernel/cachedoctor.ts", description: "prefix cache stability — FIRMX-05 namesake, equivalence-proven" },
+    { id: "cap.token-doctor", name: "TokenCacheDoctor", domain: "cognition", traits: ["efficiency", "reasoning"], provides: [], binds: "kernel/tokendoctor.ts", description: "contradiction detection — rules that fight waste uncached tokens" },
+    { id: "cap.craft-pack", name: "DirectorCraftPack", domain: "media", traits: ["media", "reasoning"], provides: [], binds: "kernel/cinema.ts", description: "continuity compilation — vectors, look grammars, handoffs" },
+    { id: "cap.camera-move", name: "CameraMoveGrammar", domain: "media", traits: ["media", "spatial"], provides: [], binds: "kernel/craftlibrary.ts", description: "the 46-move dictionary + one-move linter — whole-file equivalence" },
+    { id: "cap.multiangle", name: "MultiAngleEdit", domain: "media", traits: ["media", "truth"], provides: [], binds: "kernel/craftlibrary.ts", description: "edit planning with Premiere XML — whole-file equivalence" },
+    { id: "cap.converging-cinema", name: "ConvergingCinema", domain: "media", traits: ["media", "reasoning"], provides: [], binds: "kernel/cinema.ts", description: "the Signal architecture + trailer compiler — equivalence-proven" },
+    { id: "cap.cartoon-bible", name: "CartoonShowBible", domain: "media", traits: ["media", "truth"], provides: [], binds: "kernel/blueprints.ts", description: "the show bible compiler — original-file equivalence" },
+    { id: "cap.acting-realism", name: "ActingRealism", domain: "media", traits: ["media", "reasoning"], provides: [], binds: "kernel/craftlibrary.ts", description: "the 12-section scene compiler — whole-file equivalence" },
+    { id: "cap.otio", name: "TimelineExport", domain: "media", traits: ["media", "tracking"], provides: [], binds: "kernel/components.ts", description: "OTIO+FCPXML byte-identical equivalence" },
+    { id: "cap.forge-geometry", name: "ForgeGeometry", domain: "media", traits: ["media", "execution"], provides: [], binds: "kernel/forgegeom.ts", description: "manufacturing compilers — plotter contours, STL relief, byte-identical" },
     { id: "cap.routines", name: "CronRoutines", domain: "execution", traits: ["execution", "tracking"], provides: [], binds: "kernel/cron.ts", description: "scheduled work on the floor, verified like everything" },
     // governance — the law
     { id: "cap.flight-school", name: "FlightSchool", domain: "governance", traits: ["governance", "truth"], provides: [], binds: "kernel/trust.ts", description: "measured trust progression, person-gated" },
