@@ -1016,9 +1016,15 @@ export function runCheck(checkId: string, missionFolder: string): { status: stri
     // never the filesystem root. stripping it before resolving is what makes
     // the convention honest; the jail then catches real traversal ('../')
     const stripped = String(specPath).replace(/^[\\/]+/, "");
-    if (!stripped) return missionFolder;
-    const p = resolve(missionFolder, stripped);
-    if (p !== missionFolder && !p.startsWith(missionFolder + sep)) {
+    // the root canonicalizes BEFORE comparison — separator-immunity is the
+    // factory's own law and the jail is not exempt. earned live 2026-12-17:
+    // a forward-slash Windows workspace passed resolve() into backslash form
+    // while the root stayed forward — the comparison failed against itself
+    // and every check jailed falsely. both sides canonical or neither is.
+    const root = resolve(missionFolder);
+    if (!stripped) return root;
+    const p = resolve(root, stripped);
+    if (p !== root && !p.startsWith(root + sep)) {
       const err = new Error(`check path escapes the mission folder — verification stays inside the workspace`) as Error & { jailRefusal?: boolean };
       err.jailRefusal = true;
       throw err;
