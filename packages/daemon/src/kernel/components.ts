@@ -23,6 +23,7 @@
 
 import { createHash, createPublicKey, verify as cryptoVerify } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, normalize, dirname } from "node:path";
 import { factoryDb } from "./factory.ts";
 import { compileConvergingCinema, compileTrailerSequence, compileDirectorCraftPack } from "./cinema.ts";
@@ -2290,8 +2291,12 @@ const WORKFLOW_SEEDS: { name: string; chain: ChainStep[]; sampleInput: unknown }
     // the app's core job: a production brief becomes a screened, scrubbed,
     // styled, blueprinted production package — security membrane to forge
     // in one deterministic execution
+    // the chain LANDS the artifact: blueprint → serialized → written inside
+    // the workspace, because outcome checks verify files, not narration —
+    // the first seed version produced the object and honestly failed its own
+    // check. the correction is the composition, exactly as designed
     name: "verified-production-line",
-    chain: ["membrane.injection-scan", "serial.scrub-secrets", "forge.media-blueprint"],
+    chain: ["membrane.injection-scan", "serial.scrub-secrets", "forge.media-blueprint", "json.stringify", "file.write-output"],
     sampleInput: { text: "launch film for the sovereign factory", brief: "launch film for the sovereign factory", aspect: "16:9" },
   },
   {
@@ -2314,10 +2319,16 @@ const WORKFLOW_SEEDS: { name: string; chain: ChainStep[]; sampleInput: unknown }
 export function seedWorkflows(): { seeded: number; refused: { name: string; reason: string }[] } {
   let count = 0;
   const refused: { name: string; reason: string }[] = [];
+  // registration proofs execute — and execution of a file-landing chain needs
+  // a confined root. the proof workspace is the floor's own scratch inside the
+  // agent home: the composition is validated honestly, the proof artifact lands
+  // in confinement, and runtime runs still confine to the caller's workspace
+  const proofWorkspace = join(process.env.A0_AGENT_HOME || join(homedir(), ".agent"), "factory-workspaces", "seed-proofs");
+  mkdirSync(proofWorkspace, { recursive: true });
   for (const seed of WORKFLOW_SEEDS) {
     if (getWorkflow(seed.name)) continue;
     try {
-      registerWorkflow({ name: seed.name, chain: seed.chain, sampleInput: seed.sampleInput, createdBy: "system-seed" });
+      registerWorkflow({ name: seed.name, chain: seed.chain, sampleInput: seed.sampleInput, createdBy: "system-seed", workspace: proofWorkspace });
       count++;
     } catch (e) {
       refused.push({ name: seed.name, reason: String((e as Error).message).slice(0, 140) });
