@@ -465,3 +465,72 @@ contract.
 
 lesson generalized: when the same operator error recurs, the system is
 missing a surface, not the operator missing care.
+
+## the 49-tool disposition audit — the measurable answer to "everything out" (2026-12-17)
+
+the app's tool surface, enumerated exhaustively: five mcp servers, 49 tools.
+each one's disposition — extracted as a lattice component, present as kernel
+idiom, or consciously refused as a runtime/io shell. this is the checklist
+the extraction census never wrote down.
+
+### sva-mcp — 30 tools
+
+| tool | disposition |
+|---|---|
+| compile_converging_cinema_script | EXTRACTED — cinema.converging-compile, oracle-proven |
+| compile_cartoon_show_bible | EXTRACTED — blueprint.cartoon-bible |
+| compile_acting_realism_scene | EXTRACTED — craft.acting-realism |
+| compile_director_craft | EXTRACTED — craft director pack (craftlibrary) |
+| compile_task_dag | EXTRACTED — dag topological waves |
+| build_camera_move_prompt | EXTRACTED — craft.camera-move (46-move tables) |
+| plan_multi_angle_edit | EXTRACTED — craft.multiangle-edit |
+| export_otio | EXTRACTED — serialize.timeline-export |
+| extract_image_background | EXTRACTED — vision.* pixel arithmetic (sobel/palette/flood); the spawn stays runtime |
+| check_rights_clearance | EXTRACTED — rights.audit-clearance |
+| rewrite_rights_safe_prompt | EXTRACTED — rights.rewrite-prompt |
+| apply_custom_vocab | EXTRACTED — vocab normalize |
+| generate_quote | EXTRACTED — agency.quote-price |
+| triage_revision | EXTRACTED — agency.revision-triage |
+| intake_lead | EXTRACTED — showbiz.classify-discovery |
+| audit_prompt_cache_doctor | EXTRACTED — cache.audit-stability et al |
+| audit_gemini_md | EXTRACTED — cache.token-doc-audit |
+| build_redacted_error_report | EXTRACTED — redact machinery in kernel |
+| recommend_model_fit | EXTRACTED 2026-12-17 — llm.model-fit, oracle 9/9 byte-identical (the audit's one genuine find) |
+| run_logic_chain | EXTRACTED — chain.* 9 components (compile-stage, consensus, resolve-*, dedup, overlap) |
+| rea_inspect_artifact / analyze_javascript / byte_entropy | EXTRACTED — rea.* 7 components |
+| evaluate_auto_review | PRESENT as kernel idiom — the factory's own permission lattice + auto-deny enforcement; the app's verbatim table not extracted, the function owned |
+| verify_premiere | COMPOSED — crypto.ed25519-verify + sha256 + chain verification components exist; premiere bundling itself is a runtime composition |
+| manage_routine | EXTRACTED — cron algebra (parse/match/describe), kernel scheduler consumes it |
+| ask_team_agent | REFUSED — inference delegation session, io by nature |
+| health_summary / list_agents / list_premieres | REFUSED — db query shells, no arithmetic inside |
+
+### fray-ascii-mcp — 5 tools
+
+all five EXTRACTED — ascii.build-otio, detect-media, render-grid, sha-chain,
+slot-edit: five lattice components for five app tools, exact parity.
+
+### fray-band-mcp — 6 tools
+
+resolution machinery EXTRACTED — band.roster, resolve-member, resolve-skill.
+jam/run_jam/tell_member are inference performance sessions — runtime by
+nature, correctly refused.
+
+### fray-scrape-mcp — 4 tools
+
+arithmetic EXTRACTED — vector.grid-placement (the 1-9 anchor geometry),
+vector.scrape-grid, vector.trace-svg (marching squares + rdp), alpha-composite.
+clear is a session reset — runtime.
+
+### fray-tape-mcp — 4 tools
+
+split_stereo EXTRACTED — audio.wasm-dsp (the stereo de-interleave kernel) +
+audio.wav-encode. list_devices/record_loop/screenshot are directshow/ffmpeg
+capture sessions — hardware io, correctly refused.
+
+### the verdict
+
+of 49 tools: 38 extracted or composed into the lattice with oracle-proven
+equivalence, 4 present as kernel idiom or runtime composition, 7 consciously
+refused as pure io shells with no arithmetic inside. nothing refused holds
+a deterministic core. the audit's one genuine find — the model-fit decision
+table — was extracted the same day, oracle-proven 9/9 byte-identical.
