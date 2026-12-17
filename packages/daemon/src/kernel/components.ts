@@ -50,6 +50,7 @@ import { ipClassify, ipv6Parse, secretCompare } from "./ssrfshield.ts";
 import { synthesizeFoley } from "./foleysynth.ts";
 import { thumbnailAss, fallbackTitles, fallbackHooks, clipAssOverlay, cinematicHtml, youtubeId, assTime } from "./subcraft.ts";
 import { injectionScan, secretsRedact, untrustedWrap, goalScreen, jevEvaluate, wilsonLower } from "./sentinel.ts";
+import { inductionNumberTokens, inductionInduce, inductionApplySpec, inductionLeaveOneOut, inductionCompileSpec, inductionNovelWording } from "./binderinduction.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -278,6 +279,13 @@ const OPERATIONS = new Set([
   "sentinel-screen-goal", // destructive intent blocked
   "sentinel-jev-evaluate", // jev receipt semantics
   "sentinel-wilson-lower",
+  // binder induction — skill binding without a model ———
+  "induction-number-tokens", // task → kind-tagged number tokens
+  "induction-induce", // examples → single-selector binding spec
+  "induction-apply-spec", // spec + task → input or null
+  "induction-leave-one-out", // cross-validation of the spec
+  "induction-compile-spec", // spec → self-contained bind(task) source
+  "induction-novel-wording",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1264,6 +1272,30 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = wilsonLower(input);
       break;
     }
+    case "induction-number-tokens": {
+      output = inductionNumberTokens(input);
+      break;
+    }
+    case "induction-induce": {
+      output = inductionInduce(input);
+      break;
+    }
+    case "induction-apply-spec": {
+      output = inductionApplySpec(input);
+      break;
+    }
+    case "induction-leave-one-out": {
+      output = inductionLeaveOneOut(input);
+      break;
+    }
+    case "induction-compile-spec": {
+      output = inductionCompileSpec(input);
+      break;
+    }
+    case "induction-novel-wording": {
+      output = inductionNovelWording(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1835,6 +1867,12 @@ export function seedComponents(): { seeded: number } {
     ["membrane.screen-goal", { schema: "factory.component/1", input: "object", output: "object", operation: "sentinel-screen-goal", description: "destructive intent blocked at the gate" }],
     ["judge.jev-evaluate", { schema: "factory.component/1", input: "object", output: "object", operation: "sentinel-jev-evaluate", description: "jev receipt semantics verification" }],
     ["judge.wilson-lower", { schema: "factory.component/1", input: "object", output: "object", operation: "sentinel-wilson-lower", description: "wilson lower confidence bound arithmetic" }],
+    ["induction.number-tokens", { schema: "factory.component/1", input: "object", output: "object", operation: "induction-number-tokens", description: "task → kind-tagged number tokens with role context" }],
+    ["induction.induce", { schema: "factory.component/1", input: "object", output: "object", operation: "induction-induce", description: "examples → binding spec, no model at all" }],
+    ["induction.apply-spec", { schema: "factory.component/1", input: "object", output: "object", operation: "induction-apply-spec", description: "spec + task → extracted input or refusal" }],
+    ["induction.leave-one-out", { schema: "factory.component/1", input: "object", output: "object", operation: "induction-leave-one-out", description: "every example predicted by the others' spec" }],
+    ["induction.compile-spec", { schema: "factory.component/1", input: "object", output: "object", operation: "induction-compile-spec", description: "spec → self-contained function bind(task) source" }],
+    ["induction.novel-wording", { schema: "factory.component/1", input: "object", output: "object", operation: "induction-novel-wording", description: "wording never verified in a positive → not routed" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

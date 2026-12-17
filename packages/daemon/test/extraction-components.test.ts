@@ -1283,3 +1283,50 @@ test("sentinel jev evaluate + wilson lower — receipt semantics exact", () => {
   const w = executeComponent(comp("judge.wilson-lower"), { right: 3, total: 4 }) as any;
   assert.ok(w.lower > 0 && w.lower < 1);
 });
+
+
+test("induction — examples teach the binding, no model at all", () => {
+  const pos = [
+    { task: "A $40 jacket is 25% off. What is the sale price?", input: { original_price: 40, discount1: 0.25 } },
+    { task: "A $120 coat is 30% off. What is the sale price?", input: { original_price: 120, discount1: 0.3 } },
+    { task: "A $80 shirt is 10% off. What is the sale price?", input: { original_price: 80, discount1: 0.1 } },
+  ];
+  const skill = { params: { properties: { original_price: { type: "number", description: "price" }, discount1: { type: "number", description: "decimal discount" } } } };
+  const ind = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "induction-induce", description: "" }, { pos, neg: [], skill }) as any;
+  assert.ok(ind.spec, "a spec must be induced");
+  assert.ok(ind.spec.params.original_price);
+  assert.equal(ind.spec.params.discount1.scale, 0.01, "the decimal description selects the percent scale");
+});
+
+test("induction leave-one-out — every example predicted by the others", () => {
+  const pos = [
+    { task: "A $40 jacket is 25% off. What is the sale price?", input: { original_price: 40, discount1: 0.25 } },
+    { task: "A $120 coat is 30% off. What is the sale price?", input: { original_price: 120, discount1: 0.3 } },
+    { task: "A $80 shirt is 10% off. What is the sale price?", input: { original_price: 80, discount1: 0.1 } },
+  ];
+  const skill = { params: { properties: { original_price: { type: "number", description: "price" }, discount1: { type: "number", description: "decimal discount" } } } };
+  const loo = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "induction-leave-one-out", description: "" }, { pos, neg: [], skill }) as any;
+  assert.equal(loo.results.length, 3);
+  assert.ok(loo.results.every((r: any) => r.ok), "cross-validation passes on consistent examples");
+});
+
+test("induction compiled binder — self-contained, correct on novel tasks", () => {
+  const pos = [
+    { task: "A $40 jacket is 25% off. What is the sale price?", input: { original_price: 40, discount1: 0.25 } },
+    { task: "A $120 coat is 30% off. What is the sale price?", input: { original_price: 120, discount1: 0.3 } },
+  ];
+  const skill = { params: { properties: { original_price: { type: "number", description: "price" }, discount1: { type: "number", description: "decimal discount" } } } };
+  const ind = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "induction-induce", description: "" }, { pos, neg: [], skill }) as any;
+  const src = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "induction-compile-spec", description: "" }, { spec: ind.spec }) as any;
+  assert.match(src.source, /function bind\(task\)/);
+  const bind = eval("(" + src.source + ")");
+  const got = bind("A $50 hat is 20% off. What is the sale price?");
+  assert.equal(got.original_price, 50);
+  assert.equal(got.discount1, 0.2);
+});
+
+test("induction number tokens — kind tagging exact", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "induction-number-tokens", description: "" }, { task: "A $40 jacket is 25% off after 5 uses." }) as any;
+  const kinds = out.tokens.map((t: any) => t.kind);
+  assert.deepEqual(kinds, ["currency", "percent", "plain"]);
+});
