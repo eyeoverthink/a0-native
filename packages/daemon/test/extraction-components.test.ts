@@ -467,3 +467,63 @@ test("XML-ESCAPES APOSTROPHE LAW: xml uses &apos; where html uses &#39; — the 
   assert.equal(html, "&#39;");
   assert.notEqual(xml, html, "the difference is the point — verbatim from their respective sources");
 });
+
+// ——— the converging-cinema compiler — the Signal architecture as law ———
+
+const cinemaCompile = (input: object) => executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "cinema-compile", description: "" }, input) as any;
+
+test("CINEMA ARCHITECTURE LAW: exactly 15 shots, exactly 120.0 seconds, the cadence is the spec", () => {
+  const out = cinemaCompile({});
+  assert.equal(out.shot_count, 15, "the Signal montage is fifteen shots — never more, never less");
+  assert.equal(out.total_duration_sec, 120, "two minutes exactly — the architecture's hard constraint");
+  assert.deepEqual(out.cadence_sec, [12, 12, 10, 10, 8, 8, 6, 6, 4, 4, 3, 3, 2, 2, 30], "the accelerating cadence, verbatim");
+});
+
+test("CINEMA TIMELINE LAW: shots tile the timeline with no gaps and no overlaps", () => {
+  const out = cinemaCompile({});
+  let cursor = 0;
+  for (const shot of out.shots) {
+    assert.equal(shot.t_start_sec, cursor, `shot ${shot.shot_num} starts where the last ended`);
+    cursor = shot.t_end_sec;
+  }
+  assert.equal(cursor, 120, "the sum is the architecture");
+});
+
+test("CINEMA DIRECTION LAW: screen direction never crosses the axis until the meeting", () => {
+  const out = cinemaCompile({});
+  const approach = out.shots.filter((s: any) => !s.is_meeting_shot);
+  for (const shot of approach) {
+    const isA = shot.shot_num % 2 === 1;
+    const expected = isA ? out.actors.actor_a.direction : out.actors.actor_b.direction;
+    assert.equal(shot.direction_lock, expected, `shot ${shot.shot_num} locks ${expected}`);
+  }
+  assert.equal(out.direction_lock_summary.verified, true, "the compiler itself attests the lock");
+});
+
+test("CINEMA V2V LAW: shot 2 is the two-generation continuation, exactly as the skill specifies", () => {
+  const out = cinemaCompile({});
+  const shot2 = out.shots[1];
+  assert.equal(shot2.is_v2v_continuation, true);
+  assert.equal(shot2.parts.length, 2, "Gen A then Gen B");
+  assert.equal(shot2.parts[1].is_v2v, true, "the second generation consumes the first");
+  assert.equal(out.v2v_continuation.project_description_note, "Shot 2 continued via video-to-video at 0:18–0:24.", "the note is verbatim");
+});
+
+test("CINEMA STYLE LAW: the style block opens every prompt — identity never drifts", () => {
+  const out = cinemaCompile({ style_block: "TESTSTYLE" });
+  for (const shot of out.shots) {
+    for (const part of shot.parts) {
+      if (!part.is_v2v) assert.ok(part.prompt.startsWith("TESTSTYLE"), `shot ${shot.shot_num} ${part.gen} carries the style block first`);
+    }
+  }
+});
+
+test("CINEMA CUSTOM-BEATS LAW: the generic path uses the supplied worlds, verbatim assembly", () => {
+  const out = cinemaCompile({
+    custom_beats: true, actor_a_name: "Fox", actor_b_name: "Owl",
+    world_a: "an archive", world_b: "a tower", meeting_location: "the bridge",
+  });
+  assert.equal(out.actors.actor_a.name, "FOX", "names uppercase — verbatim normalization");
+  assert.ok(out.markdown_script.includes("an archive"), "the custom world enters the document");
+  assert.equal(out.total_duration_sec, 120, "custom casts still converge in exactly two minutes");
+});

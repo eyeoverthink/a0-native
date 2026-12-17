@@ -25,6 +25,7 @@ import { createHash, createPublicKey, verify as cryptoVerify } from "node:crypto
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, normalize, dirname } from "node:path";
 import { factoryDb } from "./factory.ts";
+import { compileConvergingCinema } from "./cinema.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
 
@@ -116,6 +117,14 @@ const OPERATIONS = new Set([
   // output stops being data ABOUT film and starts being film ———
   "timeline-export", // {title, fps, clips, audio_clips} → {otio, fcpxml, ...}
   "xml-escape", // the five entities with &apos; — xml's apostrophe, not html's
+  // ——— the converging-cinema compiler, cinemaSequencer.js — the user's own
+  // 'Signal' montage architecture. 15 shots, exactly 120.0 seconds, locked
+  // screen direction, the video-to-video two-generation continuation. the
+  // transform lives in kernel/cinema.ts — extracted MECHANICALLY, byte-
+  // verbatim, because hand-transcribing 450 lines of template literals is
+  // how transcription errors are born ———
+  "cinema-compile", // {title, actors, worlds, style, aspect} → the full
+  // 15-shot 120-second cinema script, prompts and checklist included
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -750,6 +759,10 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = cryptoVerify(null, Buffer.from(spec.message, "utf8"), pubKey, Buffer.from(String(spec.signatureHex), "hex"));
       break;
     }
+    case "cinema-compile": {
+      output = compileConvergingCinema(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1235,6 +1248,7 @@ export function seedComponents(): { seeded: number } {
     ["crypto.ed25519-verify", { schema: "factory.component/1", input: "object", output: "boolean", operation: "ed25519-verify", description: "{message, signatureHex, publicKeyHex} → boolean — the receipt economy's verification half. signing stays at the floor: keys never enter evidence" }],
     ["serialize.timeline-export", { schema: "factory.component/1", input: "object", output: "object", operation: "timeline-export", description: "clips → OpenTimelineIO document + Final Cut Pro XML 1.10 spine — equivalence-proven byte-identical against agencyOs.js" }],
     ["serialize.xml-escape", { schema: "factory.component/1", input: "string", output: "string", operation: "xml-escape", description: "the five entities with &apos; — xml's apostrophe form" }],
+    ["cinema.converging-compile", { schema: "factory.component/1", input: "object", output: "object", operation: "cinema-compile", description: "the Signal montage architecture — 15 shots, 120.0 seconds exact, locked screen direction, v2v continuation. verbatim mechanical extraction from cinemaSequencer.js" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
   ];
