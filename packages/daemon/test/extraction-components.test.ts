@@ -1779,10 +1779,7 @@ test("seedance — broken endpoint chains refuse with the arithmetic shown", () 
 test("llm extract-json — the tolerant extraction law: direct, fence, brace-scan, honest throw", () => {
   const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "llm-extract-json", description: "" }) as any;
   assert.equal((executeComponent(c(), { text: '{"a":1}' }) as any).parsed.a, 1, "direct parse");
-  assert.equal((executeComponent(c(), { text: 'sure!
-```json
-{"b":2}
-```' }) as any).parsed.b, 2, "fence strip");
+  assert.equal((executeComponent(c(), { text: 'sure!\n```json\n{"b":2}\n```' }) as any).parsed.b, 2, "fence strip");
   assert.equal((executeComponent(c(), { text: 'the answer is {"c":3} as shown' }) as any).parsed.c, 3, "brace scan");
   assert.equal((executeComponent(c(), { text: 'no json here' }) as any).ok, false, "no guesses shaped like json — honest throw");
   assert.equal((executeComponent(c(), { text: '' }) as any).ok, false, "empty refuses honestly");
