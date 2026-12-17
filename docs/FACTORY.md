@@ -373,3 +373,20 @@ extraction laws **202 → 205/205**. live deployment **207 components, 115 capab
 **the honesty machinery enforced itself against its own authors** — two capability seeds used traits outside the closed vocabulary (`presets`, `compiler`), seedCapabilities refused, and 41 sweep failures cascaded through every test home. the fix was two word substitutions; the lesson is constitutional: the closed vocabulary is closed for the factory's own authors too. organism 10/10 green after alignment.
 
 the census verdict, evidence-backed: of 64 media files, every compilation surface is owned; what remains uncited is runtime-bound (ffmpeg spawn orchestration, websocket pub-sub, network transcription clients) — io shells around owned arithmetic, exactly as the doctrine predicts.
+
+
+## 2026-12-18 — the composition completes: org chart, covers, executive function
+
+after the extraction census closed, the composition arc finished the system:
+
+**the org chart at genesis.** executives without divisions were labor in costume. CANONICAL_DIVISIONS plants seven domains — oversight, operations, security, epistemics, measurement, production, foundations — each helmed by its canonical executive, idempotently, only when the executive entity exists. responsibility assigned, never power; only the person commits missions. fresh-home proof: 77 caps, 213 comps, 7 executives, 7 divisions, 7 recipes — the organization composes itself at boot.
+
+**the canonical covers.** a seeded workflow no work can reach deterministically is inert inventory. CANONICAL_COVERS binds pixel-explainer/dub-captioning/reaction-captioning/film-production classes to their execution-verified lines at genesis. provenance honest (approved_by system-seed, never overwriting earned covers); novel classes stay in the crystal economy. fresh-home proof: 4 covers bound, novel class refused.
+
+**the loop generalizes.** dub-captioning posted bare → class cover at pick → deterministic chain → confined artifact (complete ASS: DubSub style, 1920×1080, karaoke timing) → verified. the honesty event: the first attempt failed three times because the person's check demanded output.json while the floor lawfully writes output.txt — verification with teeth cuts in every direction, and the floor never once lied to pass.
+
+**the executive function, live.** production-operations-lead ran the planning cycle: floor truth → single-shot inference → draft mission (5 tasks), awaiting the person's commit. the first attempt crashed mid-materialization — gpt-oss invented the check kind artifact_exists. the second produced phantom assignees (film-line-executor exists nowhere). two laws earned and codified test-first:
+- the vocabulary law: the floor exports EXECUTABLE_CHECK_KINDS; coherenceFailures treats invented kinds as incoherence naming the lawful kinds; the prompt enumerates the vocabulary — a model cannot speak a language it was never taught
+- the workforce law: phantom assignees are incoherence naming the real roster; omitted assignees remain correct — measured fit decides
+
+**verification: 911/911 across 89 files, zero failures** — definitive single-writer sweep including the org chart and covers. composition audit closed honestly: streamguard correctly beside (the kernel never streams — stream: false), thinkloop correctly on the floor (the kernel does not self-modify by design), redact/scrub distinct surfaces both owned. everything is wired or correctly beside.
