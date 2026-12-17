@@ -1,0 +1,149 @@
+// extraction-component laws — the user's own application functionality,
+// ported verbatim into the lattice, answers to attack. the deepest law:
+// the component produces what the ORIGINAL produces — the extraction is
+// a port, not a reinterpretation. expectations below are hand-derived from
+// the source logic line by line.
+process.env.A0_AGENT_HOME = mkdtempSync(join(tmpdir(), "a0-ext-home-"));
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { executeComponent, seedComponents, getComponent, executeChain, registerWorkflow, runWorkflow } from "../src/kernel/components.ts";
+
+const cam = (brief: string) =>
+  executeComponent({ schema: "factory.component/1", input: "string", output: "object", operation: "camera-brief-compile", description: "" }, brief) as any;
+
+test("CAMERA VERBATIM: the race preset compiles exactly as director.js newPlan('race') defines it", () => {
+  const plan = cam("a simple shot");
+  // newPlan('race') verbatim: the preset values, ease true, set race
+  assert.equal(plan.set, "race");
+  assert.equal(plan.seconds, 5);
+  assert.equal(plan.travel, 98);
+  assert.equal(plan.sway, 2);
+  assert.equal(plan.start, 26);
+  assert.equal(plan.end, 126);
+  assert.equal(plan.near, 8);
+  assert.equal(plan.far, 7);
+  assert.equal(plan.low, 2);
+  assert.equal(plan.high, 2);
+  assert.equal(plan.lens, 34);
+  assert.equal(plan.ease, true);
+  assert.equal(plan.brief, "a simple shot");
+});
+
+test("CAMERA VERBATIM: dragon briefs compile to the flight set — the regex law of the original", () => {
+  const plan = cam("follow the dragon through the valley");
+  assert.equal(plan.set, "flight", "dragon|wing|fly|flight|valley → flight, exactly as the original");
+  assert.equal(plan.seconds, 6, "the flight preset's own values");
+  assert.equal(plan.start, 155);
+});
+
+test("CAMERA VERBATIM: keyword rules fire exactly as the original's cascade", () => {
+  // chase: start 12 end 0 — verbatim from interpret()
+  assert.deepEqual([cam("chase shot").start, cam("chase shot").end], [12, 0]);
+  // overhead: low 12 high 7
+  const oh = cam("overhead aerial pass");
+  assert.deepEqual([oh.low, oh.high], [12, 7]);
+  // push: near 18, far 6 for race — the set-conditional value
+  const push = cam("push in on the car");
+  assert.deepEqual([push.near, push.far], [18, 6], "race push far is 6 — the original's set-conditional");
+  const pushf = cam("push in on the dragon");
+  assert.equal(pushf.far, 11, "flight push far is 11");
+  // linear: ease false
+  assert.equal(cam("linear move").ease, false);
+  // still: travel 0 sway 0
+  const still = cam("perfectly still frame");
+  assert.deepEqual([still.travel, still.sway], [0, 0]);
+});
+
+test("CAMERA VERBATIM: explicit values parse and CLAMP to range — the clamp law", () => {
+  const plan = cam("90° to 180 degrees, 12 seconds, 50mm lens");
+  assert.equal(plan.start, 90);
+  assert.equal(plan.end, 180);
+  assert.equal(plan.seconds, 12);
+  assert.equal(plan.lens, 50);
+  // clamping: 99 seconds clamps to the 15 ceiling, rounded integer
+  assert.equal(cam("99 seconds").seconds, 15);
+  // lens below the floor clamps to 22
+  assert.equal(cam("10mm lens").lens, 22);
+});
+
+test("CAMERA LAW: briefs past 900 characters refuse — the original's check() boundary", () => {
+  assert.throws(() => cam("x".repeat(901)), /brief too long/, "the check boundary is verbatim");
+});
+
+test("DEPTH CODEC VERBATIM: centimetre resolution, 16-bit big-endian, exact roundtrip", () => {
+  const enc = executeComponent({ schema: "factory.component/1", input: "number", output: "object", operation: "depth-encode", description: "" }, 1) as any;
+  // 1 metre = 100cm → hi = floor(100/256) = 0, lo = 100
+  assert.deepEqual(enc, { hi: 0, lo: 100, b: 0 }, "the documented encoding: R=hi G=lo B=0");
+  const dec = executeComponent({ schema: "factory.component/1", input: "array", output: "number", operation: "depth-decode", description: "" }, [0, 100]);
+  assert.equal(dec, 1, "cm = R*256+G, metres = cm/100 — verbatim");
+  // saturation: 700m exceeds the 655.35m representable ceiling → clamps
+  const sat = executeComponent({ schema: "factory.component/1", input: "number", output: "object", operation: "depth-encode", description: "" }, 700) as any;
+  assert.deepEqual([sat.hi, sat.lo], [255, 255], "nothing exceeds the 16-bit ceiling");
+});
+
+test("QUOTE PRICING VERBATIM: the arithmetic matches generateAgencyQuoteCore exactly", () => {
+  const price = (input: any) =>
+    executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "agency-quote-price", description: "" }, input) as any;
+  // the default brief: no rush, no buyout, 2 default deliverables, en only
+  const base = price({});
+  assert.equal(base.tiers[0].price_usd, 1800, "base good: 1800 + 0 + 0, mult 1.0");
+  assert.equal(base.tiers[1].price_usd, 3600);
+  assert.equal(base.tiers[2].price_usd, 6400);
+  // rush multiplier 1.35: round(1800*1.35) = 2430
+  const rush = price({ rush: true });
+  assert.equal(rush.tiers[0].price_usd, 2430);
+  // buyout adder 900 flat, post-multiplier — verbatim order of operations
+  const both = price({ rush: true, commercial_buyout: true });
+  assert.equal(both.tiers[0].price_usd, 3330, "round(1800*1.35)+900 — multiplier before adder, exactly as the original");
+  // deposit is half rounded, final is the remainder — they sum to the price
+  for (const t of both.tiers) {
+    assert.equal(t.deposit_usd + t.final_usd, t.price_usd, "deposit + final = price, always");
+  }
+  // extra languages: +250 each beyond the first
+  const langs = price({ languages: ["en", "es", "fr"] });
+  assert.equal(langs.tiers[0].price_usd, 2300, "1800 + 2*250");
+  // extra deliverables beyond 2: +350 each
+  const delivs = price({ deliverables: ["a", "b", "c", "d"] });
+  assert.equal(delivs.tiers[0].price_usd, 2500, "1800 + 2*350");
+  // the better tier weights: delivAdder*1.4, extraLangCost*1.2
+  const weighted = price({ deliverables: ["a", "b", "c"], languages: ["en", "es"] });
+  assert.equal(weighted.tiers[1].price_usd, Math.round(3600 + 350 * 1.4 + 250 * 1.2), "the tier weighting is verbatim");
+});
+
+test("QUOTE DOCUMENT SHAPE: the schema and tier names are the original's", () => {
+  const q = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "agency-quote-price", description: "" }, { client_name: "Acme" }) as any;
+  assert.equal(q.schema, "FRAYMUS-AGENCY-QUOTE/1");
+  assert.deepEqual(q.tiers.map((t: any) => t.name), ["Launch Sprint", "Full Empire", "Sovereign Retainer"]);
+  assert.equal(q.tiers[1].recommended, true, "Full Empire carries the recommendation — verbatim");
+  assert.equal(q.client_name, "Acme");
+});
+
+test("PURITY LAW: same input compiles byte-identical output — no clock, no randomness, no hidden state", () => {
+  const a = JSON.stringify(cam("orbit the dragon"));
+  const b = JSON.stringify(cam("orbit the dragon"));
+  assert.equal(a, b, "components are pure — that is what makes them components and not programs");
+});
+
+test("the extraction inventory SEEDS with canonical lineage names", () => {
+  seedComponents();
+  for (const name of ["studio.camera-brief-compile", "studio.depth-encode", "studio.depth-decode", "agency.quote-price"]) {
+    const c = getComponent(name, "1.0.0");
+    assert.ok(c, `${name} is in the lattice`);
+    assert.ok(c!.manifest.description.length > 20, "the lineage is documented in the manifest");
+  }
+});
+
+test("COMPOSITION: the extracted components chain — brief to plan to serialized artifact", () => {
+  seedComponents();
+  // a real composition: compile a brief, serialize the plan — sockets type-check
+  const chain = [{ use: "studio.camera-brief-compile" }, { use: "json.stringify" }];
+  const result = executeChain(chain, "chase the car for 6 seconds");
+  const plan = JSON.parse(result.output as string);
+  assert.equal(plan.seconds, 6);
+  assert.equal(plan.set, "race");
+  assert.equal(result.trace.length, 2, "every step traced — evidence by construction");
+});

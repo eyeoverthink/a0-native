@@ -55,6 +55,19 @@ const OPERATIONS = new Set([
   "pinned-shell", // process capability as a component: the command is pinned in
   // the manifest and hash-verified — NEVER input-interpolated. admission is
   // the shell-risk classifier: irreversible-class commands cannot pin at all
+  // ——— the extraction domain: transforms ported verbatim from the user's
+  // own applications, pure and deterministic by construction. these are the
+  // factory system the user means: functionality OUT of the apps, INTO
+  // components, composable and execution-verified. ———
+  "camera-brief-compile", // fraymus-studio director.js: brief text → clamped
+  // validated 3D camera plan. the interpret+clamp+check pipeline as ONE
+  // semantic transform — an invalid plan is a failed compile, not a step
+  "depth-encode", // fraymus-studio reference.js: metres → 16-bit big-endian
+  // byte pair {hi, lo} at centimetre resolution — the fully-specified codec
+  "depth-decode", // the inverse: [r, g] bytes → metres, exactly as documented
+  "agency-quote-price", // fraymus-logic-agent agencyOs.js: engagement brief →
+  // Good/Better/Best tier arithmetic. the pure pricing core — no ids, no
+  // timestamps, no signing: those are exogenous and stay at the floor
 ]);
 
 export function typeOf(value: unknown): string {
@@ -233,6 +246,129 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       }
       break;
     }
+    // ——— extraction-domain executors ————————————————————————————
+    // each is a verbatim port of the user's own application logic, reviewed
+    // line by line against the source. purity is the law: no io, no
+    // randomness, no clock, no exogenous state — the same input compiles
+    // to the same output on any machine, any year. that is what makes them
+    // components and not programs.
+    case "camera-brief-compile": {
+      // ported verbatim from fraymus-studio/src/director.js interpret() +
+      // clamp() + stage.js check(), ranges and presets. the original's prev-
+      // set continuity is composition-level state: the standalone compile
+      // falls back to the director's own initial set, race, exactly as
+      // createDirector does on boot.
+      const CAMERA_RANGES: Record<string, [number, number]> = {
+        seconds: [4, 15], travel: [0, 160], sway: [0, 5], start: [-180, 180], end: [-180, 180],
+        near: [5, 22], far: [5, 22], low: [1, 13], high: [1, 13], lens: [22, 65],
+      };
+      const CAMERA_PRESETS: Record<string, Record<string, number | string>> = {
+        race: { seconds: 5, travel: 98, sway: 2, start: 26, end: 126, near: 8, far: 7, low: 2, high: 2, lens: 34, brief: "Track a scarlet race car at sunset. Sweep from rear chase to a front three-quarter angle." },
+        flight: { seconds: 6, travel: 80, sway: 4, start: 155, end: 28, near: 13, far: 11, low: 3, high: 5, lens: 33, brief: "Follow a copper dragon over a misty valley. Orbit from its face to behind the wings." },
+      };
+      const camClamp = (k: string, v: number, setKey: string): number => {
+        const r = CAMERA_RANGES[k];
+        return Math.max(r[0], Math.min(r[1], Math.round(v)));
+      };
+      const text = String(input);
+      if (text.length > 900) throw Error("brief too long — the original's check() refuses past 900 characters");
+      const t = text.toLowerCase();
+      const setKey = /dragon|wing|fly|flight|valley/.test(t) ? "flight" : /car|race|circuit|trackside/.test(t) ? "race" : "race";
+      const p: Record<string, any> = { ...CAMERA_PRESETS[setKey], set: setKey, ease: true, brief: text };
+      if (/chase|behind/.test(t)) { p.start = 12; p.end = 0; }
+      if (/side|profile/.test(t)) { p.start = 87; p.end = 93; }
+      if (/front|head.on/.test(t)) { p.start = 165; p.end = 180; }
+      if (/orbit|sweep|around/.test(t)) { p.start = 15; p.end = 159; }
+      if (/overhead|aerial|crane/.test(t)) { p.low = 12; p.high = 7; }
+      if (/ground|low angle/.test(t)) { p.low = 1; p.high = 1; }
+      if (/push|dolly in/.test(t)) { p.near = 18; p.far = setKey === "race" ? 6 : 11; }
+      if (/pull|dolly out/.test(t)) { p.far = 20; }
+      if (/still|stationary/.test(t)) { p.travel = 0; p.sway = 0; }
+      if (/straight/.test(t)) p.sway = 0;
+      if (/linear/.test(t)) p.ease = false;
+      const angles = t.match(/(-?\d+)\s*°?\s*(?:to|→)\s*(-?\d+)\s*(?:°|degrees?)/);
+      if (angles) { p.start = camClamp("start", +angles[1], setKey); p.end = camClamp("end", +angles[2], setKey); }
+      for (const [key, regex] of Object.entries({ seconds: /(\d+)\s*[- ]?s(?:ec(?:ond)?s?)?\b/, lens: /(\d+)\s*mm\b/, travel: /(\d+)\s*m(?:eters?)?\b/ })) {
+        const m = t.match(regex);
+        if (m) p[key] = camClamp(key, +m[1], setKey);
+      }
+      // check() verbatim: set membership, brief length, ease boolean, and
+      // every ranged field an integer inside its bounds — invalid is a
+      // failed compile, thrown with the reason intact
+      if (!Object.hasOwn(CAMERA_PRESETS, p.set) || typeof p.ease !== "boolean") throw Error("invalid camera plan shape");
+      for (const [k, [a, b]] of Object.entries(CAMERA_RANGES)) {
+        if (!Number.isInteger(p[k]) || p[k] < a || p[k] > b) throw Error(`camera plan invalid: ${k} out of range`);
+      }
+      output = p;
+      break;
+    }
+    case "depth-encode": {
+      // the reference-spine codec, verbatim: view-space metres in, centimetre
+      // clamped 16-bit big-endian byte pair out. R = high byte, G = low byte.
+      const metres = Number(input);
+      if (!Number.isFinite(metres) || metres < 0) throw Error("depth-encode: input must be a non-negative finite metres value");
+      const cm = Math.min(Math.max(metres * 100, 0), 65535);
+      const hi = Math.floor(cm / 256);
+      const lo = Math.floor(cm - hi * 256);
+      output = { hi, lo, b: 0 };
+      break;
+    }
+    case "depth-decode": {
+      // the inverse, exactly as the reference documents: cm = R*256 + G,
+      // metres = cm / 100
+      const arr = Array.isArray(input) ? input : null;
+      if (!arr || arr.length < 2) throw Error("depth-decode: input must be a byte array [r, g, ...]");
+      const cm = Number(arr[0]) * 256 + Number(arr[1]);
+      output = cm / 100;
+      break;
+    }
+    case "agency-quote-price": {
+      // the pure pricing core of generateAgencyQuoteCore, verbatim arithmetic.
+      // ids, timestamps, signing and persistence are exogenous — the floor
+      // owns those, the component owns only the numbers and the tier shape.
+      const brief = (input && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, any>;
+      const delivList = Array.isArray(brief.deliverables) && brief.deliverables.length
+        ? brief.deliverables.map((d: any) => String(d).trim()).filter(Boolean)
+        : ["60s Master Launch Cut", "2x 9:16 Vertical Shorts"];
+      const langList = Array.isArray(brief.languages) && brief.languages.length
+        ? brief.languages.map((l: any) => String(l).trim().toLowerCase()).filter(Boolean)
+        : ["en"];
+      const rush = Boolean(brief.rush);
+      const buyout = Boolean(brief.commercial_buyout);
+      const rushMult = rush ? 1.35 : 1.0;
+      const buyoutAdder = buyout ? 900 : 0;
+      const extraLangCost = Math.max(0, langList.length - 1) * 250;
+      const delivAdder = Math.max(0, delivList.length - 2) * 350;
+      const baseGood = Math.round((1800 + delivAdder + extraLangCost) * rushMult + buyoutAdder);
+      const baseBetter = Math.round((3600 + delivAdder * 1.4 + extraLangCost * 1.2) * rushMult + buyoutAdder);
+      const baseBest = Math.round((6400 + delivAdder * 1.8 + extraLangCost * 1.5) * rushMult + buyoutAdder);
+      const gpuMinutesGood = 25 + delivList.length * 8 + langList.length * 6;
+      const gpuMinutesBetter = 55 + delivList.length * 14 + langList.length * 10;
+      const gpuMinutesBest = 120 + delivList.length * 20 + langList.length * 14;
+      const tier = (tierName: string, displayName: string, price: number, days: number, rounds: number, gpu: number, rights: string, deliverables: string[], languages: string[], recommended?: boolean) => ({
+        tier: tierName, name: displayName, ...(recommended ? { recommended: true } : {}),
+        price_usd: price, deposit_usd: Math.round(price * 0.5), final_usd: price - Math.round(price * 0.5),
+        turnaround_days: days, revision_rounds: rounds, estimated_local_gpu_min: gpu,
+        cloud_saas_cost_usd: 0, rights_tier: rights, deliverables, languages,
+      });
+      output = {
+        schema: "FRAYMUS-AGENCY-QUOTE/1",
+        client_name: String(brief.client_name || "Prospective Client").trim() || "Prospective Client",
+        project_title: String(brief.project_title || "Sovereign Launch").trim() || "Sovereign Launch",
+        rush, commercial_buyout: buyout,
+        notes: String(brief.notes || "").trim(),
+        tiers: [
+          tier("good", "Launch Sprint", baseGood, rush ? 2 : 5, 1, gpuMinutesGood, buyout ? "Full Commercial Buyout" : "Standard Organic & Web License", delivList, langList),
+          tier("better", "Full Empire", baseBetter, rush ? 3 : 7, 2, gpuMinutesBetter, buyout ? "Full Commercial + Paid Ads Buyout" : "Multi-Channel Commercial License",
+            [...delivList, "Ed25519 Premiere Portal + Release .zip", "CTR A/B Thumbnail Pack (3 Variants)", "OTIO + FCPXML Editable Timeline"],
+            langList.length > 1 ? langList : ["en", "es"], true),
+          tier("best", "Sovereign Retainer", baseBest, rush ? 5 : 14, 4, gpuMinutesBest, "Unrestricted Source + OwnStack Agent Workspace Transfer",
+            [...delivList, "Standalone OwnStack Agent Workspace (.zip)", "5-Language Localized Dubs & Captions", "Quarterly Show Cartridge Fork + SVA Receipt Audit"],
+            langList.length >= 3 ? langList : ["en", "es", "fr", "ja"]),
+        ],
+      };
+      break;
+    }
     default:
       throw Error(`no executor for ${spec.operation}`);
   }
@@ -401,6 +537,14 @@ export function seedComponents(): { seeded: number } {
     ["json.stringify", { schema: "factory.component/1", input: "any", output: "string", operation: "json-stringify", description: "serialize to JSON text" }],
     ["file.write-output", { schema: "factory.component/1", input: "string", output: "object", operation: "write-file", parameter: "output.txt", description: "write text to output.txt inside the workspace — confined" }],
     ["file.read-output", { schema: "factory.component/1", input: "any", output: "string", operation: "read-file", parameter: "output.txt", description: "read output.txt inside the workspace — confined" }],
+    // ——— the extraction inventory: the user's own application functionality,
+    // ported verbatim into components. FIRMX-04's camera compiler, the
+    // reference-spine codec, FIRMX-01's pricing core. canonical names carry
+    // the lineage: studio.* and agency.* say where the truth came from ———
+    ["studio.camera-brief-compile", { schema: "factory.component/1", input: "string", output: "object", operation: "camera-brief-compile", description: "compile a shot brief into a clamped, validated 3D camera plan — verbatim port of fraymus-studio director.js interpret()+check()" }],
+    ["studio.depth-encode", { schema: "factory.component/1", input: "number", output: "object", operation: "depth-encode", description: "metres → 16-bit big-endian byte pair at cm resolution — the reference-spine codec" }],
+    ["studio.depth-decode", { schema: "factory.component/1", input: "array", output: "number", operation: "depth-decode", description: "[r,g] bytes → metres — the reference-spine inverse" }],
+    ["agency.quote-price", { schema: "factory.component/1", input: "object", output: "object", operation: "agency-quote-price", description: "engagement brief → Good/Better/Best tier arithmetic — the pure pricing core of agencyOs generateAgencyQuoteCore" }],
   ];
   let count = 0;
   for (const [name, manifest] of seeds) {
