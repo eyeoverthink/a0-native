@@ -955,3 +955,24 @@ test("BATTERY DETERMINISM LAW: invented timestamps never reach lattice output", 
   assert.equal(JSON.stringify(a), JSON.stringify(b), "byte-identical across runs");
   assert.equal((a as any).executed_at, undefined, "the evidence chain owns provenance — components never invent time");
 });
+
+// ——— the epistemic judge — the anti-lie reference ———
+
+test("JUDGE DISCRIMINATION LAW: grounded drafts verify, hallucinated terms flag — the anti-lie membrane holds", () => {
+  const grounded = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "judge-epistemic", description: "" }, { source_text: "The report notes 99.9% uptime and CVE-2024-1234 patched.", draft_text: "Per the report \"99.9% uptime\" was achieved." }) as any;
+  assert.equal(grounded.verdict, "VERIFIED_GROUNDED", "honest derivation passes");
+  const lying = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "judge-epistemic", description: "" }, { source_text: "Revenue grew 12%.", draft_text: "Revenue exploded 500% despite CVE-2099-1111." }) as any;
+  assert.equal(lying.verdict, "FLAGGED_NEW_TERMS", "invented cves and metrics are caught");
+  assert.ok(lying.invented_terms.length >= 2, "both fabrications named");
+});
+
+test("JUDGE CANARY LAW: the planted-fake trap is caught — the judge tests itself", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "judge-epistemic", description: "" }, { source_text: "ordinary source text without the canary", draft_text: "ordinary draft" }) as any;
+  assert.equal(out.planted_fake_trap.caught, true, "the canary CVE-2099-99999 is always detected — detection machinery proven alive");
+});
+
+test("JUDGE QUOTE LAW: quotation marks are not verification — quotes must exist verbatim in the source", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "judge-epistemic", description: "" }, { source_text: "the actual source says something entirely different here", draft_text: "He said \"words the source never contained at all\" yesterday." }) as any;
+  assert.ok(out.quote_checks.length >= 1, "the quote extracted");
+  assert.equal(out.quote_checks[0].verified_verbatim, false, "fabricated quotation caught — quotation is not evidence");
+});

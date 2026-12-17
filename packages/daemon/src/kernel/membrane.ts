@@ -233,7 +233,7 @@ function scanL0Exploits(rawText = "") {
   };
 }
 
-function wilsonInterval(successes, total, z = 1.96) {
+export function wilsonInterval(successes, total, z = 1.96) {
   if (total <= 0) return { low: 0, high: 0, center: 0 };
   const p = successes / total;
   const z2 = z * z;
@@ -247,7 +247,7 @@ function wilsonInterval(successes, total, z = 1.96) {
   };
 }
 
-function extractSpecialTerms(text = "") {
+export function extractSpecialTerms(text = "") {
   const s = String(text || "");
   const cves = s.match(/\bCVE-\d{4}-\d{4,7}\b/gi) || [];
   const tickets = (s.match(/\b[A-Z]{2,6}-\d{2,6}\b/g) || []).filter((t) => !/^CVE-\d{4}$/i.test(t));

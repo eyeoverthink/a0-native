@@ -38,6 +38,7 @@ import { wavEncode, wasmDspBytes } from "./audiowasm.ts";
 import { parseDialogue, classifyDiscovery } from "./showbiz.ts";
 import { scanStego, normalizePii, streamSeal, scanL0, normalizeScan } from "./membrane.ts";
 import { applyVocabulary, runAttackBattery } from "./vocabshield.ts";
+import { judgeEpistemic } from "./epistemicjudge.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -212,6 +213,7 @@ const OPERATIONS = new Set([
   "membrane-normalize-scan",
   "vocab-apply", // vocabulary enforcement — spoken→written term rewriting + optional pii sealing
   "membrane-attack-battery",
+  "judge-epistemic",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1026,6 +1028,10 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = runAttackBattery(input);
       break;
     }
+    case "judge-epistemic": {
+      output = judgeEpistemic(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1554,6 +1560,7 @@ export function seedComponents(): { seeded: number } {
     ["membrane.normalize-scan", { schema: "factory.component/1", input: "object", output: "string", operation: "membrane-normalize-scan", description: "the evasion-resistant normalization itself" }],
     ["vocab.apply", { schema: "factory.component/1", input: "object", output: "object", operation: "vocab-apply", description: "vocabulary enforcement — spoken-form terms rewritten, optional pii sealing" }],
     ["membrane.attack-battery", { schema: "factory.component/1", input: "object", output: "object", operation: "membrane-attack-battery", description: "the 15-attack adversarial hmac/prompt-extraction lab — C016 reference, owned" }],
+    ["judge.epistemic", { schema: "factory.component/1", input: "object", output: "object", operation: "judge-epistemic", description: "the two-pass epistemic judge — verbatim quotes, invented-term detection, self-testing canary — the anti-lie reference, owned" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
