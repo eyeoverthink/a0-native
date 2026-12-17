@@ -34,6 +34,7 @@ import { vinylCutSvg, reliefStl } from "./forgegeom.ts";
 import { asciiRenderGrid, asciiShaChain, asciiBuildOtio, asciiSlotEdit, asciiDetectMedia } from "./asciieditor.ts";
 import { bandResolveSkill, bandResolveMember, bandRosterData } from "./bandroster.ts";
 import { vectorTrace, gridPlacement, scrapeAsciiGrid, rdpSimplifySurface, alphaComposite } from "./vectorgrid.ts";
+import { wavEncode, wasmDspBytes } from "./audiowasm.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -194,6 +195,9 @@ const OPERATIONS = new Set([
   "scrape-ascii-grid", // occupied/active → the layer grid visual
   "rdp-simplify", // polyline → simplified polyline
   "alpha-composite",
+  // the audio serialization layer — wav headers + generated wasm ———
+  "wav-encode", // pcm → canonical RIFF wav bytes
+  "wasm-dsp-bytes",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -964,6 +968,14 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = alphaComposite(input);
       break;
     }
+    case "wav-encode": {
+      output = wavEncode(input);
+      break;
+    }
+    case "wasm-dsp-bytes": {
+      output = wasmDspBytes();
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1481,6 +1493,8 @@ export function seedComponents(): { seeded: number } {
     ["vector.scrape-grid", { schema: "factory.component/1", input: "object", output: "string", operation: "scrape-ascii-grid", description: "the layer grid visual" }],
     ["vector.rdp-simplify", { schema: "factory.component/1", input: "object", output: "array", operation: "rdp-simplify", description: "Ramer-Douglas-Peucker polyline simplification" }],
     ["vector.alpha-composite", { schema: "factory.component/1", input: "object", output: "object", operation: "alpha-composite", description: "source-over alpha compositing arithmetic" }],
+    ["audio.wav-encode", { schema: "factory.component/1", input: "object", output: "object", operation: "wav-encode", description: "canonical RIFF wav construction — byte-exact PCM-16 serialization" }],
+    ["audio.wasm-dsp", { schema: "factory.component/1", input: "object", output: "object", operation: "wasm-dsp-bytes", description: "the generated stereo-splitting dsp module — programmatic wasm bytecode, instantiates in fact" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

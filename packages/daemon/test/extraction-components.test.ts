@@ -868,3 +868,21 @@ test("VECTOR TRACE LAW: a solid square traces to real svg with closed paths", ()
   assert.ok(out.svg.includes("<path"), "real vector paths, never raster");
   assert.ok(out.path_count >= 1, "the square boundary chains");
 });
+
+// ——— the audio serialization layer ———
+
+test("WAV LAW: the canonical 44-byte RIFF header precedes pcm exactly — serialization is byte truth", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "wav-encode", description: "" }, { pcm: [0, 0, 1, 0], sampleRate: 48000, channels: 1 }) as any;
+  assert.equal(out.bytes, 48, "44 header + 4 pcm");
+  const bytes = Buffer.from(out.b64, "base64");
+  assert.equal(bytes.subarray(0, 4).toString(), "RIFF", "the riff magic opens");
+  assert.equal(bytes.subarray(8, 12).toString(), "WAVE", "the wave fourcc");
+  assert.equal(bytes.readUInt32LE(24), 48000, "sample rate at its canonical offset");
+});
+
+test("WASM LAW: the generated dsp module carries valid wasm magic — programmatic bytecode, no compiler", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "wasm-dsp-bytes", description: "" }, {}) as any;
+  const bytes = Buffer.from(out.b64, "base64");
+  assert.equal(bytes.subarray(0, 4).toString("hex"), "0061736d", "the wasm magic bytes");
+  assert.ok(out.bytes > 100, "a real module, not a stub");
+});
