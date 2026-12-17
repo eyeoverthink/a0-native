@@ -2326,7 +2326,22 @@ export function seedWorkflows(): { seeded: number; refused: { name: string; reas
   const proofWorkspace = join(process.env.A0_AGENT_HOME || join(homedir(), ".agent"), "factory-workspaces", "seed-proofs");
   mkdirSync(proofWorkspace, { recursive: true });
   for (const seed of WORKFLOW_SEEDS) {
-    if (getWorkflow(seed.name)) continue;
+    // supersede semantics: the recipe IS its chain. a seed whose chain
+    // differs from what persists is not the same recipe wearing a name —
+    // it is the corrected truth, and the correction must land. immutability
+    // governs components; recipes are composition, and composition
+    // supersedes exactly the way versions do
+    const existing = getWorkflow(seed.name);
+    if (existing) {
+      const existingChain = JSON.stringify((existing.chain || []).map((st: any) => (typeof st === "string" ? st : st.use)));
+      const seedChain = JSON.stringify(seed.chain.map((st: any) => (typeof st === "string" ? st : st.use)));
+      if (existingChain === seedChain) continue;
+      // append-only holds: the corrected recipe INSERTS as a newer version —
+      // getWorkflow resolves latest-first, so the correction wins without
+      // anything ever being deleted. history keeps the mistake; the present
+      // serves the correction
+      // 
+    }
     try {
       registerWorkflow({ name: seed.name, chain: seed.chain, sampleInput: seed.sampleInput, createdBy: "system-seed", workspace: proofWorkspace });
       count++;
