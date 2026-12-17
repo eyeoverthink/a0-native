@@ -2008,3 +2008,24 @@ test("showcase html — deterministic compilation, featured precedence cascade",
   const withReaction = executeComponent(c, { ...input, reactions: [{ title: "My Reaction", video_url: "r.mp4" }], videoExists: true }) as any;
   assert.ok(withReaction.html.includes("(Split-Screen Reaction)"), "a reaction with existing video takes featured precedence");
 });
+
+test("model fit — license, region, and hardware tiers decide, oracle-proven arithmetic", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "model-fit-evaluate", description: "" } as any;
+  // commercial video in the EU on a strong host: the nc-only research swap is license-blocked regardless of fit
+  const strong = executeComponent(c, { task_type: "video", target_region: "EU", license_requirement: "commercial", ram_gb: 16, vram_gb: 8, nvenc_available: true }) as any;
+  assert.ok(strong.ok);
+  assert.equal(strong.recommended.fit, "ideal");
+  const ncCandidate = strong.candidates.find((x) => x.id === "research-swap-nc");
+  assert.equal(ncCandidate.fit, "blocked", "nc-only license can never fit a commercial brief — the block is arithmetic, not advice");
+  assert.ok(ncCandidate.blocked_reasons.some((r) => r.includes("commercial")), "the license reason is named");
+  // the same host in research mode unblocks the license tier but EU geo-policy still binds
+  const research = executeComponent(c, { task_type: "motion_swap", target_region: "EU", license_requirement: "research", ram_gb: 16, vram_gb: 8, nvenc_available: true }) as any;
+  const ncResearch = research.candidates.find((x) => x.id === "research-swap-nc");
+  assert.ok(ncResearch.blocked_reasons.some((r) => r.includes("EU")), "geo-policy is independent of license");
+  // a weak host degrades honestly through the tiers: insufficient_ram scores 15, never zero, never hidden
+  const weak = executeComponent(c, { task_type: "video", target_region: "US", license_requirement: "commercial", ram_gb: 2, vram_gb: 0, nvenc_available: false }) as any;
+  const tiers = new Set(weak.candidates.map((x) => x.fit));
+  assert.ok(tiers.has("insufficient_ram") || weak.candidates.every((x) => x.fit !== "ideal"), "a 2gb host does not ideal-fit video models");
+  // missing host facts refuse honestly — arithmetic never probes the machine
+  assert.throws(() => executeComponent(c, { task_type: "video" }), /host facts/);
+});

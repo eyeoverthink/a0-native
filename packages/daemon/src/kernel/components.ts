@@ -22,6 +22,7 @@
 // bundle migration. what is here is the complete contract machinery.
 
 import { provenSampleFromWorkflows } from "./toolsurface.ts";
+import { modelFitEvaluate } from "./modelfit.ts";
 import { createHash, createPublicKey, verify as cryptoVerify } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -124,6 +125,9 @@ const OPERATIONS = new Set([
   "agency-quote-price", // fraymus-logic-agent agencyOs.js: engagement brief →
   // Good/Better/Best tier arithmetic. the pure pricing core — no ids, no
   // timestamps, no signing: those are exogenous and stay at the floor
+  "model-fit-evaluate", // studioV91Engine recommendLocalModelFitCore: host facts + constraints
+  // → fit-scored candidate ranking over the local model catalog. license/region
+  // blocks, ram/vram tiers — the ODS pattern as pure arithmetic, facts injected
   "agency-revision-triage", // agencyOs triagePremiereRevisionCore: client
   // feedback → structured patch tickets. timecode extraction, language
   // detection, category classification — pure deterministic triage. ticket
@@ -672,6 +676,10 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       if (!arr || arr.length < 2) throw Error("depth-decode: input must be a byte array [r, g, ...]");
       const cm = Number(arr[0]) * 256 + Number(arr[1]);
       output = cm / 100;
+      break;
+    }
+    case "model-fit-evaluate": {
+      output = modelFitEvaluate(input);
       break;
     }
     case "agency-quote-price": {
@@ -2242,6 +2250,7 @@ export function seedComponents(): { seeded: number } {
     ["serialize.xml-escape", { schema: "factory.component/1", input: "string", output: "string", operation: "xml-escape", description: "the five entities with &apos; — xml's apostrophe form" }],
     ["cinema.converging-compile", { schema: "factory.component/1", input: "object", output: "object", operation: "cinema-compile", description: "the Signal montage architecture — 15 shots, 120.0 seconds exact, locked screen direction, v2v continuation. verbatim mechanical extraction from cinemaSequencer.js" }],
     ["cinema.trailer-compile", { schema: "factory.component/1", input: "object", output: "object", operation: "trailer-compile", description: "the seedance 9-block sequence compiler — UE5 pipeline prompts, speaker-locked dialogue, diegetic audio doctrine. verbatim mechanical extraction from trailerArchitect.js" }],
+    ["llm.model-fit", { schema: "factory.component/1", input: "object", output: "object", operation: "model-fit-evaluate", description: "host facts + task/license/region constraints → fit-scored local model candidates. the ODS recommender core, oracle-proven byte-identical against studioV91Engine.js — the machine facts arrive as input, the arithmetic never probes" }],
     ["rights.rewrite-prompt", { schema: "factory.component/1", input: "object", output: "object", operation: "rights-rewrite-prompt", description: "the IP-clearing rewriter — public-domain preserved, post-1912 substituted, unverified references flagged honestly. FIRMX-01 core, verbatim" }],
     ["rights.audit-clearance", { schema: "factory.component/1", input: "object", output: "object", operation: "rights-audit-clearance", description: "production facts → BLOCK/WARN/ALLOW with blockers and warnings — the compliance audit arithmetic, db-signing exogenous" }],
     ["cinema.craft-pack-compile", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-pack-compile", description: "the director craft spec — reference isolation, look grammar, continuity-vector handoff contracts. verbatim from directorCraftCompiler.js" }],
