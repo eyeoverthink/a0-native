@@ -1593,3 +1593,31 @@ test("production tables — the full inventory answers", () => {
   const bad = executeComponent(c(), { table: "nonexistent" }) as any;
   assert.equal(bad.ok, false, "unknown tables refuse honestly");
 });
+
+
+test("forge media blueprint — the 6-beat structure exact, never-drop travels", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "forge-media-blueprint", description: "" }) as any;
+  const bp = executeComponent(c(), { brief: "A film about determinism", aspect: "16:9" }) as any;
+  assert.equal(bp.shots.length, 6);
+  assert.deepEqual(bp.shots.map((sh: any) => sh.beat), ["Cold Open", "Macro Craft", "Motion Beat", "Hero Turn", "Context Wide", "Lockup"]);
+  assert.ok(bp.continuity_warnings[0].includes("NEVER-DROP"), "the continuity doctrine compiles into every blueprint");
+  assert.equal(bp.sound_cues.length, 3);
+});
+
+test("forge code pack — idempotency armor in every language", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "forge-code-pack", description: "" }) as any;
+  const py = executeComponent(c(), { brief: "validate cache", language: "python" }) as any;
+  assert.ok(py.files[0].code.includes("_SEEN"), "python replay protection compiled in");
+  assert.ok(py.tests[0].code.includes("deduped"), "the idempotency test compiles too");
+  const ts = executeComponent(c(), { brief: "validate cache", language: "typescript" }) as any;
+  assert.ok(ts.files[0].code.includes("TaskInput"), "ts contracts compile");
+  assert.ok(ts.risks.some((r: string) => r.includes("NEVER-DROP")), "the risk doctrine travels");
+});
+
+test("forge slug — deterministic token arithmetic", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "forge-slug-token", description: "" }) as any;
+  const out = executeComponent(c(), { text: "Hello World! Foo Bar" }) as any;
+  assert.equal(out.token, "hello-world-foo-bar");
+  const empty = executeComponent(c(), { text: "!!!" }) as any;
+  assert.equal(empty.token, "module", "fallback exact");
+});

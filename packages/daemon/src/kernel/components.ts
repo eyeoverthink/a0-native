@@ -62,6 +62,7 @@ import { workspaceNormalizePath, workspaceCanonicalVaultKey } from "./workspacel
 import { gauntletChallenge, gauntletDetectBluffer, gauntletEvaluateBrains, gauntletScoreAnswer, gauntletSeedProgression } from "./gauntletarithmetic.ts";
 import { phiConstants, phiObserverSynergy, phiTrustGate, dreamNrem, dreamRem, dreamFusion, dreamSeedVector } from "./phiharmonic.ts";
 import { presetTable, presetLookup, presetComposeStyle } from "./productionpresets.ts";
+import { forgeMediaBlueprint, forgeCodePack, forgeSlugToken } from "./forgecompilers.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -348,6 +349,9 @@ const OPERATIONS = new Set([
   "preset-table", // the craft data tables as lookup arithmetic
   "preset-lookup", // single entry by id
   "preset-compose-style",
+  "forge-media-blueprint", // the 6-shot deterministic production blueprint
+  "forge-code-pack", // contract-first code packs in python/ts/js
+  "forge-slug-token",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1534,6 +1538,18 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = presetComposeStyle(input);
       break;
     }
+    case "forge-media-blueprint": {
+      output = forgeMediaBlueprint(input);
+      break;
+    }
+    case "forge-code-pack": {
+      output = forgeCodePack(input);
+      break;
+    }
+    case "forge-slug-token": {
+      output = forgeSlugToken(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2155,6 +2171,9 @@ export function seedComponents(): { seeded: number } {
     ["production.preset-table", { schema: "factory.component/1", input: "object", output: "object", operation: "preset-table", description: "the craft tables — finish filters, style dna, campaigns, loudness, layouts" }],
     ["production.preset-lookup", { schema: "factory.component/1", input: "object", output: "object", operation: "preset-lookup", description: "single preset by id" }],
     ["production.compose-style", { schema: "factory.component/1", input: "object", output: "object", operation: "preset-compose-style", description: "style dna composition — the deterministic half of synthesis" }],
+    ["forge.media-blueprint", { schema: "factory.component/1", input: "object", output: "object", operation: "forge-media-blueprint", description: "the 6-shot production blueprint — cold open to lockup, never-drop continuity" }],
+    ["forge.code-pack", { schema: "factory.component/1", input: "object", output: "object", operation: "forge-code-pack", description: "contract-first code packs with idempotency armor" }],
+    ["forge.slug-token", { schema: "factory.component/1", input: "object", output: "object", operation: "forge-slug-token", description: "deterministic slug arithmetic" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
