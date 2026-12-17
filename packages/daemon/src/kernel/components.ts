@@ -36,6 +36,7 @@ import { bandResolveSkill, bandResolveMember, bandRosterData } from "./bandroste
 import { vectorTrace, gridPlacement, scrapeAsciiGrid, rdpSimplifySurface, alphaComposite } from "./vectorgrid.ts";
 import { wavEncode, wasmDspBytes } from "./audiowasm.ts";
 import { parseDialogue, classifyDiscovery } from "./showbiz.ts";
+import { scanStego, normalizePii, streamSeal, scanL0, normalizeScan } from "./membrane.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -202,6 +203,12 @@ const OPERATIONS = new Set([
   // showrunner parsing + discovery classification — c-level business machinery ———
   "showbiz-parse-dialogue", // script text → speaker/angle rotating beats
   "showbiz-classify-discovery",
+  // the security membrane — C012/C013/C015 reference implementations ———
+  "membrane-scan-stego", // text → hidden chars + injection patterns
+  "membrane-normalize-pii", // spoken-form pii normalization
+  "membrane-stream-seal", // chunks → sealed text, strict roundtrip verified
+  "membrane-scan-l0", // text → exploit findings, evasion-resistant
+  "membrane-normalize-scan",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -988,6 +995,26 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = classifyDiscovery(input);
       break;
     }
+    case "membrane-scan-stego": {
+      output = scanStego(input);
+      break;
+    }
+    case "membrane-normalize-pii": {
+      output = normalizePii(input);
+      break;
+    }
+    case "membrane-stream-seal": {
+      output = streamSeal(input);
+      break;
+    }
+    case "membrane-scan-l0": {
+      output = scanL0(input);
+      break;
+    }
+    case "membrane-normalize-scan": {
+      output = normalizeScan(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1509,6 +1536,11 @@ export function seedComponents(): { seeded: number } {
     ["audio.wasm-dsp", { schema: "factory.component/1", input: "object", output: "object", operation: "wasm-dsp-bytes", description: "the generated stereo-splitting dsp module — programmatic wasm bytecode, instantiates in fact" }],
     ["showbiz.parse-dialogue", { schema: "factory.component/1", input: "object", output: "object", operation: "showbiz-parse-dialogue", description: "speaker/angle rotating beat parser — the showrunner's script algebra" }],
     ["showbiz.classify-discovery", { schema: "factory.component/1", input: "object", output: "object", operation: "showbiz-classify-discovery", description: "discovery classification — verbatim pain quotes, category arithmetic, c-level business development" }],
+    ["membrane.scan-stego", { schema: "factory.component/1", input: "object", output: "object", operation: "membrane-scan-stego", description: "unicode steganography + injection scan — C013 reference, owned" }],
+    ["membrane.normalize-pii", { schema: "factory.component/1", input: "object", output: "object", operation: "membrane-normalize-pii", description: "spoken-form pii normalization" }],
+    ["membrane.stream-seal", { schema: "factory.component/1", input: "object", output: "object", operation: "membrane-stream-seal", description: "chunk stream sealing — strict unseal roundtrip verified — C012 reference, owned" }],
+    ["membrane.scan-l0", { schema: "factory.component/1", input: "object", output: "object", operation: "membrane-scan-l0", description: "evasion-resistant L0 exploit scan — concat folding, log4j unrolling — C015 reference, owned" }],
+    ["membrane.normalize-scan", { schema: "factory.component/1", input: "object", output: "string", operation: "membrane-normalize-scan", description: "the evasion-resistant normalization itself" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

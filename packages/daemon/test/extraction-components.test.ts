@@ -908,3 +908,29 @@ test("DISCOVERY LAW: pain quotes are verbatim — the client’s own words, neve
   assert.ok(out.verbatim_pain_quotes.some((q: string) => notes.includes(q)), "every quote exists verbatim in the source");
   assert.ok(out.categories.some((c: any) => c.code === "A"), "the app need classifies A");
 });
+
+// ——— the security membrane — owned reference implementations ———
+
+test("SEAL ROUNDTRIP LAW: sealed pii unseals exactly — privacy without loss", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "membrane-stream-seal", description: "" }, { text: "reach me at vaughn@example.com" }) as any;
+  assert.ok(out.sealed_count >= 1, "the email seals");
+  assert.equal(out.strict_unseal_roundtrip_ok, true, "the strict roundtrip verifies — sealing is never lossy");
+  assert.ok(!out.sealed_text.includes("vaughn@example.com"), "the sealed text carries no plaintext");
+});
+
+test("L0 EVASION LAW: string-concat evasion folds before scanning — obfuscation buys nothing", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "membrane-scan-l0", description: "" }, { text: "'child' + '_process'.exec('id')" }) as any;
+  assert.ok(out.finding_count >= 1, "the concatenated exploit is found anyway");
+});
+
+test("STEGO LAW: zero-width carriers are flagged, clean text passes", () => {
+  const dirty = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "membrane-scan-stego", description: "" }, { text: "he​llo" }) as any;
+  assert.equal(dirty.flagged, true, "the zero-width space flags");
+  const clean = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "membrane-scan-stego", description: "" }, { text: "hello" }) as any;
+  assert.equal(clean.flagged, false, "clean text passes");
+});
+
+test("LOG4J LAW: nested lookup obfuscation unrolls to the payload", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "string", operation: "membrane-normalize-scan", description: "" }, { text: "${lower:j}ndi" }) as string;
+  assert.ok(out.includes("jndi"), "the folded payload emerges — evasion is arithmetic, not hiding");
+});
