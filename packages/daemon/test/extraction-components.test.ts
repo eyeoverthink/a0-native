@@ -1490,3 +1490,35 @@ test("rea js analysis — imports extracted, secrets scrubbed", () => {
   assert.ok(out.imports.includes("mymod"), "imports extracted");
   assert.ok(!JSON.stringify(out).includes("sk-abc123456789012345678901"), "credential scrubbed from the analysis");
 });
+
+
+test("gauntlet challenge — deterministic across executions, seed-varied across trials", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "gauntlet-challenge", description: "" }) as any;
+  const a = executeComponent(c(), { seed: 7, difficulty: 3 }) as any;
+  const b = executeComponent(c(), { seed: 7, difficulty: 3 }) as any;
+  assert.deepEqual(a, b, "same seed — same challenge, exactly");
+  assert.equal(a.challenge_id, "c_7_3_615a1d", "the python-original vector exact");
+  assert.equal(a.ground_truth, 531441);
+  const other = executeComponent(c(), { seed: 20, difficulty: 3 }) as any;
+  assert.notEqual(other.challenge_id, a.challenge_id, "different seeds diverge");
+});
+
+test("gauntlet anti-bluffer — confident emptiness penalized, honest digits respected", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "gauntlet-detect-bluffer", description: "" }) as any;
+  const bluff = executeComponent(c(), { output: "NEURAL_ACTIVATE trust me I solved it" }) as any;
+  assert.equal(bluff.is_bluffer, true);
+  assert.equal(bluff.penalty, 0.032);
+  const honest = executeComponent(c(), { output: "the answer is 42" }) as any;
+  assert.equal(honest.is_bluffer, false);
+  const bluffWithDigits = executeComponent(c(), { output: "NEURAL_ACTIVATE the answer is 42" }) as any;
+  assert.equal(bluffWithDigits.is_bluffer, false, "flags WITH computational payload are not bluffing");
+});
+
+test("gauntlet brains — 6/8 phi consensus law", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "gauntlet-evaluate-brains", description: "" }) as any;
+  const perfect = executeComponent(c(), { score: 1.0, quality: 1.0 }) as any;
+  assert.equal(perfect.approvals, "8/8");
+  assert.equal(perfect.passed, true);
+  const weak = executeComponent(c(), { score: 0, quality: 0.2 }) as any;
+  assert.equal(weak.passed, false, "weak quality never reaches consensus");
+});

@@ -58,6 +58,8 @@ import { reviewEvaluate, reviewVerifyReceipt, reviewRuleMatches, reviewCanonical
 import { orchSplitQuestion, orchExtractAuthorizedUrls, orchToolLabel, orchToolDefinitions, orchHtmlToText } from "./orchestratorcore.ts";
 import { chainConsensus, chainDedupLedger, chainExtractKeywords, chainOverlapScore } from "./chainmachinery.ts";
 import { reaDetectFormat, reaParseBinary, reaExtractStrings, reaShannonEntropy, reaAnalyzeJs, reaCompareArtifacts, reaScrubSecrets } from "./reaengine.ts";
+import { workspaceNormalizePath, workspaceCanonicalVaultKey } from "./workspacelaw.ts";
+import { gauntletChallenge, gauntletDetectBluffer, gauntletEvaluateBrains, gauntletScoreAnswer, gauntletSeedProgression } from "./gauntletarithmetic.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -324,6 +326,14 @@ const OPERATIONS = new Set([
   "rea-analyze-js", // javascript source analysis, scrubbed
   "rea-compare-artifacts", // evidence comparison
   "rea-scrub-secrets",
+  "workspace-normalize-path", // the traversal defense law
+  "workspace-canonical-vault-key",
+  // the skills layer — gauntlet arithmetic from the phi-harmonic skill ———
+  "gauntlet-challenge", // deterministic sha256-seeded challenge generation
+  "gauntlet-detect-bluffer", // confident-empty outputs score 0.032
+  "gauntlet-evaluate-brains", // 8-brain phi-weighted consensus
+  "gauntlet-score-answer", // the complete scoring pipeline
+  "gauntlet-seed-progression",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1442,6 +1452,34 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = reaScrubSecrets(input);
       break;
     }
+    case "workspace-normalize-path": {
+      output = workspaceNormalizePath(input);
+      break;
+    }
+    case "workspace-canonical-vault-key": {
+      output = workspaceCanonicalVaultKey(input);
+      break;
+    }
+    case "gauntlet-challenge": {
+      output = gauntletChallenge(input);
+      break;
+    }
+    case "gauntlet-detect-bluffer": {
+      output = gauntletDetectBluffer(input);
+      break;
+    }
+    case "gauntlet-evaluate-brains": {
+      output = gauntletEvaluateBrains(input);
+      break;
+    }
+    case "gauntlet-score-answer": {
+      output = gauntletScoreAnswer(input);
+      break;
+    }
+    case "gauntlet-seed-progression": {
+      output = gauntletSeedProgression(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2046,6 +2084,13 @@ export function seedComponents(): { seeded: number } {
     ["rea.analyze-js", { schema: "factory.component/1", input: "object", output: "object", operation: "rea-analyze-js", description: "javascript application analysis — imports, exports, ipc, secrets scrubbed" }],
     ["rea.compare-artifacts", { schema: "factory.component/1", input: "object", output: "object", operation: "rea-compare-artifacts", description: "evidence-vs-evidence comparison — added/removed imports, ipc drift" }],
     ["rea.scrub-secrets", { schema: "factory.component/1", input: "object", output: "object", operation: "rea-scrub-secrets", description: "credential patterns never survive extraction" }],
+    ["workspace.normalize-path", { schema: "factory.component/1", input: "object", output: "object", operation: "workspace-normalize-path", description: "the traversal defense law — device names, ads colons, trailing dots all refused" }],
+    ["workspace.canonical-vault-key", { schema: "factory.component/1", input: "object", output: "object", operation: "workspace-canonical-vault-key", description: "vault key canonicalization" }],
+    ["gauntlet.challenge", { schema: "factory.component/1", input: "object", output: "object", operation: "gauntlet-challenge", description: "sha256-seeded deterministic challenges — same seed, same challenge, any machine" }],
+    ["gauntlet.detect-bluffer", { schema: "factory.component/1", input: "object", output: "object", operation: "gauntlet-detect-bluffer", description: "confident-empty outputs score 0.032 — the anti-bluffing defense" }],
+    ["gauntlet.evaluate-brains", { schema: "factory.component/1", input: "object", output: "object", operation: "gauntlet-evaluate-brains", description: "8-brain phi-weighted consensus — 6/8 required" }],
+    ["gauntlet.score-answer", { schema: "factory.component/1", input: "object", output: "object", operation: "gauntlet-score-answer", description: "the complete scoring pipeline with critique" }],
+    ["gauntlet.seed-progression", { schema: "factory.component/1", input: "object", output: "object", operation: "gauntlet-seed-progression", description: "trial seed arithmetic — start + i*13" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
