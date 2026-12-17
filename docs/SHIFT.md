@@ -187,3 +187,30 @@ preferred architecture. on this hardware it is the ONLY architecture. the
 factory's nine zero-token product lines are not an optimization — they are
 the whole game. inference remains for what it is actually for here: planning,
 judgment, novelty — at human timescales, never floor cadence.
+
+**persistence — verified end-to-end the same day.** the person ran the
+installer; the binding registered exactly as printed. then the phase-plan
+verification executed in full: daemon killed (floor down, confirmed) —
+`Start-ScheduledTask` fired by the binding — health green within eight
+seconds — provenance ironclad (the listener's parent process IS
+start-daemon.cmd) — and the floor reconciled honestly on the way up:
+`1 working, 0 delegations interrupted — the truth said on time`. the
+interrupted experiment task resumed on attempt two. the factory is no
+longer a process. it is an institution with a shift schedule, a memory,
+and a heartbeat it keeps while nobody watches.
+
+## verification of this phase — final
+
+| claim | how it is proven | state |
+|---|---|---|
+| the rhythm stands | cron.json inspected; shift-drift-scan fired at its proof minute through the real heartbeat; evidence file witnessed | GREEN |
+| persistence | daemon killed, restarted by the autostart binding, health green in 8s, launcher parentage confirmed, reconciliation witnessed | GREEN — person-installed 2026-12-17 |
+| the flywheel | rent roll published (3.28M tokens; the rent is failure); covers already crystallized the recurring work; nightly proposal job armed | GREEN |
+| the inference loop | re-run verdict published: composition fixed retention (zero questions, immediate work); hardware latency is the binding constraint — deterministic economy confirmed as the architecture, not an optimization | GREEN |
+| the floor is clean | zero stale drafts, zero open questions, 33 verified production record — by witnessed lawful cancellation | GREEN |
+
+**definitive sweep: 931/931 across 90 files, zero failures.**
+
+phase 4 (expansion — CDP browser control, USD cost attribution, dev-mode
+PR/CI depth) is now the standing frontier, to be taken in order when the
+person chooses. the factory works in the meantime. that is the difference.
