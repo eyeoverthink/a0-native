@@ -28,6 +28,7 @@ import { factoryDb } from "./factory.ts";
 import { compileConvergingCinema, compileTrailerSequence, compileDirectorCraftPack } from "./cinema.ts";
 import { craftCameraMovePrompt, craftMultiAngleEdit, craftCentisecondSfx, craftActingRealismScene, craftCatalog } from "./craftlibrary.ts";
 import { compileMusicVideoBlueprint, compileCartoonShowBible } from "./blueprints.ts";
+import { auditCacheStability, cleanRulesFile, estimateCachePrefix } from "./cachedoctor.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -161,6 +162,12 @@ const OPERATIONS = new Set([
   // the production blueprint compilers — music video and cartoon show bible ———
   "blueprint-music-video", // {style, bpm, lyrics, cast} → the mv blueprint
   "blueprint-cartoon-bible", // show params → the full episode compilation
+  // ——— FIRMX-05's namesake: the prompt cache doctor. inference economics as
+  // deterministic analysis — volatile prefix content invalidates caching and
+  // every turn pays what amortization would cover ———
+  "cache-audit", // rules text → stability issues with severities
+  "cache-clean", // rules text → the cleaned file + token reduction
+  "cache-estimate", // prefix metrics — tokens, budget headroom
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -851,6 +858,18 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = compileCartoonShowBible(input);
       break;
     }
+    case "cache-audit": {
+      output = auditCacheStability(input);
+      break;
+    }
+    case "cache-clean": {
+      output = cleanRulesFile(input);
+      break;
+    }
+    case "cache-estimate": {
+      output = estimateCachePrefix(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1348,6 +1367,9 @@ export function seedComponents(): { seeded: number } {
     ["craft.catalog", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-catalog", description: "the camera movement catalog itself — the data the grammar compiles from" }],
     ["blueprint.music-video", { schema: "factory.component/1", input: "object", output: "object", operation: "blueprint-music-video", description: "the music video blueprint — style presets, lyric parsing, performer casting. verbatim from musicVideoDirector.js" }],
     ["blueprint.cartoon-bible", { schema: "factory.component/1", input: "object", output: "object", operation: "blueprint-cartoon-bible", description: "the cartoon show bible — full episode compilation. verbatim from cartoonSkillBible.js" }],
+    ["cache.audit-stability", { schema: "factory.component/1", input: "object", output: "object", operation: "cache-audit", description: "prefix cache stability analysis — volatile content, conflicts, budget. FIRMX-05 namesake, verbatim" }],
+    ["cache.clean-rules", { schema: "factory.component/1", input: "object", output: "object", operation: "cache-clean", description: "the deterministic rules cleaner — volatility stripped, token reduction measured" }],
+    ["cache.estimate-prefix", { schema: "factory.component/1", input: "object", output: "object", operation: "cache-estimate", description: "prefix metrics — the inference economics of the always-on surface" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

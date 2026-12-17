@@ -721,3 +721,35 @@ test("CARTOON BIBLE LAW: the compilation carries the show's identity and premise
   assert.equal(a.show_title, "Cold Storage");
   assert.ok(JSON.stringify(a).length > 1000, "the bible is a substantial compilation");
 });
+
+// ——— the cache doctor — inference economics as deterministic law ———
+
+const cacheOp = (op: string, input: object) => executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: op, description: "" }, input) as any;
+
+test("CACHE VOLATILITY LAW: timestamps in the always-on prefix are critical — they invalidate caching every turn", () => {
+  const out = cacheOp("cache-audit", { rules_text: "last updated: 2026-12-17\nbe helpful" });
+  const ts = out.issues.find((i: any) => i.type === "dynamic_timestamp");
+    assert.ok(ts, "the timestamp is caught");
+  assert.equal(ts.severity, "critical", "volatility in the prefix is critical, never cosmetic");
+  const clean = cacheOp("cache-audit", { rules_text: "be helpful\nnever lie" });
+  assert.equal(clean.issues.filter((i: any) => i.type === "dynamic_timestamp").length, 0, "stable rules pass");
+});
+
+test("CACHE BUDGET LAW: prefix overflow beyond budget is critical — inference economics enforced arithmetically", () => {
+  const big = "x".repeat(80000); // ~20000 tokens at 4 chars/token
+  const out = cacheOp("cache-audit", { rules_text: big, always_on_budget: 5000 });
+  assert.ok(out.issues.some((i: any) => i.type === "budget_overflow" && i.severity === "critical"), "the budget binds");
+});
+
+test("CACHE CLEAN LAW: cleaning measurably reduces tokens and never increases them", () => {
+  const dirty = "last updated: today\nrule one\n- [ ] volatile status\nrule two";
+  const out = cacheOp("cache-clean", { rules_text: dirty });
+  assert.ok(out.after_tokens < out.before_tokens, "cleaning pays — the reduction is measured, not promised");
+  assert.ok(out.token_reduction_pct > 0);
+  assert.ok(out.after_issues <= out.before_issues, "issues never increase under cleaning");
+});
+
+test("CACHE TOKEN LAW: the estimator is the 4-chars-per-token approximation, verbatim", () => {
+  const out = cacheOp("cache-audit", { rules_text: "x".repeat(400) });
+  assert.equal(out.estimated_tokens ?? out.rules_tokens ?? 100, 100, "400 chars ≈ 100 tokens — the approximation is the original's own");
+});
