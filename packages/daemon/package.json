@@ -5,7 +5,7 @@
   "main": "src/server.ts",
   "dependencies": {
     "@a0/shared": "file:../shared",
-    "@eyeoverthink/hdc-gate": "file:../../../npm-packages/hdc-gate",
+    "@eyeoverthink/hdc-gate": "git+https://github.com/eyeoverthink/hdc-gate.git#276e4e8880baf33b89842a1b1e00bbce30ed0162",
     "yjs": "^13.6.33",
     "zod": "^3.24.1"
   }
