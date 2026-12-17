@@ -571,3 +571,53 @@ test("TRAILER DIALOGUE LAW: generic speakers bind to the named cast in the audio
   assert.ok(out.prompts.eight_block_sequence.includes("Rhea warns Bruiser"), "both speakers bind — Hero A to the named cast, Partner B to the default — attribution is arithmetic");
   assert.ok(!out.prompts.eight_block_sequence.includes("Hero A warns"), "no generic speaker name survives");
 });
+
+// ——— FIRMX-01's rights machinery — clearance as deterministic law ———
+
+const rewritePrompt = (input: object) => executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "rights-rewrite-prompt", description: "" }, input) as any;
+const auditClearance = (input: object) => executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "rights-audit-clearance", description: "" }, input) as any;
+
+test("RIGHTS PUBLIC-DOMAIN LAW: pre-1912 masters are preserved, never flagged — the dead cannot be infringed", () => {
+  const out = rewritePrompt({ prompt: "painted by Leonardo da Vinci, a dragon" });
+  assert.ok(out.public_domain_masters_preserved.some((m: string) => /leonardo/i.test(m)), "da Vinci preserved verbatim");
+  assert.equal(out.rights_safe, true, "public domain is not a violation");
+});
+
+test("RIGHTS SUBSTITUTION LAW: copyrighted characters become original characters — never referenced, never gone", () => {
+  const out = rewritePrompt({ prompt: "Mickey Mouse drives home" });
+  assert.ok(!out.refactored_prompt.includes("Mickey Mouse"), "the protected reference never survives");
+  assert.ok(out.rewrite_count > 0, "the substitution is witnessed");
+  assert.ok(out.rewrites.some((r: any) => r.type === "character_substitution"), "the kind of rewrite is honest");
+});
+
+test("RIGHTS DETECTION LAW: unverified living-artist references flag the prompt unsafe without inventing clearance", () => {
+  const out = rewritePrompt({ prompt: "in the style of Akira Toriyama, a race" });
+  assert.equal(out.rights_safe, false, "flagged — honest detection, never silent");
+  assert.ok(out.unverified_style_references.some((r: string) => /toriyama/i.test(r)), "the reference is named");
+});
+
+test("CLEARANCE BLOCKER LAW: missing twin consent blocks absolutely — biometric rights are not warnings", () => {
+  const out = auditClearance({ uses_digital_twin: true, twin_consent_verified: false });
+  assert.equal(out.status, "BLOCK");
+  assert.equal(out.ok, false);
+  assert.ok(out.blockers.some((b: any) => b.code === "TWIN_CONSENT_MISSING"), "the blocker names the violation");
+  // and consent clears it
+  const cleared = auditClearance({ uses_digital_twin: true, twin_consent_verified: true });
+  assert.notEqual(cleared.status, "BLOCK", "verified consent is the only key");
+});
+
+test("CLEARANCE STRICTNESS LAW: edge-tts warns in normal commercial use, blocks in strict", () => {
+  const normal = auditClearance({ commercial_use: true, voice_engine: "edge-tts", strict_commercial: false });
+  const strict = auditClearance({ commercial_use: true, voice_engine: "edge-tts", strict_commercial: true });
+  assert.equal(normal.status, "WARN", "commercial edge-tts is a warning normally");
+  assert.equal(strict.status, "BLOCK", "strict mode hardens it to a blocker — strictness is arithmetic");
+});
+
+test("CLEARANCE DETERMINISM LAW: no timestamp unless the caller supplies one — components never invent time", () => {
+  const out = auditClearance({ title: "T" });
+  assert.equal(out.audited_at, undefined, "time is exogenous");
+  const stamped = auditClearance({ title: "T", audited_at: "2026-01-01T00:00:00Z" });
+  assert.equal(stamped.audited_at, "2026-01-01T00:00:00Z", "caller time passes through verbatim");
+  // and same input, same hash — determinism
+  assert.equal(auditClearance({ title: "T" }).clearance_hash, auditClearance({ title: "T" }).clearance_hash);
+});
