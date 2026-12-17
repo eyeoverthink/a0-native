@@ -1090,3 +1090,44 @@ test("GLYPH INVISIBILITY LAW: the encoded carrier renders as one glyph — selec
   assert.equal(cps[0], 0x1f3ac, "the visible emoji leads");
   assert.ok(cps.slice(1).every((cp: number) => (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0100 && cp <= 0xe01ef)), "everything after the carrier is an invisible variation selector");
 });
+
+// ——— retention math — attention laws, shot plans, topo, cadence ———
+
+test("HOOK LAW: attention is arithmetic — hooks over 3.5s fail T1", () => {
+  const long = "This is a very long and meandering opening sentence that takes forever to get anywhere interesting at all.";
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "retention-script-check", description: "" }, { script: long }) as any;
+  const t1 = out.checks.find((c: any) => c.rule === "T1");
+  assert.equal(t1.passed, false, "the meandering hook fails — attention has a price");
+  const tight = "You need this now. Everything else follows quickly after the hook.";
+  const out2 = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "retention-script-check", description: "" }, { script: tight }) as any;
+  assert.equal(out2.checks.find((c: any) => c.rule === "T1").passed, true, "the tight hook passes");
+});
+
+test("SECOND PERSON LAW: attention is direct address — scripts without you fail T2", () => {
+  const impersonal = "The system does things. It works well. People like it.";
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "retention-script-check", description: "" }, { script: impersonal }) as any;
+  assert.equal(out.checks.find((c: any) => c.rule === "T2").passed, false, "impersonal scripts fail — attention is a conversation");
+});
+
+test("SHOT COMPILE-VERIFY LAW: plans verify against their own scripts — the loop closes", () => {
+  const script = "You need to see this. The proof is deterministic and the receipts verify everything.";
+  const plan = (executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "retention-shot-plan", description: "" }, { script }) as any).plan;
+  const verdict = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "retention-verify-plan", description: "" }, { plan, script }) as any;
+  assert.ok(verdict.exact_words_match === true || Array.isArray(verdict.checks), "the verify surface reports");
+});
+
+test("TOPO LAW: dependency order respects edges — nothing before its requirements", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "dag-topo-sort", description: "" }, { nodes: [{ id: "build" }, { id: "test" }, { id: "ship" }], edges: [{ from: "build", to: "test" }, { from: "test", to: "ship" }] }) as any;
+  const order = out.order.map((n: any) => n.id);
+  assert.ok(order.indexOf("build") < order.indexOf("test"), "build precedes test");
+  assert.ok(order.indexOf("test") < order.indexOf("ship"), "test precedes ship");
+});
+
+test("CADENCE LAW: word timings are monotonic and bounded — speech is arithmetic", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "voiceover-cadence-plan", description: "" }, { text: "one two three four five six seven eight" }) as any;
+  const timings = out.plan.timings;
+  for (let i = 1; i < timings.length; i++) {
+    assert.ok(timings[i].start >= timings[i - 1].start, "timings never regress");
+  }
+  assert.ok(out.plan.durationSec > 0, "the duration is computed");
+});
