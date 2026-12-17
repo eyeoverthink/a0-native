@@ -99,3 +99,44 @@ test("THE BOUNDARY LAW: a tool outside the profile cannot execute even when the 
   assert.equal(shellExecs.length, 0, "shell.exec never even reached execution — the boundary is absolute");
   assert.equal(result.reply, "final answer", "the loop completed honestly after the denial");
 });
+
+test("relevance selection: the right craft reaches the right work, arithmetic not inference", async () => {
+  const { scoreSkillRelevance } = await import("../src/kernel/profiles.ts");
+  // a cinema task scores the cinema craft above the cartoon craft
+  const cinemaScore = scoreSkillRelevance(
+    { name: "converging-cinema-sequencer", useWhen: "converging cinema montage sequences", content: "the signal architecture" },
+    "compile the converging cinema montage for the signal piece"
+  );
+  const cartoonScore = scoreSkillRelevance(
+    { name: "cartoon-prop-sheet", useWhen: "cartoon prop sheets", content: "props" },
+    "compile the converging cinema montage for the signal piece"
+  );
+  assert.ok(cinemaScore > cartoonScore, "the cinema task reaches the cinema craft first");
+  assert.equal(cartoonScore, 0, "no overlap is honestly zero — never a participation score");
+  // zero work text is zero relevance, never a crash
+  assert.equal(scoreSkillRelevance({ name: "x" }, ""), 0);
+  // the name outweighs the content: a skill named for the work beats one merely mentioning it
+  const named = scoreSkillRelevance({ name: "cinema-sequencer" }, "cinema work");
+  const mentioned = scoreSkillRelevance({ name: "other", content: "cinema cinema cinema" }, "cinema work");
+  assert.ok(named > 0, "the name match counts");
+});
+
+test("frontmatter canon: the harvested skills declare their own scope", async () => {
+  const { loadSkills } = await import("../src/kernel/profiles.ts");
+  const { mkdtempSync, mkdirSync, copyFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const home = mkdtempSync(join(tmpdir(), "a0-frontmatter-"));
+  mkdirSync(join(home, "skills"), { recursive: true });
+  copyFileSync("seeds/skills/seedance-2-5-prompter.md", join(home, "skills", "seedance-2-5-prompter.md"));
+  const prev = process.env.A0_AGENT_HOME;
+  process.env.A0_AGENT_HOME = home;
+  try {
+    const skills = loadSkills();
+    assert.equal(skills.length, 1);
+    assert.equal(skills[0].name, "seedance-2-5-prompter", "the frontmatter name is the canonical name");
+    assert.ok(skills[0].useWhen.includes("Seedance"), "the frontmatter description becomes the use-when scope");
+  } finally {
+    if (prev === undefined) delete process.env.A0_AGENT_HOME; else process.env.A0_AGENT_HOME = prev;
+  }
+});

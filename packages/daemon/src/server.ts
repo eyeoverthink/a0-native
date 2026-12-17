@@ -107,8 +107,8 @@ When the contract truly cannot tell you something essential, task.ask exists —
 
 Your tools beginning fc_ are the factory's own lattice — the same machinery the floor itself is built from: deterministic, execution-verified arithmetic that cannot drift. When a lattice tool covers any part of your work — compilation, parsing, scoring, conversion, synthesis — use it rather than hand-computing: its output is exact by construction and evidence-grade by lineage. Hand-computing what the lattice already owns is how errors enter; your craft judgment belongs where arithmetic cannot go.`;
 
-function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Promise<boolean>, profileId?: string, agentId?: string, taskId?: string, systemBase?: string): LoopConfig {
-  const composed = composeSystemPrompt(systemBase ?? loadSystemPrompt(), profileId);
+function loopConfig(tier: Tier, projectRoot: string, approve?: (q: string) => Promise<boolean>, profileId?: string, agentId?: string, taskId?: string, systemBase?: string, workText?: string): LoopConfig {
+  const composed = composeSystemPrompt(systemBase ?? loadSystemPrompt(), profileId, 6000, workText || "");
   return {
     mainModel: { provider: "ollama", model: cfg.mainModel },
     systemPrompt: composed.prompt,
@@ -1503,7 +1503,10 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
           const { resolveEntityTools } = await import("./kernel/entities.ts");
           const resolved = resolveEntityTools(workerId);
           const entity = resolved.entity;
-          const config = loopConfig("project_auto", ws, undefined, entity?.profile || undefined, workerId, taskId, WORKER_SYSTEM_PROMPT);
+          // the work text rides into skill selection: the cap is finite and the
+          // canon is not — relevance decides which craft reaches which work,
+          // arithmetic, never inference
+          const config = loopConfig("project_auto", ws, undefined, entity?.profile || undefined, workerId, taskId, WORKER_SYSTEM_PROMPT, prompt);
           // the floor turn is the unit of AUTONOMOUS work — nobody watches
           // each step, and the whole task must complete inside it: read the
           // inputs, ask what must be asked, write the outputs, verify them.

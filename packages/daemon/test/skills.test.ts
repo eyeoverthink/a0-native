@@ -125,19 +125,19 @@ test("genesis plants the canonical craft — once, and never over the operator's
   process.env.A0_AGENT_HOME = home;
   try {
     const first = seedCanonicalSkills();
-    assert.equal(first.seeded, 5, "a fresh home receives the whole canon");
+    assert.ok(first.seeded >= 13, "a fresh home receives the whole canon — the ten harvested craft documents plus the disciplines");
     assert.equal(first.skipped, 0);
     const files = readdirSync(join(home, "skills"));
-    assert.ok(files.includes("seedance-craft.md"), "the craft ships with the factory");
+    assert.ok(files.includes("seedance-2-5-prompter.md"), "the harvested craft ships with the factory — the app's own document, verbatim");
     assert.ok(files.includes("verify-before-trusting.md"), "the verification discipline ships too");
     // idempotent: a second genesis plants nothing
     const second = seedCanonicalSkills();
     assert.equal(second.seeded, 0);
-    assert.equal(second.skipped, 5);
+    assert.equal(second.skipped, first.seeded);
     // the operator's edit is sacred: seeds never overwrite what exists
-    writeFileSync(join(home, "skills", "seedance-craft.md"), "# operator craft edit\n", "utf8");
+    writeFileSync(join(home, "skills", "seedance-2-5-prompter.md"), "# operator craft edit\n", "utf8");
     seedCanonicalSkills();
-    assert.ok(readFileSync(join(home, "skills", "seedance-craft.md"), "utf8").includes("operator craft edit"),
+    assert.ok(readFileSync(join(home, "skills", "seedance-2-5-prompter.md"), "utf8").includes("operator craft edit"),
       "the operator's words survive every reseed — provenance honesty applies to knowledge exactly as to covers");
   } finally {
     if (prev === undefined) delete process.env.A0_AGENT_HOME; else process.env.A0_AGENT_HOME = prev;

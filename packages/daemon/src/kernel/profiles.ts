@@ -77,8 +77,20 @@ export function loadSkills(): Skill[] {
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".md"))) {
     try {
       const content = readFileSync(join(dir, file), "utf8");
-      const title = content.match(/^#\s+(.+)$/m)?.[1] || file.replace(/\.md$/, "");
-      const useWhen = content.match(/use when:?\s*(.+)/i)?.[1]?.trim() || "";
+      // the harvested canon carries yaml frontmatter — name/description are
+      // the skill's own scope declaration. parse the block honestly: the
+      // lines between the first two --- fences, one key per line. frontmatter
+      // wins where present; the markdown heading and the use-when line remain
+      // the fallback for operator-authored files without the frontmatter form
+      let frontName = "";
+      let frontDesc = "";
+      const fm = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+      if (fm) {
+        frontName = fm[1].match(/^name:\s*(.+)$/m)?.[1]?.trim() || "";
+        frontDesc = fm[1].match(/^description:\s*(.+)$/m)?.[1]?.trim() || "";
+      }
+      const title = frontName || content.match(/^#\s+(.+)$/m)?.[1] || file.replace(/\.md$/, "");
+      const useWhen = content.match(/use when:?\s*(.+)/i)?.[1]?.trim() || frontDesc || "";
       skills.push({ name: title, useWhen, content });
     } catch {
       // skip corrupt skills, never crash
@@ -87,17 +99,51 @@ export function loadSkills(): Skill[] {
   return skills;
 }
 
+// relevance arithmetic: the canon outgrew the cap the day the factory
+// shipped knowing its craft — thirteen skills cannot ride every prompt, and
+// volume is not composition. the right knowledge for the right work is: token
+// overlap between the work's own words and each skill's name and use-when.
+// pure, deterministic, testable — the same honesty as fit-assignment: no
+// inference decides what knowledge reaches the work.
+export function scoreSkillRelevance(skill: { name: string; useWhen?: string; content?: string }, workText: string): number {
+  const tokens = new Set(
+    String(workText || "").toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 3)
+  );
+  if (!tokens.size) return 0;
+  const count = (text: string) => {
+    let n = 0;
+    for (const tok of String(text || "").toLowerCase().split(/[^a-z0-9]+/)) {
+      if (tok.length >= 3 && tokens.has(tok)) n++;
+    }
+    return n;
+  };
+  // name tokens carry triple weight — the name is the skill's own summary of
+  // itself; use-when doubles — it is the skill's declared scope; content-head
+  // counts once — evidence, not claim
+  return count(skill.name) * 3 + count(skill.useWhen || "") * 2 + count(String(skill.content || "").slice(0, 500));
+}
+
 // compose the system prompt: base + active persona + skills within cap.
 // the cap is honest — truncation is marked, not silent.
-export function composeSystemPrompt(base: string, profileId?: string, skillsCap = 6000): { prompt: string; profile: Profile | null; skills: string[]; truncated: boolean } {
+export function composeSystemPrompt(base: string, profileId?: string, skillsCap = 6000, workText = ""): { prompt: string; profile: Profile | null; skills: string[]; truncated: boolean } {
   const parts = [base];
   const profile = profileId ? getProfile(profileId) : null;
   if (profile) {
     parts.push(`\nACTIVE PROFILE: ${profile.id}\nPersona: ${profile.persona}`);
   }
-  const skills = loadSkills();
+  let skills = loadSkills();
   const skillNames: string[] = [];
   let truncated = false;
+  if (skills.length && workText.trim()) {
+    // the relevance ordering: highest-scoring first, zero-scoring last in
+    // original order — the cap then keeps the skills the work actually
+    // touches. sorting is stable by construction: equal scores hold file
+    // order, so a no-match prompt degrades to exactly the old behavior
+    skills = skills
+      .map((sk, i) => ({ sk, i, score: scoreSkillRelevance(sk, workText) }))
+      .sort((a, b) => (b.score - a.score) || (a.i - b.i))
+      .map((x) => x.sk);
+  }
   if (skills.length) {
     let block = "\nOPERATOR SKILLS — standing doctrine written by the operator, apply when relevant:";
     for (const skill of skills) {
