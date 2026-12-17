@@ -390,3 +390,18 @@ after the extraction census closed, the composition arc finished the system:
 - the workforce law: phantom assignees are incoherence naming the real roster; omitted assignees remain correct — measured fit decides
 
 **verification: 911/911 across 89 files, zero failures** — definitive single-writer sweep including the org chart and covers. composition audit closed honestly: streamguard correctly beside (the kernel never streams — stream: false), thinkloop correctly on the floor (the kernel does not self-modify by design), redact/scrub distinct surfaces both owned. everything is wired or correctly beside.
+
+
+## 2026-12-18 (arc 2) — the system of components, invocable at every layer
+
+the user's standing correction — "this is a system of components" — answered in the architecture itself.
+
+**the wire.** POST /factory/components/:name/execute: direct execution, hash-verified registry, per-call confined scratch workspaces even for impure operations, 8MB honest bound. the mcp adapter generates one tool per lattice component mechanically (fc_* conversion, typed schemas, collisions named never merged) — 219 tools live, inventory live-derived at every list, honestly absent when the daemon is down. purity separation: toolsurface.ts holds the conversion machinery so laws import without the protocol loop. 4/4 conversion laws.
+
+**the hands.** the rosters were empty — working conditions but no craft powers. refreshLatticeTools splices the whole lattice into the loop inventory in-process at every turn; write-output confined exactly as fs.write; the scope doctrine extended honestly. 56 capabilities wired to their backing machinery's fc_* tools — mechanically derived from the switch wiring, precision overrides for shared modules. validation law: fc tools exist BY CONSTRUCTION. seedCapabilities pulls seedComponents structurally (the constitution caught the ordering bug within minutes). fresh-home: production lead 34 powers, security officer 20, oversight 8.
+
+**the orientation.** earned live: production-operations-lead, holding 34 powers, opened with task.ask instead of the compiler — nothing taught it the hands exist. WORKER_SYSTEM_PROMPT now carries the doctrine: fc_ is the factory's own machinery, exact by construction, evidence-grade by lineage; judgment belongs where arithmetic cannot go.
+
+**the skills.** the last uncomposted category: seedance grammar, converging cinema, gauntlet measurement, phi verification planted as operator skills — born enabled, in every worker prompt, each pointing at its lattice machinery of record.
+
+verification: 918/918 definitive sweep, zero failures. confinement proven through the wire. the film crew answers as arithmetic: parse 4 beats, director/camera/grade in seconds.
