@@ -7,7 +7,7 @@ process.env.A0_AGENT_HOME = mkdtempSync(join(tmpdir(), "a0-ext-home-"));
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { executeComponent, seedComponents, getComponent, executeChain, registerWorkflow, runWorkflow } from "../src/kernel/components.ts";
@@ -267,4 +267,122 @@ test("FILM CHAIN COMPOSITION: the production line composes as a lattice chain �
   const result = executeChain(chain, { script: SAMPLE_SCRIPT, crew: SAMPLE_CREW, alt: false });
   assert.equal((result.output as any).editor.seconds.length, 3, "six roles deep, the chain produces the cut");
   assert.equal(result.trace.length, 6, "every role traced — the production line is evidence by construction");
+});
+
+// ——— C002: RFC 6962 merkle machinery — the laws of inclusion ———
+
+const merkleLeaf = (entry: string) => executeComponent({ schema: "factory.component/1", input: "string", output: "string", operation: "merkle-leaf", description: "" }, entry) as string;
+const merkleNode = (left: string, right: string) => executeComponent({ schema: "factory.component/1", input: "object", output: "string", operation: "merkle-node", description: "" }, { left, right }) as string;
+const merkleBuild = (entries: string[]) => executeComponent({ schema: "factory.component/1", input: "array", output: "object", operation: "merkle-build", description: "" }, entries) as any;
+const merkleProof = (levels: string[][], index: number) => executeComponent({ schema: "factory.component/1", input: "object", output: "array", operation: "merkle-proof", description: "" }, { levels, index }) as any[];
+const merkleVerify = (entry: string, proof: any[], root: string) => executeComponent({ schema: "factory.component/1", input: "object", output: "boolean", operation: "merkle-verify", description: "" }, { entry, proof, root }) as boolean;
+
+test("MERKLE RFC 6962 VECTOR: the empty tree root is sha256 of nothing — the published constant", () => {
+  const tree = merkleBuild([]);
+  assert.equal(tree.root, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "RFC 6962 §2.1 — MTH({}) = SHA-256()");
+  assert.equal(tree.leafCount, 0);
+});
+
+test("MERKLE DOMAIN SEPARATION: a leaf can never masquerade as a node — 0x00 vs 0x01 by construction", () => {
+  const leaf = merkleLeaf("x");
+  // leaf of empty data is sha256(0x00) — sha256 of exactly one zero byte
+  assert.equal(merkleLeaf(""), "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d", "the one-zero-byte hash — the RFC construction exactly");
+  const nodeOfSelf = merkleNode(leaf, leaf);
+  assert.notEqual(nodeOfSelf, leaf, "second-preimage resistance is structural, not hoped for");
+});
+
+test("MERKLE ORDER BINDS: [a,b] and [b,a] are different commitments", () => {
+  assert.notEqual(merkleBuild(["a", "b"]).root, merkleBuild(["b", "a"]).root, "position is committed, not just membership");
+  assert.equal(merkleBuild(["a", "b"]).root, merkleBuild(["a", "b"]).root, "deterministic — reproducibility is the point");
+});
+
+test("MERKLE ODD DUPLICATION: the 3-leaf tree folds exactly as the construction specifies", () => {
+  const [la, lb, lc] = ["a", "b", "c"].map(merkleLeaf);
+  const leftPair = merkleNode(la, lb);
+  const dupPair = merkleNode(lc, lc); // the odd leaf duplicates — verbatim
+  const expected = merkleNode(leftPair, dupPair);
+  assert.equal(merkleBuild(["a", "b", "c"]).root, expected, "hand-folded arithmetic matches — no black box");
+});
+
+test("MERKLE INCLUSION: every entry proves, every forgery fails — inclusion is arithmetic", () => {
+  const entries = ["master_cut.mp4:aa", "TIMELINE_EDL.json:bb", "LAUNCH_PLAYBOOK.md:cc", "poster.png:dd", "notes.md:ee"];
+  const tree = merkleBuild(entries);
+  for (let i = 0; i < entries.length; i++) {
+    const proof = merkleProof(tree.levels, i);
+    assert.equal(merkleVerify(entries[i], proof, tree.root), true, `entry ${i} proves inclusion`);
+    assert.equal(merkleVerify("forged.mp4:ff", proof, tree.root), false, `entry ${i}'s proof proves nothing for a forgery`);
+  }
+  // and the single-leaf tree: the proof is empty, the leaf IS the root
+  const single = merkleBuild(["only"]);
+  assert.equal(single.root, merkleLeaf("only"));
+  assert.equal(merkleVerify("only", merkleProof(single.levels, 0), single.root), true, "degenerate trees still tell the truth");
+});
+
+test("MERKLE HONEST REFUSAL: malformed inputs are failed compiles, never guesses", () => {
+  assert.throws(() => merkleNode("zz", "yy"), /hex digests/, "garbage hex refuses");
+  assert.throws(() => executeComponent({ schema: "factory.component/1", input: "object", output: "boolean", operation: "merkle-verify", description: "" }, { entry: "x" }), /never invents/, "missing proof/root refuses");
+});
+
+// ——— the serialization layer — bare-metal document/archive laws ———
+
+test("CRC32 PUBLISHED VECTOR: hello world checksums to the documented constant", () => {
+  const crc = executeComponent({ schema: "factory.component/1", input: "string", output: "number", operation: "crc32", description: "" }, "hello world");
+  assert.equal(crc, 222957957, "0x0d4a1185 — the vector every crc32 implementation must answer");
+  // and the empty input: crc32 of nothing is 0
+  assert.equal(executeComponent({ schema: "factory.component/1", input: "string", output: "number", operation: "crc32", description: "" }, ""), 0);
+});
+
+test("ZIP STRUCTURE LAW: the archive carries valid signatures, entries, and a correct end record", () => {
+  const b64 = executeComponent({ schema: "factory.component/1", input: "array", output: "string", operation: "zip-build", description: "" }, [
+    { name: "a.txt", data: "alpha" },
+    { name: "b.txt", data: "beta" },
+  ]) as string;
+  const buf = Buffer.from(b64, "base64");
+  assert.equal(buf.readUInt32LE(0), 0x04034b50, "local file header signature first");
+  // the EOCD record exists near the end with the right signature and entry counts
+  let eocdAt = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 64); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { eocdAt = i; break; }
+  }
+  assert.ok(eocdAt >= 0, "end-of-central-directory present");
+  assert.equal(buf.readUInt16LE(eocdAt + 10), 2, "two entries recorded");
+  // and the archive is deterministic — same entries, same bytes
+  const again = executeComponent({ schema: "factory.component/1", input: "array", output: "string", operation: "zip-build", description: "" }, [
+    { name: "a.txt", data: "alpha" },
+    { name: "b.txt", data: "beta" },
+  ]);
+  assert.equal(b64, again, "byte-identical — reproducibility is the point");
+});
+
+test("ZIP COMPOSITION: build → write-binary → the artifact lands with correct bytes", () => {
+  const ws = mkdtempSync(join(tmpdir(), "zip-compose-"));
+  const b64 = executeComponent({ schema: "factory.component/1", input: "array", output: "string", operation: "zip-build", description: "" }, [{ name: "x.txt", data: "content" }]) as string;
+  const result = executeComponent({ schema: "factory.component/1", input: "string", output: "object", operation: "write-binary", parameter: "out/archive.zip", description: "" }, b64, ws) as any;
+  assert.equal(result.written, "out/archive.zip");
+  const onDisk = readFileSync(join(ws, "out", "archive.zip"));
+  assert.equal(onDisk.readUInt32LE(0), 0x04034b50, "the artifact on disk IS the archive — bytes, not encoding artifacts");
+  assert.equal(onDisk.length, result.bytes, "the byte count is honest");
+});
+
+test("WRITE-BINARY CONFINEMENT: the binary kin carries write-file's law — traversal refuses", () => {
+  const ws = mkdtempSync(join(tmpdir(), "zip-confine-"));
+  assert.throws(
+    () => executeComponent({ schema: "factory.component/1", input: "string", output: "object", operation: "write-binary", parameter: "../escape.bin", description: "" }, "aGVsbG8=", ws),
+    /confin/,
+    "binary never escapes either"
+  );
+});
+
+test("SRT-TO-WEBVTT VERBATIM: comma timecodes convert, header prepends, empty input still valid", () => {
+  const srt = "1\n00:00:01,500 --> 00:00:04,000\nFirst line\n\n2\n00:00:05,250 --> 00:00:08,000\nSecond line";
+  const vtt = executeComponent({ schema: "factory.component/1", input: "string", output: "string", operation: "srt-to-webvtt", description: "" }, srt) as string;
+  assert.ok(vtt.startsWith("WEBVTT\n\n"), "the format header");
+  assert.ok(vtt.includes("00:00:01.500 --> 00:00:04.000"), "commas become periods");
+  assert.ok(!vtt.includes(",500"), "no comma timecode survives");
+  assert.equal(executeComponent({ schema: "factory.component/1", input: "string", output: "string", operation: "srt-to-webvtt", description: "" }, ""), "WEBVTT\n\n", "empty input is still a valid vtt document");
+});
+
+test("HTML-ESCAPE VERBATIM: all five entities, ordering correct (amp first)", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "string", output: "string", operation: "html-escape", description: "" }, `<a href="x">&'</a>`) as string;
+  assert.equal(out, "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;", "injection never survives");
 });

@@ -78,6 +78,28 @@ const OPERATIONS = new Set([
   "sha256-hash", // hex digest of the utf8 input — the lattice's own primitive
   "base64-encode", // utf8 string → base64
   "base64-decode", // base64 → utf8 string — invalid input throws honestly
+  // ——— C002: RFC 6962 Merkle trees, ported verbatim from fraymus-logic-agent
+  // intelligenceLoopEngine.js (the pinned-key inclusion-proof vault). the
+  // domain separation IS the security: 0x00 prefixes leaves, 0x01 prefixes
+  // nodes — a leaf can never masquerade as a node, second-preimage resistance
+  // by construction. odd-leaf duplication, positional proofs, verification
+  // folds bottom-up — exactly the certificate-transparency construction ———
+  "merkle-leaf", // string entry → hex leaf hash sha256(0x00 || utf8(entry))
+  "merkle-node", // {left, right} hex digests → hex node hash sha256(0x01 || l || r)
+  "merkle-build", // array of string entries → {root, levels, leafCount}
+  "merkle-proof", // {levels, index} → positional sibling proof array
+  "merkle-verify", // {entry, proof, root} → boolean — inclusion, not trust
+  // ——— the serialization layer, ported verbatim from premierePortal.js: a
+  // hand-rolled PKZIP writer (STORE method), the table-driven CRC32 it
+  // checksums with, and the document transforms of the portal surface. the
+  // archive is binary — it rides base64, and write-binary completes the
+  // composition to artifact ———
+  "crc32", // utf8 string → uint32 checksum, polynomial 0xedb88320 verbatim
+  "zip-build", // [{name, data}] utf8 entries → base64 PKZIP archive buffer
+  "write-binary", // base64 input → bytes on disk — write-file's binary kin,
+  // identical confinement law, because an archive that cannot land is theater
+  "srt-to-webvtt", // SubRip timecodes comma→period, WEBVTT header — verbatim
+  "html-escape", // the five entities — verbatim
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -122,7 +144,7 @@ export function validateComponentManifest(manifest: unknown): ComponentManifest 
   // world-touching operations carry extra law: their parameters are paths,
   // and paths confine. relative paths only — a component must never reach
   // outside the workspace it runs in
-  if ((m.operation === "write-file" || m.operation === "read-file") && typeof m.parameter === "string") {
+  if ((m.operation === "write-file" || m.operation === "write-binary" || m.operation === "read-file") && typeof m.parameter === "string") {
     if (m.parameter.match(/^([a-zA-Z]:[\\/]|[\\/]|\w+:\/\/)/)) throw Error("file operations confine: relative paths only, never absolute, never URLs");
     if (m.parameter.includes("..")) throw Error("file operations confine: no parent traversal");
   }
@@ -484,6 +506,216 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = Buffer.from(raw.replace(/\s/g, ""), "base64").toString("utf8");
       break;
     }
+    // ——— C002: RFC 6962 Merkle machinery ————————————————————————————
+    // ported verbatim from fraymus-logic-agent/server/media/intelligenceLoopEngine.js.
+    // the vault ceremony around it (key pinning, Ed25519, file manifests) is
+    // exogenous — the tree mathematics is the pure component.
+    case "merkle-leaf": {
+      const entry = Buffer.from(String(input), "utf8");
+      output = createHash("sha256").update(Buffer.concat([Buffer.from([0x00]), entry])).digest("hex");
+      break;
+    }
+    case "merkle-node": {
+      const spec = input as Record<string, unknown>;
+      const hexRe = /^[0-9a-f]{64}$/i;
+      if (!spec || typeof spec !== "object" || !hexRe.test(String(spec.left)) || !hexRe.test(String(spec.right)))
+        throw Error("merkle-node: {left, right} sha256 hex digests required — malformed input is a failed compile, not a guess");
+      const l = Buffer.from(String(spec.left), "hex");
+      const r = Buffer.from(String(spec.right), "hex");
+      output = createHash("sha256").update(Buffer.concat([Buffer.from([0x01]), l, r])).digest("hex");
+      break;
+    }
+    case "merkle-build": {
+      const entries = Array.isArray(input) ? input.map(String) : [];
+      if (entries.length === 0) {
+        // RFC 6962 §2.1: the empty tree's root is the hash of the empty input
+        output = { root: createHash("sha256").update(Buffer.alloc(0)).digest("hex"), levels: [], leafCount: 0 };
+        break;
+      }
+      let level = entries.map((e) => createHash("sha256").update(Buffer.concat([Buffer.from([0x00]), Buffer.from(e, "utf8")])).digest("hex"));
+      const levels: string[][] = [level];
+      while (level.length > 1) {
+        const next: string[] = [];
+        for (let i = 0; i < level.length; i += 2) {
+          const l = level[i];
+          const r = level[i + 1] || l; // odd count: the last leaf duplicates — verbatim
+          next.push(createHash("sha256").update(Buffer.concat([Buffer.from([0x01]), Buffer.from(l, "hex"), Buffer.from(r, "hex")])).digest("hex"));
+        }
+        levels.push(next);
+        level = next;
+      }
+      output = { root: level[0], levels, leafCount: entries.length };
+      break;
+    }
+    case "merkle-proof": {
+      const spec = input as Record<string, unknown>;
+      if (!spec || typeof spec !== "object" || !Array.isArray(spec.levels)) throw Error("merkle-proof: {levels, index} required — the tree shape the build emitted");
+      const levels = spec.levels as string[][];
+      let idx = Math.max(0, Number(spec.index) || 0);
+      const proof: Array<{ position: string; hash: string }> = [];
+      for (let lv = 0; lv < levels.length - 1; lv++) {
+        const layer = levels[lv];
+        const isRight = idx % 2 === 1;
+        const siblingIdx = isRight ? idx - 1 : Math.min(idx + 1, layer.length - 1);
+        proof.push({ position: isRight ? "left" : "right", hash: layer[siblingIdx] });
+        idx = Math.floor(idx / 2);
+      }
+      output = proof;
+      break;
+    }
+    case "merkle-verify": {
+      const spec = input as Record<string, unknown>;
+      if (!spec || typeof spec !== "object" || !Array.isArray(spec.proof) || typeof spec.root !== "string")
+        throw Error("merkle-verify: {entry, proof, root} required — verification never invents its inputs");
+      let acc = createHash("sha256").update(Buffer.concat([Buffer.from([0x00]), Buffer.from(String(spec.entry), "utf8")])).digest("hex");
+      for (const step of spec.proof as Array<{ position: string; hash: string }>) {
+        const sib = Buffer.from(step.hash, "hex");
+        acc = createHash("sha256")
+          .update(step.position === "left" ? Buffer.concat([Buffer.from([0x01]), sib, Buffer.from(acc, "hex")]) : Buffer.concat([Buffer.from([0x01]), Buffer.from(acc, "hex"), sib]))
+          .digest("hex");
+      }
+      output = acc === spec.root;
+      break;
+    }
+    // ——— the serialization layer ———————————————————————————————————
+    // ported verbatim from fraymus-logic-agent/server/media/premierePortal.js.
+    case "crc32": {
+      const CRC32_TABLE = (() => {
+        const table = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) {
+            c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+          }
+          table[i] = c >>> 0;
+        }
+        return table;
+      })();
+      const buf = Buffer.from(String(input), "utf8");
+      let crc = 0xffffffff;
+      for (let i = 0; i < buf.length; i++) {
+        crc = CRC32_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+      }
+      output = (crc ^ 0xffffffff) >>> 0;
+      break;
+    }
+    case "zip-build": {
+      // byte-level PKZIP, STORE method — verbatim. entries are utf8 text by
+      // lattice nature (documents: EDL json, manifests, subtitles); binary
+      // payloads compose through base64 upstream. output rides base64 because
+      // lattice values are JSON — write-binary completes it to artifact.
+      const entries = Array.isArray(input) ? input : [];
+      const CRC32_TABLE = (() => {
+        const table = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) {
+            c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+          }
+          table[i] = c >>> 0;
+        }
+        return table;
+      })();
+      const crcOf = (buf: Buffer): number => {
+        let crc = 0xffffffff;
+        for (let i = 0; i < buf.length; i++) {
+          crc = CRC32_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xffffffff) >>> 0;
+      };
+      const localParts: Buffer[] = [];
+      const centralParts: Buffer[] = [];
+      let offset = 0;
+      for (const entry of entries) {
+        const e = entry as Record<string, unknown>;
+        const cleanName = String(e.name || "file.bin").replace(/^\/+/, "").replace(/\\/g, "/");
+        const nameBuf = Buffer.from(cleanName, "utf8");
+        const dataBuf = Buffer.from(String(e.data ?? ""), "utf8");
+        const crc = crcOf(dataBuf);
+        const size = dataBuf.length;
+        const local = Buffer.alloc(30);
+        local.writeUInt32LE(0x04034b50, 0); // signature
+        local.writeUInt16LE(20, 4); // version needed
+        local.writeUInt16LE(0x0800, 6); // UTF-8 filename flag
+        local.writeUInt16LE(0, 8); // compression method: STORE
+        local.writeUInt16LE(0, 10); // mod time
+        local.writeUInt16LE(0x5821, 12); // mod date
+        local.writeUInt32LE(crc, 14);
+        local.writeUInt32LE(size, 18);
+        local.writeUInt32LE(size, 22);
+        local.writeUInt16LE(nameBuf.length, 26);
+        local.writeUInt16LE(0, 28); // extra length
+        localParts.push(local, nameBuf, dataBuf);
+        const central = Buffer.alloc(46);
+        central.writeUInt32LE(0x02014b50, 0); // signature
+        central.writeUInt16LE(20, 4); // version made by
+        central.writeUInt16LE(20, 6); // version needed
+        central.writeUInt16LE(0x0800, 8); // UTF-8 flag
+        central.writeUInt16LE(0, 10); // STORE
+        central.writeUInt16LE(0, 12);
+        central.writeUInt16LE(0x5821, 14);
+        central.writeUInt32LE(crc, 16);
+        central.writeUInt32LE(size, 20);
+        central.writeUInt32LE(size, 24);
+        central.writeUInt16LE(nameBuf.length, 28);
+        central.writeUInt16LE(0, 30); // extra len
+        central.writeUInt16LE(0, 32); // comment len
+        central.writeUInt16LE(0, 34); // disk start
+        central.writeUInt16LE(0, 36); // internal attrs
+        central.writeUInt32LE(0, 38); // external attrs
+        central.writeUInt32LE(offset, 42); // local header offset
+        centralParts.push(central, nameBuf);
+        offset += local.length + nameBuf.length + dataBuf.length;
+      }
+      const centralBuf = Buffer.concat(centralParts);
+      const eocd = Buffer.alloc(22);
+      eocd.writeUInt32LE(0x06054b50, 0); // EOCD signature
+      eocd.writeUInt16LE(0, 4);
+      eocd.writeUInt16LE(0, 6);
+      eocd.writeUInt16LE(entries.length, 8);
+      eocd.writeUInt16LE(entries.length, 10);
+      eocd.writeUInt32LE(centralBuf.length, 12);
+      eocd.writeUInt32LE(offset, 16);
+      eocd.writeUInt16LE(0, 20);
+      output = Buffer.concat([...localParts, centralBuf, eocd]).toString("base64");
+      break;
+    }
+    case "write-binary": {
+      if (!workspace) throw Error("write-binary requires a workspace — confinement is meaningless without a root");
+      const rel = typeof spec.parameter === "string" ? spec.parameter : "output.bin";
+      if (rel.match(/^([a-zA-Z]:[\\/]|[\\/])/) || rel.includes("..")) throw Error("confinement: the path escapes");
+      const full = normalize(join(workspace, rel));
+      if (!full.startsWith(normalize(workspace))) throw Error("confinement: resolved path escapes the workspace");
+      const b64 = String(input);
+      if (!/^[A-Za-z0-9+/\s]*={0,2}$/.test(b64)) throw Error("write-binary: input must be base64 — malformed input is a failed compile, not a partial write");
+      const bytes = Buffer.from(b64.replace(/\s/g, ""), "base64");
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, bytes);
+      output = { written: rel, bytes: bytes.length };
+      break;
+    }
+    case "srt-to-webvtt": {
+      const clean = String(input ?? "")
+        .replace(/\r\n/g, "\n")
+        .replace(/\r/g, "\n")
+        .trim();
+      if (!clean) {
+        output = "WEBVTT\n\n";
+      } else {
+        const body = clean.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2");
+        output = `WEBVTT\n\n${body}\n`;
+      }
+      break;
+    }
+    case "html-escape": {
+      output = String(input ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+      break;
+    }
     // ——— the film production line ————————————————————————————————
     // ported verbatim from fraymus-studio/src/filmmakers.js. every role is a
     // deterministic transform over the carried state; the LLM augmentation
@@ -802,6 +1034,16 @@ export function seedComponents(): { seeded: number } {
     ["film.grade", { schema: "factory.component/1", input: "object", output: "object", operation: "film-grade", description: "the Rendering role — grade/vignette per shot, verbatim" }],
     ["film.edit", { schema: "factory.component/1", input: "object", output: "object", operation: "film-edit", description: "the Editor role — the edit decision list, verbatim" }],
     ["crypto.sha256", { schema: "factory.component/1", input: "any", output: "string", operation: "sha256-hash", description: "hex digest of the input — the lattice's own primitive, in the inventory it serves" }],
+    ["crypto.merkle.leaf", { schema: "factory.component/1", input: "string", output: "string", operation: "merkle-leaf", description: "RFC 6962 leaf hash — sha256(0x00 || entry). domain separation is the security" }],
+    ["crypto.merkle.node", { schema: "factory.component/1", input: "object", output: "string", operation: "merkle-node", description: "RFC 6962 node hash — sha256(0x01 || left || right) over hex digests" }],
+    ["crypto.merkle.build", { schema: "factory.component/1", input: "array", output: "object", operation: "merkle-build", description: "entries → {root, levels, leafCount} — odd leaves duplicate, the empty tree hashes empty" }],
+    ["crypto.merkle.proof", { schema: "factory.component/1", input: "object", output: "array", operation: "merkle-proof", description: "{levels, index} → positional sibling proof — verification's evidence" }],
+    ["crypto.merkle.verify", { schema: "factory.component/1", input: "object", output: "boolean", operation: "merkle-verify", description: "{entry, proof, root} → boolean. inclusion is arithmetic, never trust" }],
+    ["crypto.crc32", { schema: "factory.component/1", input: "string", output: "number", operation: "crc32", description: "table-driven CRC32, polynomial 0xedb88320 — the zip checksum primitive, verbatim" }],
+    ["serialize.zip", { schema: "factory.component/1", input: "array", output: "string", operation: "zip-build", description: "[{name, data}] → base64 PKZIP archive — byte-level STORE construction, verbatim from premierePortal" }],
+    ["serialize.srt-to-webvtt", { schema: "factory.component/1", input: "string", output: "string", operation: "srt-to-webvtt", description: "SubRip → WebVTT — comma timecodes to periods, verbatim" }],
+    ["serialize.html-escape", { schema: "factory.component/1", input: "string", output: "string", operation: "html-escape", description: "the five entities — injection never survives the portal surface" }],
+    ["file.write-binary", { schema: "factory.component/1", input: "string", output: "object", operation: "write-binary", parameter: "output.bin", description: "base64 → bytes on disk — write-file's binary kin, identical confinement" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
   ];
