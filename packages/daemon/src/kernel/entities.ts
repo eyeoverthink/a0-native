@@ -317,6 +317,45 @@ export function seedExecutiveTier(): { seeded: number } {
   return { seeded: count };
 }
 
+// ———————————————————————————— the canonical org chart ————————————————————————————
+// executives without divisions are unstaffed talent — labor the fit layer can
+// borrow, never management. the divisions complete what an executive IS: the
+// domain it directs. the person's sovereignty is untouched — divisions assign
+// responsibility, never power, and only the person commits a mission. the chart
+// is declarative, idempotent, and honest: a division whose executive is absent
+// composes nothing, exactly like the tier itself
+const CANONICAL_DIVISIONS: { name: string; goal: string; executive: string }[] = [
+  { name: "oversight", goal: "review policy, audit trails, consensus integrity — the factory watches itself honestly", executive: "chief-oversight-officer" },
+  { name: "operations", goal: "schedules, routines, the chain machinery, production compilers — the floor moves on time", executive: "chief-of-operations" },
+  { name: "security", goal: "the membrane, the vault, injection defense, secret custody — nothing enters untrusted", executive: "security-officer" },
+  { name: "epistemics", goal: "drift detection, truth measurement, verification honesty — the factory never lies to itself", executive: "epistemics-lead" },
+  { name: "measurement", goal: "gauntlets, fit measurement, trust arithmetic — capability is measured, never declared", executive: "measurement-lead" },
+  { name: "production", goal: "the media product lines — film, captions, synthesis, the craft tables — the factory's output", executive: "production-operations-lead" },
+  { name: "foundations", goal: "the primitives, serialization laws, workspace confinement — the bare metal stays sound", executive: "foundations-engineer" },
+];
+
+export function seedCanonicalDivisions(): { seeded: number } {
+  let count = 0;
+  let dbMod: any;
+  try {
+    dbMod = factoryDb();
+  } catch {
+    return { seeded: 0 };
+  }
+  for (const div of CANONICAL_DIVISIONS) {
+    const exists = dbMod.prepare("SELECT id FROM divisions WHERE name = ? AND executive = ?").get(div.name, div.executive);
+    if (!exists && getEntity(div.executive)) {
+      try {
+        dbMod.prepare("INSERT INTO divisions (id, name, goal, executive) VALUES (?,?,?,?)").run(randomUUID(), div.name, div.goal, div.executive);
+        count++;
+      } catch {
+        // the divisions table may not exist in this home yet — absence is honest
+      }
+    }
+  }
+  return { seeded: count };
+}
+
 export function deriveTools(entity: Entity): string[] {
   const toolSet = new Set<string>();
   for (const capId of entity.roster) {

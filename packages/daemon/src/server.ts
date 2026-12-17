@@ -1327,8 +1327,13 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
       // is the genome expressed, not a parallel construction. bare metal to
       // c-level, composed at boot like everything else
       const tier = seedExecutiveTier();
+      // the org chart completes the tier: executives direct divisions or they
+      // are labor in costume. divisions assign responsibility, never power —
+      // only the person commits a mission, exactly as before
+      const { seedCanonicalDivisions } = await import("./kernel/entities.ts");
+      const divs = seedCanonicalDivisions();
       const wfs = seedWorkflows();
-      if (caps.seeded || comps.seeded || tier.seeded || wfs.seeded) console.log(`  genesis: ${caps.seeded} capabilities, ${comps.seeded} components, ${tier.seeded} executives, ${wfs.seeded} recipes planted${wfs.refused.length ? ` — REFUSED: ${wfs.refused.map((r: any) => r.name).join(",")}` : ""}`);
+      if (caps.seeded || comps.seeded || tier.seeded || divs.seeded || wfs.seeded) console.log(`  genesis: ${caps.seeded} capabilities, ${comps.seeded} components, ${tier.seeded} executives, ${divs.seeded} divisions, ${wfs.seeded} recipes planted${wfs.refused.length ? ` — REFUSED: ${wfs.refused.map((r: any) => r.name).join(",")}` : ""}`);
     } catch {
       /* genesis failure surfaces in the routes that need it — boot continues honest */
     }
