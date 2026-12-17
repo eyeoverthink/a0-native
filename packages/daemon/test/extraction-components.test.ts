@@ -1055,3 +1055,22 @@ test("REALISM SPEC LAW: the anti-plastic negative prompt is always present — e
   assert.ok(out.negative_prompt?.includes("plastic skin") || out.negative_prompt?.includes("poreless"), "the negative excludes plastic");
   assert.ok(out.anti_ai_rewrites, "the rewrite report is structural");
 });
+
+// ——— production verify — timeline prompts, parts audit, drift scan ———
+
+test("DRIFT LAW: novel artifact terms are visible — fabrication cannot hide in the ledger shadow", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "scan-factual-drift", description: "" }, { ledger_entries: [{ content: "discussed revenue_target carefully" }], final_artifact: "revenue_target confirmed; invented_metric introduced" }) as any;
+  assert.ok(out.novelTerms.includes("invented_metric"), "the fabrication is named");
+  assert.ok(out.groundedCount >= 1, "the honest term grounds");
+});
+
+test("PARTS AUDIT LAW: triangle budgets accumulate per primitive — manufacturing cost is arithmetic", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "audit-parts-spec", description: "" }, { sections: [{ parts: [{ name: "rim", primitive: "torus", count: 2 }] }] }) as any;
+  assert.ok(out.est_blender_tris > 0, "the budget is estimated");
+  assert.equal(out.total_part_instances, 2, "instances counted");
+});
+
+test("TIMELINE PROMPT LAW: duration clamps to the 4-13s band — the cap binds compilation", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "compile-timeline-prompt", description: "" }, { duration_sec: 60 }) as any;
+  assert.ok(out.duration_sec <= 13, "sixty seconds becomes thirteen — the cap is law");
+});
