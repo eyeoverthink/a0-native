@@ -100,3 +100,25 @@ Every job is data in `cron.json` — inspectable, deletable, never hidden in cod
 | the floor is clean | zero stale drafts, zero ancient open questions — by the person's decisions, witnessed |
 
 *The factory built itself. Now it goes to work.*
+
+---
+
+## the meter, read — 2026-12-17 (2a complete, and it re-aimed the flywheel)
+
+3,282,055 tokens spent across the campaign. the honest breakdown:
+
+| sink | tokens | verdict |
+|---|---|---|
+| gauntlet-trials (measurement) | 952,545 verified + 264,633 failed | correctly inference — crystallizing the measurer defeats measurement |
+| production failures, pre-cover | 799,145 | rent already stopped — the covers ARE the crystallization |
+| the single largest burn: one failed pre-cover film attempt | 486,318 | the same work now verifies at ZERO tokens through film.production-line |
+| general-class verified one-offs | 210,335 | heterogeneous — mostly genuine novelty, correctly inference |
+| **every canonical product line verification** | **0** | **the deterministic economy is literally free** |
+
+the finding that re-aims the flywheel: the rent is not recurring successful
+work — the covers already crystallized that. **the rent is failure.** failed
+inference work cost more than every verified inference task combined. the
+highest-value crystallization target is not another component — it is the
+failure waste itself: decomposition scaffolding that makes small-model
+inference work smaller, simpler, and survivable. that is phase 3, and the
+meter just proved it is the correct target.
