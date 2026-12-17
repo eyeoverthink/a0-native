@@ -1035,12 +1035,13 @@ test("VALIDATE LAW: missing composition markers are all reported — no silent a
 
 // ——— the commercial compile layer ———
 
-test("SANITIZE LAW: plastic leakage is detected AND stripped — the clean copy passes through", () => {
-  const dirty = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "commercial-sanitize-style", description: "" }, { text: "flawless skin, studio lighting" }) as any;
-  assert.equal(dirty.clean, false, "the leak is caught");
-  assert.ok(dirty.leaked_terms.length >= 1, "the leaking terms are named");
-  const clean = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "commercial-sanitize-style", description: "" }, { text: "natural window light, candid pose" }) as any;
-  assert.equal(clean.clean, true, "honest copy passes");
+test("SANITIZE LAW: subjects and camera direction never belong in a style block — leakage is stripped", () => {
+  const dirty = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "commercial-sanitize-style", description: "" }, { text: "warm film grain, a woman holding the product, close-up" }) as any;
+  assert.equal(dirty.clean, false, "subject + camera leakage is caught");
+  assert.ok(dirty.leaked_terms.some((t: string) => /woman|holding|close-up/i.test(t)), "the leaking terms are named");
+  assert.ok(!/woman/i.test(dirty.sanitized_style_block), "the subject is stripped from the style");
+  const clean = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "commercial-sanitize-style", description: "" }, { text: "warm film grain, soft window light" }) as any;
+  assert.equal(clean.clean, true, "pure style passes");
 });
 
 test("AD BLUEPRINT LAW: skus deduplicate by content hash — never twice the same label", () => {
