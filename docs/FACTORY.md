@@ -342,3 +342,18 @@ the user's correction, verbatim: *"we got so far away from a factory system, but
 **the archetype honesty repair** — C020 (AutoReviewPolicy) and C100 (AutonomousTeamOrchestrator) were bridge-bound to foreign MCP tools while the extracted, equivalence-proven, rostered machinery sat beside them. bridging what we own is the mistake the doctrine corrects: both now resolve lattice-native. FIRMX-05's skill induction department surveys 2/3 wired (only the honest voting-quorum gap remains); swarm orchestration wires C100 native.
 
 the system composes itself now. bare metal to c-level is not a slogan — it is the boot log: `genesis: 69 capabilities, 189 components, 7 executives, 3 recipes planted`.
+
+
+## the loop closes — the economy operates end-to-end (2026-12-18, final)
+
+the composition arc's completion proofs, all executed live:
+
+**the economy closed** — production work posted by the person, executed through `verified-production-line` (membrane scan → recursive secret scrub → 6-shot forge blueprint → serialize → confined landing), artifact verified inside output.txt, the outcome check — approved per the independence law — deciding: **verdict verified, zero inference end to end**. the checks decided, not narration.
+
+**two honest defects the closing exposed** — and corrected at the root: (1) the first recipe produced the blueprint object but never landed it — the check failed correctly, and the correction was the composition itself (json.stringify bridges object→string into file.write-output); (2) registration proofs needed a confined scratch workspace — the floor's own seed-proofs root, so proof artifacts never touch user space. supersede semantics added for recipe corrections: versions insert forward, append-only holds, nothing is ever deleted.
+
+**the film production line made canonical** — the filmmakers pipeline (parse → direct → costume → camera → grade → edit → serialize → land) was a one-off live registration, gone in any fresh home. now the fourth workflow seed, verified end-to-end. 4/4 recipes seed clean.
+
+**the llm boundary owned** — extractJsonObject verbatim (direct parse → fence strip → brace scan → honest throw, never a guess shaped like json), equivalence-proven across 8 cases including the error paths; provider precedence algebra restructured with env as input. plus the seedance 9-section grammar as a lattice compiler — the user's own prompt skill: fixed section order, shot blocks repeat per cut, no-music/cue/brace audio laws, adjacent endpoint chaining refused with gap arithmetic.
+
+extraction laws **192/192**. composition-affected suites **280/280**. **194 components live**. the system the user described — bare metal to c-level employees, a system of components — composes itself at boot, routes work by structure, executes the app's jobs deterministically, and verifies its own outputs. what remains product-side is honestly classified: io-bound runtimes, model-driven judgment, product configuration.
