@@ -63,6 +63,7 @@ import { gauntletChallenge, gauntletDetectBluffer, gauntletEvaluateBrains, gaunt
 import { phiConstants, phiObserverSynergy, phiTrustGate, dreamNrem, dreamRem, dreamFusion, dreamSeedVector } from "./phiharmonic.ts";
 import { presetTable, presetLookup, presetComposeStyle } from "./productionpresets.ts";
 import { forgeMediaBlueprint, forgeCodePack, forgeSlugToken } from "./forgecompilers.ts";
+import { thinkApplyOperators, thinkEvaluateGoal, thinkRunLoop, thinkDefaults } from "./thinkloop.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -352,6 +353,10 @@ const OPERATIONS = new Set([
   "forge-media-blueprint", // the 6-shot deterministic production blueprint
   "forge-code-pack", // contract-first code packs in python/ts/js
   "forge-slug-token",
+  "think-apply-operators", // the regex operator algebra
+  "think-evaluate-goal", // verification goal evaluation
+  "think-run-loop", // the regression-gated self-repair loop
+  "think-defaults",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1550,6 +1555,22 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = forgeSlugToken(input);
       break;
     }
+    case "think-apply-operators": {
+      output = thinkApplyOperators(input);
+      break;
+    }
+    case "think-evaluate-goal": {
+      output = thinkEvaluateGoal(input);
+      break;
+    }
+    case "think-run-loop": {
+      output = thinkRunLoop(input);
+      break;
+    }
+    case "think-defaults": {
+      output = thinkDefaults(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2174,6 +2195,10 @@ export function seedComponents(): { seeded: number } {
     ["forge.media-blueprint", { schema: "factory.component/1", input: "object", output: "object", operation: "forge-media-blueprint", description: "the 6-shot production blueprint — cold open to lockup, never-drop continuity" }],
     ["forge.code-pack", { schema: "factory.component/1", input: "object", output: "object", operation: "forge-code-pack", description: "contract-first code packs with idempotency armor" }],
     ["forge.slug-token", { schema: "factory.component/1", input: "object", output: "object", operation: "forge-slug-token", description: "deterministic slug arithmetic" }],
+    ["think.apply-operators", { schema: "factory.component/1", input: "object", output: "object", operation: "think-apply-operators", description: "the regex operator algebra — invalid candidates never crash the table" }],
+    ["think.evaluate-goal", { schema: "factory.component/1", input: "object", output: "object", operation: "think-evaluate-goal", description: "verification goal arithmetic" }],
+    ["think.run-loop", { schema: "factory.component/1", input: "object", output: "object", operation: "think-run-loop", description: "the regression-gated self-repair loop — commit only at zero regression" }],
+    ["think.defaults", { schema: "factory.component/1", input: "object", output: "object", operation: "think-defaults", description: "the default operator table and verified goal suite" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

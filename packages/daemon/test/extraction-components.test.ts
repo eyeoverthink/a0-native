@@ -1621,3 +1621,33 @@ test("forge slug — deterministic token arithmetic", () => {
   const empty = executeComponent(c(), { text: "!!!" }) as any;
   assert.equal(empty.token, "module", "fallback exact");
 });
+
+
+test("think loop — the regression gate: zero prior goals may break", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "think-run-loop", description: "" }) as any;
+  const honest = executeComponent(c(), {}) as any;
+  assert.equal(honest.committed, true, "an honest candidate commits");
+  const phases = honest.trace.map((t: any) => t.status);
+  assert.deepEqual(phases, ["MISS", "PROPOSED", "ALL_PASS", "COMMITTED"]);
+  // saboteur: a candidate whose rewrite would break the zero-width-stego goal
+  const saboteur = executeComponent(c(), {
+    target_goal_name: "X", target_input: "hello​world x", expect_includes: "x",
+    candidate_pattern: "\u200B", candidate_replacement: " ",
+  }) as any;
+  assert.equal(saboteur.committed, false, "regression-causing rewrites roll back — memory cannot regress");
+  assert.equal(saboteur.trace[saboteur.trace.length - 1].status, "ROLLED_BACK");
+});
+
+test("think operators — invalid regex never crashes the table", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "think-apply-operators", description: "" }) as any;
+  const out = executeComponent(c(), { text: "test input", operators: [{ pattern: "[invalid(", replacement: "x", enabled: true }, { pattern: "input", replacement: "output", enabled: true }] }) as any;
+  assert.equal(out.output, "test output", "the invalid operator is skipped, the valid one applies");
+});
+
+test("think goal evaluation — expect_includes and expect_not_includes both bind", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "think-evaluate-goal", description: "" }) as any;
+  const pass = executeComponent(c(), { goal: { id: "G", name: "t", input: "hello", expect_includes: "hell" } }) as any;
+  assert.equal(pass.passed, true);
+  const failNot = executeComponent(c(), { goal: { id: "G", name: "t", input: "hello", expect_not_includes: "ell" } }) as any;
+  assert.equal(failNot.passed, false, "forbidden content fails the goal");
+});
