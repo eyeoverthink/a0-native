@@ -26,6 +26,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, normalize, dirname } from "node:path";
 import { factoryDb } from "./factory.ts";
 import { compileConvergingCinema, compileTrailerSequence, compileDirectorCraftPack } from "./cinema.ts";
+import { craftCameraMovePrompt, craftMultiAngleEdit, craftCentisecondSfx, craftActingRealismScene, craftCatalog } from "./craftlibrary.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -146,6 +147,16 @@ const OPERATIONS = new Set([
   // the director craft pack — typed reference isolation, look grammars,
   // cut continuity vectors with frame-handoff contracts ———
   "craft-pack-compile", // {title, prompt, references, looks, cuts} → spec
+  // ——— the cinema craft library, cinemaCraftLibrary.js WHOLE — the 46-move
+  // cinematography dictionary with the one-move-per-shot linter, the multi-
+  // angle edit planner with Premiere XML, the centisecond SFX compiler, the
+  // acting-realism scene compiler. certified pure: no io, no dates, no
+  // randomness — deterministic compilation end to end ———
+  "craft-camera-move", // {move_id, subject, location, action, mood} → prompt
+  "craft-multiangle-edit", // {title, fps, segments, refs} → markers + xml
+  "craft-centisecond-sfx", // {video_ref, runtime, cues} → the sfx design
+  "craft-acting-realism", // scene params → the 12-section compiler output
+  "craft-catalog", // the camera movement catalog itself — data as truth
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -808,6 +819,26 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = compileDirectorCraftPack(input);
       break;
     }
+    case "craft-camera-move": {
+      output = craftCameraMovePrompt(input);
+      break;
+    }
+    case "craft-multiangle-edit": {
+      output = craftMultiAngleEdit(input);
+      break;
+    }
+    case "craft-centisecond-sfx": {
+      output = craftCentisecondSfx(input);
+      break;
+    }
+    case "craft-acting-realism": {
+      output = craftActingRealismScene(input);
+      break;
+    }
+    case "craft-catalog": {
+      output = craftCatalog();
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1298,6 +1329,11 @@ export function seedComponents(): { seeded: number } {
     ["rights.rewrite-prompt", { schema: "factory.component/1", input: "object", output: "object", operation: "rights-rewrite-prompt", description: "the IP-clearing rewriter — public-domain preserved, post-1912 substituted, unverified references flagged honestly. FIRMX-01 core, verbatim" }],
     ["rights.audit-clearance", { schema: "factory.component/1", input: "object", output: "object", operation: "rights-audit-clearance", description: "production facts → BLOCK/WARN/ALLOW with blockers and warnings — the compliance audit arithmetic, db-signing exogenous" }],
     ["cinema.craft-pack-compile", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-pack-compile", description: "the director craft spec — reference isolation, look grammar, continuity-vector handoff contracts. verbatim from directorCraftCompiler.js" }],
+    ["craft.camera-move", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-camera-move", description: "46-move cinematography dictionary + one-move-per-shot linter — the camera grammar compiler" }],
+    ["craft.multiangle-edit", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-multiangle-edit", description: "multi-angle edit planner — markers, adjustment layers, Premiere XML" }],
+    ["craft.centisecond-sfx", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-centisecond-sfx", description: "centisecond V2V SFX-only sound design compiler" }],
+    ["craft.acting-realism", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-acting-realism", description: "acting and realism 12-section scene compiler" }],
+    ["craft.catalog", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-catalog", description: "the camera movement catalog itself — the data the grammar compiles from" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

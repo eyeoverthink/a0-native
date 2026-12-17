@@ -656,3 +656,43 @@ test("CRAFT DIGEST LAW: the spec hashes deterministically — same input, same d
   const c = craftCompile({ title: "X2", prompt: "y" });
   assert.notEqual(a.craft_digest, c.craft_digest, "different spec, different digest");
 });
+
+// ——— the cinema craft library — grammar as deterministic compilation ———
+
+const craftOp = (op: string, input: object) => executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: op, description: "" }, input) as any;
+
+test("CAMERA-MOVE ONE-MOVE LAW: smuggled secondary moves are caught by the linter, never silently compiled", () => {
+  const out = craftOp("craft-camera-move", { move_id: "dolly-in", action: "she turns as the cameras orbit the room" });
+  assert.equal(out.one_move_per_shot_ok, false, "the orbit inside the action is a violation");
+  assert.ok(out.one_move_warnings.length > 0, "the warning names it");
+  const clean = craftOp("craft-camera-move", { move_id: "dolly-in", action: "she turns toward the door" });
+  assert.equal(clean.one_move_per_shot_ok, true, "one move per shot — the grammar's own discipline");
+});
+
+test("CAMERA-MOVE CATALOG LAW: the 46-move dictionary is present and findable", () => {
+  const cat = craftOp("craft-catalog", {});
+  assert.ok(cat.total_camera_moves >= 40, `the dictionary carries its moves — got ${cat.total_camera_moves}`);
+  const out = craftOp("craft-camera-move", { move_id: "crane-down" });
+  assert.ok(out.move, "a real move compiles");
+  assert.equal(out.ok, true);
+});
+
+test("MULTIANGLE EDIT LAW: the plan carries markers, adjustment layers, and premiere xml — the editor's full brief", () => {
+  const out = craftOp("craft-multiangle-edit", { segments: [{ start_sec: 0, end_sec: 10, text: "the full sentence test segment" }] });
+  assert.ok(out.markers.length > 0, "edit markers exist");
+  assert.ok(typeof out.premiere_xml === "string" && out.premiere_xml.includes("<sequence"), "real premiere xml rides the plan");
+  assert.ok(out.cut_rules, "the rules of the cut are explicit");
+});
+
+test("CENTISECOND SFX LAW: timing precision is the design — cues compile against the runtime", () => {
+  const out = craftOp("craft-centisecond-sfx", { runtime_sec: 10, cues: [{ time: 2.37, sound: "door slam" }] });
+  assert.equal(out.ok, true);
+  assert.ok(out.cue_count >= 1, "the cue registers");
+});
+
+test("ACTING REALISM LAW: the scene compiler produces the full sectioned output deterministically", () => {
+  const a = craftOp("craft-acting-realism", { scene_goal: "the confrontation" });
+  const b = craftOp("craft-acting-realism", { scene_goal: "the confrontation" });
+  assert.equal(JSON.stringify(a), JSON.stringify(b), "same scene, same compilation — reproducibility is the point");
+  assert.ok(JSON.stringify(a).length > 500, "the compilation is substantial, not a stub");
+});
