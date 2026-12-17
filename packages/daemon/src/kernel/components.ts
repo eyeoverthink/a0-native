@@ -21,7 +21,7 @@
 // agentic-os-v1 and are NOT ported here yet — they need their own evidence
 // bundle migration. what is here is the complete contract machinery.
 
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify as cryptoVerify } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, normalize, dirname } from "node:path";
 import { factoryDb } from "./factory.ts";
@@ -100,6 +100,22 @@ const OPERATIONS = new Set([
   // identical confinement law, because an archive that cannot land is theater
   "srt-to-webvtt", // SubRip timecodes comma→period, WEBVTT header — verbatim
   "html-escape", // the five entities — verbatim
+  // ——— the receipt economy's verification half, from premierePortal.js.
+  // VERIFY_ED25519_MANIFEST.json is DESIGNED for independent verification —
+  // manifest, hash, signature, public key. the extraction boundary is honest:
+  // verification is pure (public material only); SIGNING is not a component
+  // — private keys in workflow inputs would land in evidence records, and
+  // generation is nondeterministic. verification is execution; issuance
+  // stays at the floor ———
+  "ed25519-verify", // {message, signatureHex, publicKeyHex} → boolean — raw
+  // hex keys reconstruct through the spki DER prefix, verbatim
+  // ——— the timeline serializers, ported verbatim from agencyOs.js
+  // exportTimelineOtioCore: clips → a real OpenTimelineIO document AND a
+  // Final Cut Pro XML 1.10 spine. the edit decision list leaves the factory
+  // in the formats editing software actually opens — the production line's
+  // output stops being data ABOUT film and starts being film ———
+  "timeline-export", // {title, fps, clips, audio_clips} → {otio, fcpxml, ...}
+  "xml-escape", // the five entities with &apos; — xml's apostrophe, not html's
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -716,6 +732,178 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
         .replace(/'/g, "&#39;");
       break;
     }
+    case "ed25519-verify": {
+      // ported verbatim from premierePortal.js publicKeyFromHex + the
+      // VERIFY_ED25519_MANIFEST verification path. raw 32-byte public keys
+      // reconstruct as spki DER through the fixed ed25519 prefix — the same
+      // construction the original uses for its agency keypair.
+      const spec = input as Record<string, unknown>;
+      const hexRe = /^[0-9a-f]+$/i;
+      if (!spec || typeof spec !== "object" || typeof spec.message !== "string" || !hexRe.test(String(spec.signatureHex)) || !hexRe.test(String(spec.publicKeyHex)))
+        throw Error("ed25519-verify: {message, signatureHex, publicKeyHex} required — verification never invents its inputs");
+      const spkiPrefix = Buffer.from("302a300506032b6570032100", "hex");
+      const pubKey = createPublicKey({
+        key: Buffer.concat([spkiPrefix, Buffer.from(String(spec.publicKeyHex), "hex")]),
+        format: "der",
+        type: "spki",
+      });
+      output = cryptoVerify(null, Buffer.from(spec.message, "utf8"), pubKey, Buffer.from(String(spec.signatureHex), "hex"));
+      break;
+    }
+    case "xml-escape": {
+      output = String(input ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+      break;
+    }
+    case "timeline-export": {
+      // ported verbatim from agencyOs.js exportTimelineOtioCore — one clip
+      // list, two industry formats, arithmetic frame conversion throughout.
+      const specIn = (input && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, any>;
+      const cleanTitle = String(specIn.title || "FRAYMUS Master Timeline").trim();
+      const rate = Math.max(1, Number(specIn.fps) || 24);
+      const xesc = (str: unknown): string =>
+        String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&apos;");
+      const clipsIn = specIn.clips;
+      const normalizedClips = (Array.isArray(clipsIn) && clipsIn.length
+        ? clipsIn
+        : [{ name: "Scene_01_Hero", source_url: "/api/media-files/scene_01.mp4", start_sec: 0, duration_sec: 5 }]
+      ).map((c: any, idx: number) => {
+        const startSec = Math.max(0, Number(c.start_sec ?? c.timeline_start_sec ?? 0));
+        const durSec = Math.max(0.1, Number(c.duration_sec ?? 4));
+        return {
+          name: String(c.name || `Clip_${idx + 1}`),
+          source_url: String(c.source_url || c.video_url || c.url || `/api/media-files/clip_${idx + 1}.mp4`),
+          start_sec: startSec,
+          duration_sec: durSec,
+          track: String(c.track || "V1"),
+        };
+      });
+      const audioIn = specIn.audio_clips;
+      const normalizedAudio = (Array.isArray(audioIn) ? audioIn : []).map((a: any, idx: number) => ({
+        name: String(a.name || `Audio_${idx + 1}`),
+        source_url: String(a.source_url || a.audio_url || `/api/media-files/audio_${idx + 1}.wav`),
+        start_sec: Math.max(0, Number(a.start_sec ?? 0)),
+        duration_sec: Math.max(0.1, Number(a.duration_sec ?? 4)),
+      }));
+      const makeOtioClip = (c: any) => ({
+        OTIO_SCHEMA: "Clip.2",
+        name: c.name,
+        source_range: {
+          OTIO_SCHEMA: "TimeRange.1",
+          start_time: { OTIO_SCHEMA: "RationalTime.1", value: Math.round(c.start_sec * rate), rate },
+          duration: { OTIO_SCHEMA: "RationalTime.1", value: Math.round(c.duration_sec * rate), rate },
+        },
+        media_reference: {
+          OTIO_SCHEMA: "ExternalReference.1",
+          target_url: c.source_url,
+        },
+        metadata: { fraymus_start_sec: c.start_sec },
+      });
+      const tracks: any[] = [
+        {
+          OTIO_SCHEMA: "Track.1",
+          name: "V1",
+          kind: "Video",
+          children: normalizedClips.map(makeOtioClip),
+        },
+      ];
+      if (normalizedAudio.length > 0) {
+        tracks.push({
+          OTIO_SCHEMA: "Track.1",
+          name: "A1",
+          kind: "Audio",
+          children: normalizedAudio.map(makeOtioClip),
+        });
+      }
+      const totalDurationSec = normalizedClips.reduce((acc: number, c: any) => acc + c.duration_sec, 0);
+      const otio = {
+        OTIO_SCHEMA: "Timeline.1",
+        name: cleanTitle,
+        metadata: {
+          fraymus_version: "10.1.1",
+          otio_spec: "0.16",
+          fps: rate,
+        },
+        tracks: {
+          OTIO_SCHEMA: "Stack.1",
+          name: "tracks",
+          children: tracks,
+        },
+      };
+      const toFcpxmlUri = (rawUrl: unknown): string => {
+        const s = String(rawUrl || "").trim();
+        if (/^(file|https?):\/\//i.test(s)) return s;
+        const rel = s.replace(/^\/api\/media-files\//i, "").replace(/^\/+/, "");
+        return `file:///media/${rel}`;
+      };
+      let offsetFrames = 0;
+      let assetCounter = 2;
+      const assetTags: string[] = [];
+      const spineClips = normalizedClips.map((c: any) => {
+        const frames = Math.max(1, Math.round(c.duration_sec * rate));
+        const startFrames = Math.max(0, Math.round(c.start_sec * rate));
+        const assetId = `r${assetCounter++}`;
+        assetTags.push(
+          `      <asset id="${assetId}" name="${xesc(c.name)}" start="${startFrames}/${rate}s" duration="${frames}/${rate}s" hasVideo="1">
+        <media-rep kind="original-media" src="${xesc(toFcpxmlUri(c.source_url))}" />
+      </asset>`
+        );
+        const clipXml = `          <asset-clip name="${xesc(c.name)}" ref="${assetId}" offset="${offsetFrames}/${rate}s" start="${startFrames}/${rate}s" duration="${frames}/${rate}s" />`;
+        offsetFrames += frames;
+        return clipXml;
+      });
+      const audioSpineClips = normalizedAudio.map((a: any) => {
+        const frames = Math.max(1, Math.round(a.duration_sec * rate));
+        const offsetAudio = Math.max(0, Math.round(a.start_sec * rate));
+        const assetId = `r${assetCounter++}`;
+        assetTags.push(
+          `      <asset id="${assetId}" name="${xesc(a.name)}" start="0/${rate}s" duration="${frames}/${rate}s" hasAudio="1" audioSources="1" audioChannels="2">
+        <media-rep kind="original-media" src="${xesc(toFcpxmlUri(a.source_url))}" />
+      </asset>`
+        );
+        return `          <asset-clip name="${xesc(a.name)}" ref="${assetId}" lane="-1" offset="${offsetAudio}/${rate}s" start="0/${rate}s" duration="${frames}/${rate}s" />`;
+      });
+      const fcpxml = [
+        `<?xml version="1.0" encoding="UTF-8"?>`,
+        `<!DOCTYPE fcpxml>`,
+        `<fcpxml version="1.10">`,
+        `  <resources>`,
+        `    <format id="r1" name="FFVideoFormat1080p${rate}" frameDuration="1/${rate}s" width="1920" height="1080" />`,
+        ...assetTags,
+        `  </resources>`,
+        `  <library>`,
+        `    <event name="FRAYMUS Export">`,
+        `      <project name="${xesc(cleanTitle)}">`,
+        `        <sequence format="r1" duration="${offsetFrames}/${rate}s">`,
+        `          <spine>`,
+        ...spineClips,
+        ...audioSpineClips,
+        `          </spine>`,
+        `        </sequence>`,
+        `      </project>`,
+        `    </event>`,
+        `  </library>`,
+        `</fcpxml>`,
+      ].join("\n");
+      output = {
+        title: cleanTitle,
+        fps: rate,
+        total_duration_sec: Number(totalDurationSec.toFixed(2)),
+        clip_count: normalizedClips.length,
+        otio,
+        fcpxml,
+      };
+      break;
+    }
     // ——— the film production line ————————————————————————————————
     // ported verbatim from fraymus-studio/src/filmmakers.js. every role is a
     // deterministic transform over the carried state; the LLM augmentation
@@ -1044,6 +1232,9 @@ export function seedComponents(): { seeded: number } {
     ["serialize.srt-to-webvtt", { schema: "factory.component/1", input: "string", output: "string", operation: "srt-to-webvtt", description: "SubRip → WebVTT — comma timecodes to periods, verbatim" }],
     ["serialize.html-escape", { schema: "factory.component/1", input: "string", output: "string", operation: "html-escape", description: "the five entities — injection never survives the portal surface" }],
     ["file.write-binary", { schema: "factory.component/1", input: "string", output: "object", operation: "write-binary", parameter: "output.bin", description: "base64 → bytes on disk — write-file's binary kin, identical confinement" }],
+    ["crypto.ed25519-verify", { schema: "factory.component/1", input: "object", output: "boolean", operation: "ed25519-verify", description: "{message, signatureHex, publicKeyHex} → boolean — the receipt economy's verification half. signing stays at the floor: keys never enter evidence" }],
+    ["serialize.timeline-export", { schema: "factory.component/1", input: "object", output: "object", operation: "timeline-export", description: "clips → OpenTimelineIO document + Final Cut Pro XML 1.10 spine — equivalence-proven byte-identical against agencyOs.js" }],
+    ["serialize.xml-escape", { schema: "factory.component/1", input: "string", output: "string", operation: "xml-escape", description: "the five entities with &apos; — xml's apostrophe form" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
   ];

@@ -386,3 +386,84 @@ test("HTML-ESCAPE VERBATIM: all five entities, ordering correct (amp first)", ()
   const out = executeComponent({ schema: "factory.component/1", input: "string", output: "string", operation: "html-escape", description: "" }, `<a href="x">&'</a>`) as string;
   assert.equal(out, "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;", "injection never survives");
 });
+
+// ——— the receipt economy's verification half ———
+
+test("ED25519-VERIFY: valid signatures pass, tampering and forgery fail — verification is arithmetic", async () => {
+  const { generateKeyPairSync, sign } = await import("node:crypto");
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const pubDer = publicKey.export({ format: "der", type: "spki" }) as Buffer;
+  const pubHex = pubDer.subarray(pubDer.length - 32).toString("hex");
+  const manifest = JSON.stringify({ schema: "FRAYMUS-PREMIERE-RELEASE/1", files: [{ key: "master", sha256: "ab" }] });
+  const sigHex = sign(null, Buffer.from(manifest, "utf8"), privateKey).toString("hex");
+  const verify = (message: string, signatureHex: string, publicKeyHex: string) =>
+    executeComponent({ schema: "factory.component/1", input: "object", output: "boolean", operation: "ed25519-verify", description: "" }, { message, signatureHex, publicKeyHex });
+
+  assert.equal(verify(manifest, sigHex, pubHex), true, "the signed manifest verifies — receipts mean something");
+  assert.equal(verify(manifest + " ", sigHex, pubHex), false, "one byte of tampering voids the receipt");
+  assert.equal(verify(manifest, "ff" + sigHex.slice(2), pubHex), false, "a forged signature is not a receipt");
+  // a different keypair's signature never verifies against this public key
+  const other = generateKeyPairSync("ed25519");
+  const otherSig = sign(null, Buffer.from(manifest, "utf8"), other.privateKey).toString("hex");
+  assert.equal(verify(manifest, otherSig, pubHex), false, "another agency's signature is not yours");
+});
+
+test("ED25519-VERIFY HONEST REFUSAL: malformed inputs are failed compiles", () => {
+  assert.throws(
+    () => executeComponent({ schema: "factory.component/1", input: "object", output: "boolean", operation: "ed25519-verify", description: "" }, { message: "x" }),
+    /never invents/,
+    "missing key material refuses — verification never guesses"
+  );
+});
+
+// ——— the timeline serializers — film leaves the factory in real formats ———
+
+const timelineExport = (input: object) => executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "timeline-export", description: "" }, input) as any;
+
+test("TIMELINE-EXPORT OTIO LAW: rational-time arithmetic is exact — frames, not floats", () => {
+  const out = timelineExport({
+    title: "T", fps: 24,
+    clips: [{ name: "C", source_url: "c.mp4", start_sec: 1.5, duration_sec: 6.5 }],
+  });
+  const clip = out.otio.tracks.children[0].children[0];
+  assert.equal(clip.OTIO_SCHEMA, "Clip.2", "the schema tags are the format's own");
+  assert.equal(clip.source_range.start_time.value, 36, "1.5s at 24fps is exactly 36 frames");
+  assert.equal(clip.source_range.duration.value, 156, "6.5s at 24fps is exactly 156 frames");
+  assert.equal(clip.source_range.duration.rate, 24);
+  assert.equal(out.otio.OTIO_SCHEMA, "Timeline.1");
+});
+
+test("TIMELINE-EXPORT FCPXML LAW: the spine offsets accumulate — the cut has one timeline arithmetic", () => {
+  const out = timelineExport({
+    title: "Offsets", fps: 24,
+    clips: [
+      { name: "One", source_url: "1.mp4", start_sec: 0, duration_sec: 4 },
+      { name: "Two", source_url: "2.mp4", start_sec: 0, duration_sec: 4 },
+    ],
+  });
+  assert.ok(out.fcpxml.includes(`offset="0/24s"`), "first clip at zero");
+  assert.ok(out.fcpxml.includes(`offset="96/24s"`), "second clip starts where the first ended — 96 frames");
+  assert.ok(out.fcpxml.includes(`duration="192/24s"`), "the sequence duration is the accumulation");
+  assert.ok(out.fcpxml.startsWith(`<?xml version="1.0" encoding="UTF-8"?>`), "the document is a real xml document");
+});
+
+test("TIMELINE-EXPORT ESCAPING LAW: xml-hostile names never corrupt the document", () => {
+  const out = timelineExport({ title: "A<B>&\"'", clips: [{ name: "x<y&z", source_url: "a.mp4", duration_sec: 2 }] });
+  assert.ok(!out.fcpxml.includes("x<y&z"), "raw hostile text never enters the document");
+  assert.ok(out.fcpxml.includes("x&lt;y&amp;z"), "escaped form carries the truth instead");
+});
+
+test("TIMELINE-EXPORT DEGENERATE LAW: empty input still emits the default timeline honestly", () => {
+  const out = timelineExport({});
+  assert.equal(out.clip_count, 1, "the original's default hero clip behavior — verbatim");
+  assert.equal(out.fps, 24);
+  assert.ok(out.total_duration_sec > 0);
+});
+
+test("XML-ESCAPES APOSTROPHE LAW: xml uses &apos; where html uses &#39; — the formats differ honestly", () => {
+  const xml = executeComponent({ schema: "factory.component/1", input: "string", output: "string", operation: "xml-escape", description: "" }, "'") as string;
+  const html = executeComponent({ schema: "factory.component/1", input: "string", output: "string", operation: "html-escape", description: "" }, "'") as string;
+  assert.equal(xml, "&apos;");
+  assert.equal(html, "&#39;");
+  assert.notEqual(xml, html, "the difference is the point — verbatim from their respective sources");
+});
