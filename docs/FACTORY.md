@@ -240,6 +240,10 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 ---
 
+## 5a. The capstone arc — what eleven live-fires taught
+
+*the full-span proof (bare metal to C-level) ran eleven times. the final run: **1 verified, 0 terminal-failed** — the first executive-planned task passing the complete chain live: planned, contracted, fit-assigned, worked by the real model, files written, checks passed, audit challenged, verified. each earlier failure taught the floor a law it now carries: context bounded by construction, terminal handbacks, the coherence law, workspace physics, no meta-work, the step budget made visible, the question budget, the worker system prompt (the root cause — a role contradiction no small model survives), infrastructure honesty, and the separation of minds. nothing in the final run failed silently, churned, or lied — the one incomplete line is a poll budget expiring while honest work was still in flight.*
+
 ## 5b. The source-extraction ledger — where each app's doctrine went
 
 *so no session re-litigates what is already harvested. status as of the capstone batch (617/617 laws).*
