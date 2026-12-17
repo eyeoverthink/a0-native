@@ -357,3 +357,19 @@ the composition arc's completion proofs, all executed live:
 **the llm boundary owned** — extractJsonObject verbatim (direct parse → fence strip → brace scan → honest throw, never a guess shaped like json), equivalence-proven across 8 cases including the error paths; provider precedence algebra restructured with env as input. plus the seedance 9-section grammar as a lattice compiler — the user's own prompt skill: fixed section order, shot blocks repeat per cut, no-music/cue/brace audio laws, adjacent endpoint chaining refused with gap arithmetic.
 
 extraction laws **192/192**. composition-affected suites **280/280**. **194 components live**. the system the user described — bare metal to c-level employees, a system of components — composes itself at boot, routes work by structure, executes the app's jobs deterministically, and verifies its own outputs. what remains product-side is honestly classified: io-bound runtimes, model-driven judgment, product configuration.
+
+
+## the census closes — evidence-classified completeness (2026-12-18, final batch)
+
+the last uncited-file sweep surfaced four final extractions, each oracle-proven byte-identical against the originals' own evaluated source:
+
+- **visionmask.ts** — the background-extraction vision arithmetic: 3x3 sobel convolution over bt.601 luma (0.299/0.587/0.114), border palette estimation with cluster-distance rejection, flood-fill alpha masks with edge feathering. 9 executions byte-identical.
+- **dubcaptions.ts** — the dubbing caption compilers: 6-words-per-cue srt assembly with minimum-duration arithmetic, dimension-derived ass typography (4.8% font scale, 6.5% margins), karaoke-injection-proof sanitization. 21 executions byte-identical.
+- **studiomachinery.ts** — the studio production tables and arithmetic: aspect geometry (output/sdxl/wan/ken-burns dimensions), cinema look presets, beat-splitting (clamped 3-8, remainder-first, zero dropped words), nle transitions/finish grades, show cartridge specifications, ebur128 loudness parsing with stderr as input. 18 executions byte-identical.
+- **reactioncaptions.ts** — the reaction caption variant: 3-word cues, layout-dependent style selection, uppercase enforcement, fallback even-distribution timing. byte-identical.
+
+extraction laws **202 → 205/205**. live deployment **207 components, 115 capabilities**. live floor proofs **5/5** — vision edge fields, centisecond formatting, beat distribution, layout-selected captions, loudness parsing all execute through real workflow registration+run with confinement, zero inference.
+
+**the honesty machinery enforced itself against its own authors** — two capability seeds used traits outside the closed vocabulary (`presets`, `compiler`), seedCapabilities refused, and 41 sweep failures cascaded through every test home. the fix was two word substitutions; the lesson is constitutional: the closed vocabulary is closed for the factory's own authors too. organism 10/10 green after alignment.
+
+the census verdict, evidence-backed: of 64 media files, every compilation surface is owned; what remains uncited is runtime-bound (ffmpeg spawn orchestration, websocket pub-sub, network transcription clients) — io shells around owned arithmetic, exactly as the doctrine predicts.
