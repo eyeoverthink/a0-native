@@ -63,3 +63,24 @@ test("cancelled is terminal — the state table refuses resurrection by anyone b
   const sc = factoryDb().prepare("SELECT state FROM tasks WHERE id = ?").get(t.id) as any;
   assert.equal(sc.state, "cancelled");
 });
+
+test("a question dies with its task — cancellation withdraws what cancellation makes moot", async () => {
+  const t = createTask({ title: "doomed with open question " + Date.now(), acceptance: "x", taskClass: "general", createdBy: "person" });
+  factoryDb().prepare("UPDATE tasks SET state = 'ready' WHERE id = ?").run(t.id);
+  claimTask(t.id, "worker-x");
+  const { askQuestion } = await import("../src/kernel/questions.ts");
+  askQuestion(t.id, "worker-x", "which way?", undefined);
+  const before = factoryDb().prepare("SELECT status FROM questions WHERE task_id = ?").get(t.id) as any;
+  assert.equal(before.status, "open", "the question opens before the death");
+  cancelTask(t.id, "person", "superseded");
+  const row = factoryDb().prepare("SELECT status, answered_at FROM questions WHERE task_id = ?").get(t.id) as any;
+  assert.equal(row.status, "withdrawn", "the question is moot — withdrawal is the honest close, never a fake answer");
+  assert.ok(row.answered_at, "the close is timestamped");
+  // a question on a LIVING task is untouched — the cascade is scoped to the death
+  const alive = createTask({ title: "living with question " + Date.now(), acceptance: "x", taskClass: "general", createdBy: "person" });
+  factoryDb().prepare("UPDATE tasks SET state = 'ready' WHERE id = ?").run(alive.id);
+  claimTask(alive.id, "worker-y");
+  askQuestion(alive.id, "worker-y", "still need to know?", undefined);
+  const aliveQ = factoryDb().prepare("SELECT status FROM questions WHERE task_id = ?").get(alive.id) as any;
+  assert.equal(aliveQ.status, "open", "a living task's question stays open");
+});

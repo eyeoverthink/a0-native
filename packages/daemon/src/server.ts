@@ -1326,6 +1326,13 @@ export function createDaemon() {
         const result = activateMission(missionActivateMatch[1], "person");
         return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
       }
+      const missionCancelMatch = url.pathname.match(/^\/factory\/missions\/([\w-]+)\/cancel$/);
+      if (missionCancelMatch && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        const { cancelMission } = await import("./kernel/executive.ts");
+        const result = cancelMission(missionCancelMatch[1], "person", String(body.reason || ""));
+        return sendJson(res, result.ok ? 200 : 409, { ok: result.ok, ...result });
+      }
       // drift: truth has a shelf life. flags never move state — only the
       // person declares truth restored, and redo forks forward.
       if (url.pathname === "/factory/drift/scan" && req.method === "POST") {

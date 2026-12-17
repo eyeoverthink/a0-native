@@ -83,7 +83,34 @@ export function activateMission(id: string, actor: string): { ok: boolean; reaso
 }
 
 
-import { promoteIfReady as _promoteIfReady } from "./factory.ts";
+// ONLY THE PERSON CANCELS — a mission's death is as sovereign as its birth.
+// cancellation cascades to work that never started: backlog and ready tasks
+// die with the plan. work in motion (working/review/needs_you) is the floor's
+// — leases and workers have live relationships the mission row does not own,
+// and honesty is naming that boundary rather than pretending a UPDATE is mercy.
+export function cancelMission(id: string, actor: string, reason = ""): { ok: boolean; reason: string } {
+  if (actor !== "person") return { ok: false, reason: "only the person cancels a mission — executives plan, they never commit, and they never discard" };
+  const mission = getMission(id);
+  if (!mission) return { ok: false, reason: "no such mission" };
+  if (mission.status !== "draft" && mission.status !== "active") return { ok: false, reason: `mission is ${mission.status} — the dead stay dead` };
+  const why = String(reason).slice(0, 500) || "cancelled by the person";
+  db().prepare("UPDATE missions SET status = 'cancelled', finished_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(id);
+  let cascaded = 0;
+  const open = db().prepare("SELECT id, state FROM tasks WHERE mission_id = ? AND state IN ('backlog','ready')").all(id) as { id: string; state: string }[];
+  for (const t of open) {
+    try {
+      _cancelTask(t.id, "person", `mission cancelled: ${why}`);
+      cascaded++;
+    } catch {
+      /* a task the state machine refuses stays honest in its own ledger — the mission still dies */
+    }
+  }
+  const inMotion = (db().prepare("SELECT COUNT(*) c FROM tasks WHERE mission_id = ? AND state IN ('working','review','needs_you')").get(id) as any).c;
+  const note = inMotion > 0 ? ` — ${inMotion} tasks in motion remain the floor's, honestly` : "";
+  return { ok: true, reason: `mission cancelled (${why}) — ${cascaded} unstarted tasks died with it${note}` };
+}
+
+import { promoteIfReady as _promoteIfReady, cancelTask as _cancelTask } from "./factory.ts";
 
 // ———————————————————————————— the executive plan ————————————————————————————
 

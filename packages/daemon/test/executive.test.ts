@@ -210,3 +210,20 @@ test("a plan incoherent even after correction REFUSES — better no mission than
   assert.match(result.reason, /secret\.txt/, "the refusal names the trap");
   assert.equal(result.taskIds.length, 0, "nothing is created");
 });
+
+test("ONLY THE PERSON CANCELS — a mission's death is as sovereign as its birth", async () => {
+  const { cancelMission } = await import("../src/kernel/executive.ts");
+  const missionId = createMission({ title: "doomed plan", goal: "g", createdBy: "exec-1" });
+  const byExec = cancelMission(missionId, "exec-1", "the planner regrets");
+  assert.equal(byExec.ok, false, "the executive cannot cancel its own plan — regret is not authority");
+  assert.match(byExec.reason, /only the person/);
+  const byPerson = cancelMission(missionId, "person", "superseded by the campaign");
+  assert.equal(byPerson.ok, true, "the person discards");
+  assert.equal(getMission(missionId).status, "cancelled");
+  assert.equal(cancelMission(missionId, "person").ok, false, "cancellation is once — the dead stay dead");
+  // a cancelled mission's tasks never flow: cancellation precedes activation or it is nothing
+  const second = createMission({ title: "cancelled before birth", goal: "g", createdBy: "exec-1" });
+  cancelMission(second, "person", "never wanted");
+  const lateActivation = activateMission(second, "person");
+  assert.equal(lateActivation.ok, false, "a cancelled mission cannot activate — the door closes both ways");
+});

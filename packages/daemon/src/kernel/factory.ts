@@ -820,6 +820,10 @@ export function releaseClaim(taskId: string, reason: string): void {
 export function cancelTask(taskId: string, actor: string, reason = ""): Task {
   const result = move(taskId, "cancel", "cancelled", actor, { reason: String(reason).slice(0, 500) });
   releaseClaim(taskId, "cancelled");
+  // a question dies with its task: anything still open is moot the moment the
+  // work dies, and moot is withdrawal — never a fake answer, never an orphan
+  // waiting on a person for work that no longer exists.
+  factoryDb().prepare("UPDATE questions SET status = 'withdrawn', answered_at = datetime('now') WHERE task_id = ? AND status = 'open'").run(taskId);
   return result;
 }
 
