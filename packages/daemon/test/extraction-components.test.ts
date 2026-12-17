@@ -1839,3 +1839,34 @@ test("vision alpha-mask — deterministic pixel arithmetic", () => {
   const badInput = executeComponent(c(), { rgba: [1, 2, 3], w: 4, h: 4 }) as any;
   assert.equal(badInput.ok, false, "undersized buffers refuse honestly");
 });
+
+
+test("dub srt — six words per cue, minimum duration, tail padding", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "dub-srt", description: "" } as any;
+  const timings = Array.from({ length: 8 }, (_, i) => ({ word: "w" + i, start: i * 0.5, end: i * 0.5 + 0.3 }));
+  const out = executeComponent(c, { timings, fallbackText: "x", durationSec: 5 }) as any;
+  assert.ok(out.ok);
+  const cues = out.srt.match(/-->/g) || [];
+  assert.equal(cues.length, 2, "8 words assemble into a 6-cue and a 2-cue");
+  assert.ok(out.srt.includes("00:00:00,000 -->"), "the first cue starts at zero");
+});
+
+test("dub srt-time — centisecond formatting with the comma decimal", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "dub-srt-time", description: "" } as any;
+  const out = executeComponent(c, { seconds: 83.5 }) as any;
+  assert.equal(out.formatted, "00:01:23,500", "srt uses the comma decimal separator");
+  const hour = executeComponent(c, { seconds: 3661.001 }) as any;
+  assert.equal(hour.formatted.slice(0, 2), "01", "hours roll over correctly");
+});
+
+test("dub ass — dimension-derived typography, braces never survive", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "dub-ass", description: "" } as any;
+  const out = executeComponent(c, {
+    timings: [{ word: "inject{hz}here", start: 0, end: 1 }],
+    width: 1920, height: 1080, durationSec: 4, fallbackText: "",
+  }) as any;
+  assert.ok(out.ok);
+  assert.ok(out.ass.includes("[V4+ Styles]"), "the ass header compiles");
+  assert.ok(!/\{hz\}/.test(out.ass), "karaoke directives can never be smuggled through word text");
+  assert.ok(out.ass.includes(String(Math.round(1080 * 0.048))), "font size derives from the smaller dimension at 4.8%");
+});

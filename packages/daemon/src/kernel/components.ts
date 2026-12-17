@@ -70,6 +70,7 @@ import { scrubSecrets, csvEscapeLaw, pkcs8Derive } from "./serializationlaws.ts"
 import { seedanceCompile, seedanceValidate } from "./seedancecomposer.ts";
 import { llmExtractJson, llmResolveProvider } from "./llmboundary.ts";
 import { visionSobel, visionPalette, visionAlphaMask } from "./visionmask.ts";
+import { dubSrt, dubAss, dubSrtTime } from "./dubcaptions.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -378,6 +379,9 @@ const OPERATIONS = new Set([
   "vision-sobel", // the 3x3 edge magnitude field
   "vision-palette", // border palette estimation
   "vision-alpha-mask",
+  "dub-srt", // srt cue assembly — 6 words per cue
+  "dub-ass", // ass captions with dimension-derived typography
+  "dub-srt-time",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1652,6 +1656,18 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = visionAlphaMask(input);
       break;
     }
+    case "dub-srt": {
+      output = dubSrt(input);
+      break;
+    }
+    case "dub-ass": {
+      output = dubAss(input);
+      break;
+    }
+    case "dub-srt-time": {
+      output = dubSrtTime(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2296,6 +2312,9 @@ export function seedComponents(): { seeded: number } {
     ["vision.sobel", { schema: "factory.component/1", input: "object", output: "object", operation: "vision-sobel", description: "the 3x3 sobel convolution over bt.601 luma — deterministic edge field" }],
     ["vision.palette", { schema: "factory.component/1", input: "object", output: "object", operation: "vision-palette", description: "border palette estimation with cluster-distance rejection" }],
     ["vision.alpha-mask", { schema: "factory.component/1", input: "object", output: "object", operation: "vision-alpha-mask", description: "flood-fill alpha mask — seed from borders, reject background, feather the edge" }],
+    ["dub.srt", { schema: "factory.component/1", input: "object", output: "object", operation: "dub-srt", description: "srt cue assembly — 6 words per cue, 0.35s minimum, tail padding" }],
+    ["dub.ass", { schema: "factory.component/1", input: "object", output: "object", operation: "dub-ass", description: "ass captions — dimension-derived typography, karaoke-safe sanitization" }],
+    ["dub.srt-time", { schema: "factory.component/1", input: "object", output: "object", operation: "dub-srt-time", description: "centisecond srt time formatting — the comma decimal standard" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
