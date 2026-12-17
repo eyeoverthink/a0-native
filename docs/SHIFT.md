@@ -122,3 +122,68 @@ highest-value crystallization target is not another component — it is the
 failure waste itself: decomposition scaffolding that makes small-model
 inference work smaller, simpler, and survivable. that is phase 3, and the
 meter just proved it is the correct target.
+
+---
+
+## the shift, witnessed — execution record 2026-12-17
+
+**phase 1 complete in one sitting.** the floor is clean (0 stale drafts —
+five pre-law missions cancelled lawfully through new machinery, because
+'cancelled' existed in the schema with no path to reach it; 0 open questions
+— a question now dies with its task, withdrawn as moot, never orphaned; 33
+verified tasks stand as the production record). the rhythm stands: six
+standing jobs in cron.json, system-op dispatch through a closed vocabulary —
+maintenance of the floor is arithmetic, never inference — live-proven when
+shift-drift-scan fired through the real heartbeat at its proof minute,
+evidence file written, zero inference. persistence machinery built and
+operator-armed: install-autostart.ps1 (whatif-verified), the launcher, the
+uninstaller — the person installs; the system never installs itself. it was
+even accidentally live-fired during verification: the probe failed to bind
+exactly as it should and witnessed its own exit in the log.
+
+**the meter read: 3,282,055 tokens, and the rent is failure.** every canonical
+product line verifies at zero tokens — the deterministic economy is literally
+free; deterministic share of verified work is 27.3% and climbing. the biggest
+single burn (486k) was a pre-cover film failure — work the cover now does
+free. the flywheel's target re-aimed: not more crystallization, but failure
+waste — which is what phase 3 attacks.
+
+**phase 3 built: contract-carried invocation shapes.** the lattice-hands
+experiment's final verdict was memory, not machinery — so retention became
+structural. invocations the work calls for ride in the prompt itself, re-read
+every inference round. three laws: name overlap required; two tokens is a
+direction, one is a coincidence; and the execution-proven law — only chain-
+leading components carry proven examples, so only substance teaches and
+commodity mechanics never inject noise. calibrated live: the viral-shorts
+task surfaces cartridge-compile with its exact proven input shape;
+'write status.txt' surfaces silence.
+
+**the experiment re-runs now** — task de52b203, same deliberately-uncovered
+class, spec strengthened per the original verdict (the grid must be non-empty,
+closing the file_exists-passes-nothing hole). verdict here when it settles.
+
+**the experiment verdict (task de52b203, lattice-hands-proof-v2): the
+composition fixed what it aimed at — and exposed the true constraint.**
+
+measured divergences from the original experiment, same task shape:
+- questions asked: **zero** (was three) — the contract now carries the answer,
+  and the question budget never even came into play
+- first action: immediate work attempt submitted in one 5-minute round
+  (was: three rounds of asking what it had already been told)
+- the floor caught the first attempt honestly: submitted without the artifact,
+  send_back with the failed check named, one lesson carried into attempt two
+
+and then the constraint measured itself: attempt two's first inference round
+ran **21+ minutes** on CPU-bound gpt-oss:20b — the enriched prompt (canon +
+lattice block + doctrine + lesson) is large, and 14GB weights on a CPU tokenize
+at human-watching-paint-dry rates. 30-minute leases cannot hold rounds of
+20+ minutes; the floor economy cannot run production inference at this latency
+no matter how correct the composition is.
+
+the honest verdict, complete: the machinery is correct, the composition is
+correct, the doctrine is correct — **and inference-driven floor work on this
+hardware is a dead end regardless**. the deterministic economy is not the
+preferred architecture. on this hardware it is the ONLY architecture. the
+factory's nine zero-token product lines are not an optimization — they are
+the whole game. inference remains for what it is actually for here: planning,
+judgment, novelty — at human timescales, never floor cadence.
