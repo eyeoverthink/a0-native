@@ -137,6 +137,10 @@ const CANONICAL_COVERS: { taskClass: string; workflow: string }[] = [
   { taskClass: "reaction-captioning", workflow: "reaction.caption-line" },
   { taskClass: "film-production", workflow: "film.production-line" },
   { taskClass: "cartridge-production", workflow: "cartridge.production-line" },
+  { taskClass: "cartoon-production", workflow: "cartoon.production-line" },
+  { taskClass: "converging-cinema", workflow: "cinema.converging-line" },
+  { taskClass: "trailer-production", workflow: "trailer.production-line" },
+  { taskClass: "music-video", workflow: "musicvideo.production-line" },
 ];
 
 export function seedCanonicalCovers(): { seeded: number } {

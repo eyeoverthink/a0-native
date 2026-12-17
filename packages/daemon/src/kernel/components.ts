@@ -2508,6 +2508,36 @@ const WORKFLOW_SEEDS: { name: string; chain: ChainStep[]; sampleInput: unknown }
     sampleInput: { cartridgeId: "neon-noir-trailer", durationSec: 30 },
   },
   {
+    // the cartoon production line — the app's flagship product: a show title
+    // becomes the complete production bible: style locks, broadcast finish,
+    // character/world/prop grammar. the compiler is oracle-proven verbatim
+    name: "cartoon.production-line",
+    chain: ["blueprint.cartoon-bible", "json.stringify", "file.write-production"],
+    sampleInput: { show_title: "Cold Storage" },
+  },
+  {
+    // the converging cinema line — the Signal montage: fifteen shots, exactly
+    // 120.0 seconds, locked screen direction, v2v continuation. the two-
+    // generation meeting architecture as a deterministic compilation
+    name: "cinema.converging-line",
+    chain: ["cinema.converging-compile", "json.stringify", "file.write-production"],
+    sampleInput: {},
+  },
+  {
+    // the trailer production line — the seedance 9-block doctrine compiled:
+    // UE5 pipeline prompts, speaker-locked dialogue, diegetic audio isolation
+    name: "trailer.production-line",
+    chain: ["cinema.trailer-compile", "json.stringify", "file.write-production"],
+    sampleInput: {},
+  },
+  {
+    // the music video line — style presets meet lyric structure: verses and
+    // choruses become the performance casting blueprint
+    name: "musicvideo.production-line",
+    chain: ["blueprint.music-video", "json.stringify", "file.write-production"],
+    sampleInput: { lyrics_text: "[Verse]\nthe city holds its breath at dawn\n[Chorus]\nwe are the signal" },
+  },
+  {
     // the oversight memory job: content screened, then the regression-gated
     // loop evaluates whether the operator table holds — memory that cannot
     // regress, chained to the membrane that feeds it
