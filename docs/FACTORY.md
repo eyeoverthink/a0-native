@@ -286,3 +286,12 @@ The mistake was building agent capabilities before the factory floor existed. Co
 8. **C-level**: only when the floor produces enough verified truth for an executive to read.
 
 Every layer lands attack-tested, with the kwant mechanisms as reference implementation and the kwant abstraction document as the contract.
+
+## the epistemic capstone (final extraction batch)
+
+**binder induction** — the measured heart of the doctrine, extracted verbatim from `@eyeoverthink/sva-gate`: skill binding learned from examples with NO MODEL AT ALL. measured in the source's own phase experiments: a 7b model asked to write parsers produced garbage on 6-7 of 7 recorded bindings, but the examples themselves already say how binding works. extracted surfaces: number-kind tagging with role context (currency/percent/plain, closed-vs-open vocabulary discrimination), single-selector induction consistent with every example, refusal learning where a block word may never occur in a positive, contested-example detection (defense against the misroute that immunizes itself — measured in the source), leave-one-out cross-validation with novelty-vs-contradiction discrimination, and compilation to a self-contained `function bind(task)` that runs, hashes and verifies like any binder. equivalence proven across 12 executions — byte-identical modulo host line-endings (CRLF-authored original vs LF lattice: serialization, not logic), behaviorally identical compiled artifacts.
+
+**the sentinel quarantine membrane** — weighted injection scoring that scans both raw and hidden-stripped text, catching injections riding zero-width carriers as hidden-unicode-evasion. secret redaction across keys/tokens/pem/jwk. the untrusted-content quarantine wrapper with fixed-point nested-tag-breakout prevention — the `</untr</untrusted>usted>` attack dies. destructive-intent goal screening. wilson lower bound + jev receipt-semantics evaluation. equivalence-proven byte-identical across 25 executions against the upstream reference itself.
+
+extraction laws now **148/148**; **131 components live** on the floor. both sentinel and induction smoke-proven through the live daemon: hidden evasion flagged through the real floor, the quarantine warning embedded when content is injection-like, and a binding spec induced through the live floor with the percent scale learned from the parameter description alone.
+
