@@ -114,3 +114,32 @@ test("rejected and disabled skills stay out of prompts", () => {
   assert.ok(!inPrompt.some((s) => s.name === "rejected-one"));
   assert.ok(!inPrompt.some((s) => s.name === "disabled-one"));
 });
+
+test("genesis plants the canonical craft — once, and never over the operator's words", async () => {
+  const { seedCanonicalSkills } = await import("../src/kernel/skills.ts");
+  const { mkdtempSync, writeFileSync, readFileSync, readdirSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const home = mkdtempSync(join(tmpdir(), "a0-skillseed-"));
+  const prev = process.env.A0_AGENT_HOME;
+  process.env.A0_AGENT_HOME = home;
+  try {
+    const first = seedCanonicalSkills();
+    assert.equal(first.seeded, 5, "a fresh home receives the whole canon");
+    assert.equal(first.skipped, 0);
+    const files = readdirSync(join(home, "skills"));
+    assert.ok(files.includes("seedance-craft.md"), "the craft ships with the factory");
+    assert.ok(files.includes("verify-before-trusting.md"), "the verification discipline ships too");
+    // idempotent: a second genesis plants nothing
+    const second = seedCanonicalSkills();
+    assert.equal(second.seeded, 0);
+    assert.equal(second.skipped, 5);
+    // the operator's edit is sacred: seeds never overwrite what exists
+    writeFileSync(join(home, "skills", "seedance-craft.md"), "# operator craft edit\n", "utf8");
+    seedCanonicalSkills();
+    assert.ok(readFileSync(join(home, "skills", "seedance-craft.md"), "utf8").includes("operator craft edit"),
+      "the operator's words survive every reseed — provenance honesty applies to knowledge exactly as to covers");
+  } finally {
+    if (prev === undefined) delete process.env.A0_AGENT_HOME; else process.env.A0_AGENT_HOME = prev;
+  }
+});

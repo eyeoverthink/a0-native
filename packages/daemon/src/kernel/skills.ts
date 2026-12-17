@@ -22,6 +22,46 @@ function db() {
   return factoryDb();
 }
 
+// genesis composition: the factory ships with its own craft knowledge or it
+// does not know its craft. canonical skills live in the repo, not in any one
+// home — a fresh deployment must boot knowing what the system knows. the law
+// mirrors the cover law: planted once, never overwriting — the operator's
+// edits are sacred the moment they exist, exactly as a cover earned in the
+// crystal economy is never overwritten by a seed.
+import { fileURLToPath } from "node:url";
+import { homedir } from "node:os";
+import { dirname, join as pathJoin } from "node:path";
+import { existsSync as fsExists, mkdirSync as fsMkdir, readdirSync as fsReaddir, readFileSync as fsRead, writeFileSync as fsWrite } from "node:fs";
+
+function agentHome(): string {
+  return process.env.A0_AGENT_HOME || pathJoin(homedir(), ".agent");
+}
+
+export function seedCanonicalSkills(): { seeded: number; skipped: number } {
+  try {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const seedsDir = pathJoin(here, "..", "..", "seeds", "skills");
+    if (!fsExists(seedsDir)) return { seeded: 0, skipped: 0 }; // a deployment without seeds is honest absence, never a crash
+    const targetDir = pathJoin(agentHome(), "skills");
+    fsMkdir(targetDir, { recursive: true });
+    let seeded = 0;
+    let skipped = 0;
+    for (const f of fsReaddir(seedsDir)) {
+      if (!f.endsWith(".md")) continue;
+      const target = pathJoin(targetDir, f);
+      if (fsExists(target)) {
+        skipped++; // the operator's word stands — seeds never overwrite
+        continue;
+      }
+      fsWrite(target, fsRead(pathJoin(seedsDir, f), "utf8"), "utf8");
+      seeded++;
+    }
+    return { seeded, skipped };
+  } catch {
+    return { seeded: 0, skipped: 0 }; // seeding failure denies the canon, never the boot
+  }
+}
+
 
 export interface Skill {
   id: string;

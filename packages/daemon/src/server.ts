@@ -1440,7 +1440,12 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
       // execution-verified recipes — the factory ships with its lines wired
       const { seedCanonicalCovers } = await import("./kernel/crystal.ts");
       const covers = seedCanonicalCovers();
-      if (caps.seeded || comps.seeded || tier.seeded || divs.seeded || wfs.seeded || covers.seeded) console.log(`  genesis: ${caps.seeded} capabilities, ${comps.seeded} components, ${tier.seeded} executives, ${divs.seeded} divisions, ${wfs.seeded} recipes, ${covers.seeded} covers planted${wfs.refused.length ? ` — REFUSED: ${wfs.refused.map((r: any) => r.name).join(",")}` : ""}`);
+      // and the craft knowledge: the factory ships knowing what it knows —
+      // canonical skills compose at genesis like the org chart, planted once
+      // from the repo, the operator's edits sacred the moment they exist
+      const { seedCanonicalSkills } = await import("./kernel/skills.ts");
+      const skl = seedCanonicalSkills();
+      if (caps.seeded || comps.seeded || tier.seeded || divs.seeded || wfs.seeded || covers.seeded || skl.seeded) console.log(`  genesis: ${caps.seeded} capabilities, ${comps.seeded} components, ${tier.seeded} executives, ${divs.seeded} divisions, ${wfs.seeded} recipes, ${covers.seeded} covers, ${skl.seeded} skills planted${wfs.refused.length ? ` — REFUSED: ${wfs.refused.map((r: any) => r.name).join(",")}` : ""}`);
     } catch {
       /* genesis failure surfaces in the routes that need it — boot continues honest */
     }
