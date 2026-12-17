@@ -29,6 +29,10 @@ import { listEntities, ensureEntitySchema, cleanEntries, type Entity } from "./e
 export { cleanEntries } from "./entities.ts";
 import { scorecard } from "./trust.ts";
 import { wilson } from "./market.ts";
+// the cycle is runtime-safe exactly as the mesh's: sleep.ts consults fit's
+// schema inside function bodies, fit consults sleep's decayed memory inside
+// scoreEntity — nothing touches the other at module scope
+import { decayedScorecard } from "./sleep.ts";
 
 function db() {
   return factoryDb();
@@ -50,7 +54,30 @@ export function ensureFitSchema(): void {
   )`);
   d.exec(`CREATE TRIGGER IF NOT EXISTS fit_corrections_no_update BEFORE UPDATE ON fit_corrections BEGIN SELECT RAISE(ABORT, 'fit_corrections is append-only — teaching evidence cannot be rewritten'); END`);
   d.exec(`CREATE TRIGGER IF NOT EXISTS fit_corrections_no_delete BEFORE DELETE ON fit_corrections BEGIN SELECT RAISE(ABORT, 'fit_corrections is append-only — teaching evidence cannot be erased'); END`);
+  // retirement is a VIEW, never a deletion: the teaching stays in the ledger
+  // forever (the triggers guarantee it), but a retired correction stops
+  // governing. memory decays in the read — the dream's first law applied
+  // to the person's own teachings, with the person the only retiring hand
+  d.exec(`CREATE TABLE IF NOT EXISTS fit_correction_retirements (
+    correction_id INTEGER PRIMARY KEY,
+    retired_by TEXT NOT NULL,
+    reason TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`);
   migrated = true;
+}
+
+// the person retires a teaching — the record of it never dies, its grip
+// on assignment does. reversal is re-correction, not unretirement
+export function retireCorrection(correctionId: number, actor: string, reason = ""): { ok: boolean; reason: string } {
+  ensureFitSchema();
+  if (actor !== "person") return { ok: false, reason: "only the person retires teachings — a teaching that could retire itself would be noise wearing the person's voice" };
+  const d = db();
+  const exists = d.prepare("SELECT id FROM fit_corrections WHERE id = ?").get(correctionId) as any;
+  if (!exists) return { ok: false, reason: `no correction ${correctionId}` };
+  if (d.prepare("SELECT 1 FROM fit_correction_retirements WHERE correction_id = ?").get(correctionId)) return { ok: false, reason: "already retired — retirement, like decision, is once" };
+  d.prepare("INSERT INTO fit_correction_retirements (correction_id, retired_by, reason, created_at) VALUES (?,?,?, datetime('now'))").run(correctionId, actor, reason);
+  return { ok: true, reason: `correction ${correctionId} retired — the teaching remains in the ledger, its governance ends` };
 }
 
 // weak words never carry a pick alone — kwant's doctrine: a role hint like
@@ -119,16 +146,20 @@ export function scoreEntity(taskText: string, taskClass: string, entity: Entity 
     reasons.push(`task word '${nameHits[0]}' in the entity's name`);
   }
   // measured performance: the Wilson lower bound in this class, scaled —
-  // truth with error bars, never raw counts. no history: nothing added,
-  // and the absence is honest in the reasons only by its silence
-  const sc = scorecard(entity.name, taskClass);
-  const settled = sc.verified + sc.failed;
-  if (settled >= 2) {
-    const interval = wilson(sc.verified, settled);
+  // truth with error bars, never raw counts. DECAYED truth: predictive memory
+  // fades with age because recency is the honest predictor — a season-old
+  // failure is history, not prophecy; a season-old success is the same.
+  // identity never decays (what the entity has verifiably done is what it IS,
+  // trained into the morphological channel undecayed); prediction does.
+  // same-day work weighs ≈1 — the present is undecayed truth, exactly
+  const mem = decayedScorecard(entity.name, taskClass);
+  if (mem.settledWeighted >= 2) {
+    const interval = wilson(mem.verifiedWeighted, mem.settledWeighted);
     if (interval) {
       const contribution = Math.round(interval[0] * 100) / 100 * 0.4;
       fit += contribution;
-      reasons.push(`measured ${sc.verified}/${settled} verified in '${taskClass}' (Wilson-lo ${interval[0].toFixed(2)})`);
+      const freshnessNote = mem.freshness !== null && mem.freshness < 0.8 ? `, memory ${Math.round(mem.freshness * 100)}% fresh` : "";
+      reasons.push(`measured ${mem.verifiedWeighted}/${mem.settledWeighted} decay-weighted verified in '${taskClass}' (Wilson-lo ${interval[0].toFixed(2)}${freshnessNote})`);
     }
   }
   return { entity: entity.name, fit: Math.min(1, Math.round(fit * 100) / 100), reasons, vetoed: false };
@@ -153,7 +184,10 @@ export function assignByFit(taskText: string, taskClass: string, opts: { exclude
   // learned corrections speak first — the person's own teaching outranks
   // inference from declared nature. share ≥2 words and 60% of the shorter
   const taskWords = words(taskText);
-  const corrections = db().prepare("SELECT * FROM fit_corrections ORDER BY created_at DESC LIMIT 200").all() as any[];
+  // retired teachings do not govern — they remain in the ledger (the triggers
+  // guarantee it) but their grip on assignment ended when the person spoke.
+  // memory decay in the read, never in the ledger: the dream's first law
+  const corrections = db().prepare("SELECT c.* FROM fit_corrections c LEFT JOIN fit_correction_retirements r ON r.correction_id = c.id WHERE r.correction_id IS NULL ORDER BY c.created_at DESC LIMIT 200").all() as any[];
   for (const correction of corrections) {
     const corrWords = words(correction.task_text);
     if (!corrWords.length) continue;
@@ -313,15 +347,23 @@ let protoCache: { key: string; protos: any } | null = null;
 function entityPrototypes(): any {
   ensureFitSchema(); // the corrections table must exist before it is read — ordering is law, here as everywhere
   const entities = listEntities() as any[];
-  const corrCount = (db().prepare("SELECT COUNT(*) AS n FROM fit_corrections").get() as any).n;
-  // the key must carry everything that trains: covers, corrections, AND the
-  // count of verified work — a prototype that ignores fresh proof is a
-  // nature that cannot grow, and growing nature is the whole point
+  // GOVERNING corrections, not all corrections: a retired teaching must fade
+  // from EVERY memory that carries it — the exact channel AND the morphological
+  // one. earned attacking the dream laws: the retirement filtered the exact
+  // read but the hypervector still dreamed the old teaching, and assignment
+  // leaked through morphology. memory that cannot decay in all its reads
+  // never forgets — the user's dREAM doctrine, biting in production shape
+  const corrCount = (db().prepare("SELECT COUNT(*) AS n FROM fit_corrections c LEFT JOIN fit_correction_retirements r ON r.correction_id = c.id WHERE r.correction_id IS NULL").get() as any).n;
+  // the key must carry everything that trains: covers, GOVERNING corrections,
+  // AND the count of verified work — a prototype that ignores fresh proof is
+  // a nature that cannot grow, and growing nature is the whole point. the
+  // governing count moves on retirement exactly as it must: the cache
+  // invalidates, the morphology forgets
   const verifiedCount = (db().prepare("SELECT COUNT(*) AS n FROM tasks WHERE state = 'verified'").get() as any).n;
   const key = entities.map((e) => `${e.name}:${(e.covers || []).join(",")}`).join("|") + `#${corrCount}#${verifiedCount}`;
   if (protoCache?.key === key) return protoCache.protos;
   const examples: Record<string, string[]> = {};
-  const corrections = db().prepare("SELECT entity_name, task_text FROM fit_corrections ORDER BY created_at DESC LIMIT 300").all() as any[];
+  const corrections = db().prepare("SELECT c.entity_name, c.task_text FROM fit_corrections c LEFT JOIN fit_correction_retirements r ON r.correction_id = c.id WHERE r.correction_id IS NULL ORDER BY c.created_at DESC LIMIT 300").all() as any[];
   for (const entity of entities) {
     const coverExamples = (entity.covers || []).map((c: string) => `${c} ${c}s ${c}ing`); // morphology seeded deliberately — plural and gerund shapes of the declared nature
     const lessons = corrections.filter((c) => c.entity_name === entity.name).map((c) => c.task_text);

@@ -479,6 +479,27 @@ export function createDaemon() {
         const { listCrystalProposals } = await import("./kernel/crystal.ts");
         return sendJson(res, 200, { ok: true, proposals: listCrystalProposals("pending") });
       }
+      // the dream surface — the consolidation cycle is the person's to invoke
+      // and the floor's to run when quiet. reports, proposals, decisions:
+      // everything the dream does is observable, and everything it proposes
+      // is the person's to decide
+      if (url.pathname === "/factory/dream" && req.method === "GET") {
+        const { listDreams, listDreamProposals, floorIsQuiet } = await import("./kernel/sleep.ts");
+        return sendJson(res, 200, { ok: true, dreams: listDreams(10), proposals: listDreamProposals("pending"), floor: floorIsQuiet() });
+      }
+      if (url.pathname === "/factory/dream" && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { dreamCycle } = await import("./kernel/sleep.ts");
+        const report = dreamCycle({ force: body.force === true });
+        return sendJson(res, 200, { ok: true, ...report });
+      }
+      const dreamProposalMatch = url.pathname.match(/^\/factory\/dream\/proposals\/([\w-]+)\/(approve|refuse)$/);
+      if (dreamProposalMatch && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { decideDreamProposal } = await import("./kernel/sleep.ts");
+        const result = decideDreamProposal(dreamProposalMatch[1], dreamProposalMatch[2] as any, body.reason ? String(body.reason) : "");
+        return sendJson(res, result.ok ? 200 : 409, result);
+      }
       if (url.pathname === "/factory/crystal/propose" && req.method === "POST") {
         // the drafting pass — person-triggered or heartbeat-driven; either
         // way the model only ever PROPOSES. utility model, single-shot,
@@ -1380,6 +1401,27 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
         for (const e of errors) console.log(`  cron: ${e.job} errored honestly: ${e.error}`);
       }).catch(() => {});
     }, 30_000);
+    // the dream heartbeat: when the floor goes quiet, the factory sleeps and
+    // consolidates — permanence, rent, the organizational mirror. everything
+    // the dream produces is a non-destructive proposal, so auto-dreaming is
+    // safe by construction: the person decides everything the dream notices.
+    // slow cadence with its own cooldown — consolidation is deep work, not
+    // a tick, and a dream an hour is dreaming enough
+    let lastDreamAt = 0;
+    setInterval(async () => {
+      try {
+        if (Date.now() - lastDreamAt < 45 * 60_000) return; // one dream per 45 minutes at most — sleep is a cycle, not a loop
+        const { floorIsQuiet, dreamCycle } = await import("./kernel/sleep.ts");
+        if (!floorIsQuiet().quiet) return; // waking life is not dream time
+        const report = dreamCycle();
+        if (report.id) {
+          lastDreamAt = Date.now();
+          console.log(`  dream: the factory slept — ${report.proposals} proposals, permanence wired, the record in /factory/dream`);
+        }
+      } catch {
+        /* the dream never crashes waking life */
+      }
+    }, 5 * 60_000);
     const jobs = cronJobs();
     if (jobs.length) console.log(`  cron: ${jobs.filter((j) => j.enabled).length} enabled jobs watching`);
   });
