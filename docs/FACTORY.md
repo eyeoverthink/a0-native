@@ -295,3 +295,33 @@ Every layer lands attack-tested, with the kwant mechanisms as reference implemen
 
 extraction laws now **148/148**; **131 components live** on the floor. both sentinel and induction smoke-proven through the live daemon: hidden evasion flagged through the real floor, the quarantine warning embedded when content is injection-like, and a binding spec induced through the live floor with the percent scale learned from the parameter description alone.
 
+
+## the organizational layer — bare metal to c-level (2026-12-18 extraction arc)
+
+the user's correction was justified and correct: an entire organizational layer — `server/team` and `server/chain` — had never been surveyed, plus the skills layer the directive explicitly named. the arc, all equivalence-proven unless noted:
+
+**the cron algebra** (`kernel/cronengine.ts`) — five-field parsing with lists/ranges/steps, sunday 7→0 normalization, iana timezone matching through Intl, human descriptions, and the subtle day-of-month/day-of-week OR-semantics law. 42 executions byte-identical including the OR cases.
+
+**the oversight engine** (`kernel/reviewengine.ts`) — deterministic policy decisions with db/filesystem restructured as inputs. the doctrines exact: irreversible tools gate even when auto-review is off; untrusted fetch urls gated against indirect prompt-injection exfiltration; ask_first overrides allow_auto; newer ask rules supersede older explicit allows; url allow rules must be exact canonical urls, never lossy action-summary prefixes. 8 executions through a mock-db harness.
+
+**the orchestrator cores** (`kernel/orchestratorcore.ts`) — the trailing ```question json protocol, authorized url extraction/canonicalization, tool labels, the 16 team tool schemas. 14 executions. the large runtime orchestrator stays runtime-side (model/db/network-bound by honest classification).
+
+**the chain machinery** (`kernel/chainmachinery.ts`) — jev consensus (fail-closed empty panel, reject veto, revise/dispute weighting), the never-drop ledger lock (warnings cannot be overwritten or downgraded; content and provenance merge), keyword overlap scoring. 17 executions.
+
+**the reverse-engineering brain** (`kernel/reaengine.ts`) — pure-buffer artifact analysis: format detection byte-identical, pe/elf/wasm/zip/asar parsers, shannon entropy arithmetic cross-validated, printable-string extraction with secret redaction inside the extraction itself. embedded clocks stripped per doctrine. 12 executions.
+
+**the workspace path law** (`kernel/workspacelaw.ts`) — 12/12 traversal attack vectors refused: drive-letter absolutes, ntfs ads colons, reserved windows device names, trailing dots/spaces, control characters. vault key canonicalization.
+
+**the gauntlet arithmetic** (`kernel/gauntletarithmetic.ts`) — cross-language equivalence against the python original: sha256-seeded challenge generation, arithmetic ground truth, anti-bluffer detection/penalty, the consensus threshold, consciousness scoring. byte-identical across languages.
+
+**the phi/dream arithmetic** (`kernel/phiharmonic.ts`) — spec-derived (no authoritative implementation exists; honesty noted): phi tier powers, observer synergy, the 0.618034 trust gate, nrem decay/prune, rem replay constants, hypervector pathway fusion thresholds. the hdc machinery deliberately not duplicated — the lattice already wires the user's own @eyeoverthink/hdc-gate.
+
+**the production feel layer** (`kernel/productionpresets.ts`) — ten craft tables as lookup arithmetic: the anti-plastic finish filters verbatim (35mm kodak halation grain, broadcast softness, vice sunset hdr, neo-noir anamorphic), style dna presets, empire campaigns, loudness/ducking profiles, twin styles, reframe modes, switcher layouts/cues, distribution platforms. plus the deterministic half of style synthesis — composition without invented ids or clocks.
+
+**the forge compilers** (`kernel/forgecompilers.ts`) — the 6-shot media blueprint (cold open → lockup, sound cues, never-drop continuity warnings traveling with every compile) and the contract-first code packs in python/typescript/javascript — idempotency armor and replay protection compiled into every artifact. structural laws verified against the original source's own constants.
+
+**the regression-gated self-repair loop** (`kernel/thinkloop.ts`) — compile+run baseline, propose rewrite, replay EVERY prior verified goal, commit only at zero regression. saboteur candidates roll back — the law test verifies the regression detection itself, not just the outcome. memory that cannot regress is memory that can be trusted. invented random operator ids made deterministic per doctrine.
+
+**the chain engine's deterministic brain** (`kernel/chainengine.ts`) — slot resolution algebra byte-identical across 30 executions (domain-exact beats core beats any; override wins all; empty slots still yield a working fallback panel — the chain never stalls), the jev fallback reviewer trio, and the fallback stage compiler: rigorous architect/algorithm/critic/integrator output with no model at all, never-drop warnings compiled in by construction.
+
+extraction laws now **184/184**. **187 components live** on the floor. live smoke proofs through the real workflow floor: preset lookups, forge blueprints, the regression gate, slot resolution, and the critic compiler all execute through registration+run with zero inference. what remains product-side is honestly classified: io-bound runtimes, model-driven stages, product policy — the deterministic cores are owned.
