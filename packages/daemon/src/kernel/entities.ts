@@ -161,6 +161,62 @@ export function listEntities(role?: string): Entity[] {
   return rows.map((row) => ({ id: row.id, name: row.name, role: row.role, roster: JSON.parse(row.roster), profile: row.profile, model: row.model, folder: row.folder, covers: JSON.parse(row.covers || "[]"), avoids: JSON.parse(row.avoids || "[]"), createdBy: row.created_by })) as Entity[];
 }
 
+// recomposition: the company is a LIVING composition. the person re-forms
+// entities as measurement teaches — a stronger model, a sharper roster,
+// covers that match the measured nature. the laws:
+//   person-only, always — the workforce never re-forms itself
+//   every change is witnessed in entity_events with before AND after —
+//     org history is append-only, so a recomposition can always be audited
+//     back to what the entity was when it did the work being measured
+//   roster changes re-run the phantom law — composition never lies, and
+//     re-composition is composition
+//   fields not named in the patch stay as they are — mutation is surgical,
+//     never a rewrite
+export function recomposeEntity(
+  idOrName: string,
+  patch: { roster?: string[]; model?: string | null; profile?: string | null; folder?: string | null; covers?: string[]; avoids?: string[] },
+  actor: string,
+): { ok: boolean; reason: string; entity?: Entity } {
+  ensureEntitySchema();
+  if (actor !== "person") return { ok: false, reason: "only the person recomposes — the workforce never re-forms itself" };
+  const entity = getEntity(idOrName);
+  if (!entity) return { ok: false, reason: `no such entity: ${idOrName}` };
+  if (patch.roster) {
+    for (const capId of patch.roster) {
+      const cap = getCapability(capId);
+      if (!cap) return { ok: false, reason: `roster entry '${capId}' does not exist — composition never lies, and re-composition is composition` };
+      if (cap.status !== "available") return { ok: false, reason: `roster entry '${capId}' is planned, not available — planned is absence, honestly` };
+    }
+  }
+  const before = { roster: entity.roster, model: entity.model, profile: entity.profile, folder: entity.folder, covers: entity.covers, avoids: entity.avoids };
+  const after = {
+    roster: patch.roster ? [...new Set(patch.roster.map(String))] : entity.roster,
+    model: patch.model !== undefined ? patch.model : entity.model,
+    profile: patch.profile !== undefined ? patch.profile : entity.profile,
+    folder: patch.folder !== undefined ? patch.folder : entity.folder,
+    covers: patch.covers ? cleanEntries(patch.covers) : entity.covers,
+    avoids: patch.avoids ? cleanEntries(patch.avoids) : entity.avoids,
+  };
+  const changed = Object.keys(after).filter((k) => JSON.stringify((after as any)[k]) !== JSON.stringify((before as any)[k]));
+  if (!changed.length) return { ok: true, reason: "nothing changed — the composition already says exactly that", entity };
+  db().prepare("UPDATE entities SET roster = ?, model = ?, profile = ?, folder = ?, covers = ?, avoids = ? WHERE id = ?").run(
+    JSON.stringify(after.roster),
+    after.model,
+    after.profile,
+    after.folder,
+    JSON.stringify(after.covers),
+    JSON.stringify(after.avoids),
+    entity.id,
+  );
+  db().prepare("INSERT INTO entity_events (entity_id, kind, detail, actor, created_at) VALUES (?,?,?,?, datetime('now'))").run(
+    entity.id,
+    "recomposed",
+    JSON.stringify({ changed, before: Object.fromEntries(changed.map((k) => [k, (before as any)[k]])), after: Object.fromEntries(changed.map((k) => [k, (after as any)[k]])) }),
+    actor,
+  );
+  return { ok: true, reason: `recomposed: ${changed.join(", ")} — witnessed in org history`, entity: getEntity(entity.id)! };
+}
+
 // retirement is honest: the entity stops existing for new work but the
 // record — and everything it verified — is history, never erased
 export function retireEntity(idOrName: string, actor: string): boolean {

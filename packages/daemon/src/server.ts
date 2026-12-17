@@ -389,6 +389,20 @@ export function createDaemon() {
           return sendJson(res, 409, { ok: false, error: String(e.message || e) });
         }
       }
+      const recomposeMatch = url.pathname.match(/^\/factory\/entities\/([\w.-]+)\/recompose$/);
+      if (recomposeMatch && req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const { recomposeEntity } = await import("./kernel/entities.ts");
+        const patch: any = {};
+        if (Array.isArray(body.roster)) patch.roster = body.roster.map(String);
+        if (body.model !== undefined) patch.model = body.model === null ? null : String(body.model);
+        if (body.profile !== undefined) patch.profile = body.profile === null ? null : String(body.profile);
+        if (body.folder !== undefined) patch.folder = body.folder === null ? null : String(body.folder);
+        if (Array.isArray(body.covers)) patch.covers = body.covers.map(String);
+        if (Array.isArray(body.avoids)) patch.avoids = body.avoids.map(String);
+        const result = recomposeEntity(recomposeMatch[1], patch, "person");
+        return sendJson(res, result.ok ? 200 : 409, result);
+      }
       const retireMatch = url.pathname.match(/^\/factory\/entities\/([\w.-]+)\/retire$/);
       if (retireMatch && req.method === "POST") {
         const { retireEntity } = await import("./kernel/entities.ts");
