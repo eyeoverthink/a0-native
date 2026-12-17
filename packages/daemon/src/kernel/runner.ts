@@ -112,7 +112,17 @@ export async function runnerTick(
         .prepare("SELECT DISTINCT agent_id FROM agent_claims WHERE released_at IS NULL AND expires_at > datetime('now')")
         .all() as any[];
       const busyNames = busy.map((c) => c.agent_id);
-      const allExcluded = [...new Set([...exclusions, ...busyNames])];
+      // THE SEPARATION OF MINDS, structural: a mind that authored this task's
+      // checks can never work it — verification would have no independence,
+      // and the work could never settle. earned live: the FIRMX-02 executive
+      // planned a mission and fit assigned the work straight back to it;
+      // every check passed and nothing could verify, correctly. the law at
+      // verification time is necessary but late — the assignment layer is
+      // where the separation belongs
+      const checkAuthors = (factoryDb().prepare("SELECT DISTINCT requested_by FROM outcome_checks WHERE task_id = ?").all(task.id) as any[])
+        .map((r) => r.requested_by)
+        .filter((a) => a && a !== "person" && a !== "kwant");
+      const allExcluded = [...new Set([...exclusions, ...busyNames, ...checkAuthors])];
       const text = `${task.title} ${task.acceptance || ""}`;
       const cls = task.task_class || "general";
       const assignment = assignByFit(text, cls, { exclude: allExcluded });
@@ -128,12 +138,14 @@ export async function runnerTick(
         // in wrong hands is worse than lane-shaped work delayed. when NO
         // hands fit at all, the default pool is the honest fallback, exactly
         // as before — nothing lane-shaped exists to wait for
-        const ideal = busyNames.length ? assignByFit(text, cls, { exclude: exclusions }) : { entity: null };
+        const ideal = busyNames.length ? assignByFit(text, cls, { exclude: [...exclusions, ...checkAuthors] }) : { entity: null };
         if (ideal.entity && busyNames.includes(ideal.entity)) {
           skipped++;
           reasons.push(`${task.id.slice(0, 8)}: waiting for free hands — ${ideal.entity} fits but is occupied`);
           continue;
         }
+        // the runner default pool authored no checks — it verifies nothing
+        // about itself, so the separation law has no objection here
         workerId = "runner";
       }
     }

@@ -145,3 +145,26 @@ function claimThenAsk(taskId: string): void {
   claimTask(taskId, "asking-worker");
   askQuestion(taskId, "asking-worker", "which format should the output be?");
 }
+
+test("THE SEPARATION OF MINDS — a check's author is never assigned its work", async () => {
+  // earned live: the FIRMX-02 executive planned the mission and fit handed
+  // the work straight back to it — every check passed, nothing could verify.
+  // the assignment layer is where the separation belongs
+  const { composeEntity } = await import("../src/kernel/entities.ts");
+  const { seedCapabilities } = await import("../src/kernel/capabilities.ts");
+  const { addCheck } = await import("../src/kernel/factory.ts");
+  seedCapabilities();
+  const tag = `sep-${Date.now().toString(36)}`;
+  composeEntity({ name: `${tag}-author`, role: "worker", roster: ["cap.cite"], covers: ["sepwork"], createdBy: "person" });
+  composeEntity({ name: `${tag}-other`, role: "worker", roster: ["cap.cite"], covers: ["sepwork"], createdBy: "person" });
+  // a task in the lane both cover — fit would choose between them
+  const { id, ws } = readyTask("sepwork the lane");
+  // the FIRST entity authored the check (as its executive capacity)
+  addCheck(id, { kind: "file_exists", spec: { path: "out.txt" }, requestedBy: `${tag}-author` });
+  const events: string[] = [];
+  const result = await runnerTick(honestExecutor(), () => ws);
+  assert.equal(result.picked, 1, "the work is picked");
+  const t = (await import("../src/kernel/factory.ts")).getTask(id)!;
+  assert.notEqual(t.owner, `${tag}-author`, "the author NEVER takes its own check's work — structurally");
+  assert.ok(t.owner === `${tag}-other` || t.owner === "runner", `independent hands took it: ${t.owner}`);
+});
