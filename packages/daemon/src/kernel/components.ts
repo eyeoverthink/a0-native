@@ -25,7 +25,7 @@ import { createHash, createPublicKey, verify as cryptoVerify } from "node:crypto
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, normalize, dirname } from "node:path";
 import { factoryDb } from "./factory.ts";
-import { compileConvergingCinema } from "./cinema.ts";
+import { compileConvergingCinema, compileTrailerSequence } from "./cinema.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
 
@@ -47,6 +47,10 @@ const OPERATIONS = new Set([
   "number-multiply",
   "number-divide",
   "boolean-not",
+  "object-pluck", // input object + parameter field → the field's value. the
+  // socket adapter of the type system: rich documents feed consumers of one
+  // field. without it, only accumulation-shaped chains compose — which is
+  // exactly the gap the cinema script -> document composition exposes
   "json-stringify",
   "json-parse",
   "template",
@@ -125,6 +129,12 @@ const OPERATIONS = new Set([
   // how transcription errors are born ———
   "cinema-compile", // {title, actors, worlds, style, aspect} → the full
   // 15-shot 120-second cinema script, prompts and checklist included
+  // ——— the seedance 9-block trailer compiler, trailerArchitect.js — the
+  // deterministic implementation of the seedance-2-5-prompter skill. UE5
+  // pipeline prompts, soundtrack presets, the nine-section generation
+  // prompt with speaker-locked dialogue and diegetic audio ———
+  "trailer-compile", // {title, bpm, prop, location, chars, shots} → the
+  // full 9-block seedance sequence package
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -262,6 +272,14 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
     case "json-parse":
       output = JSON.parse(String(input));
       break;
+    case "object-pluck": {
+      if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("object-pluck: input must be an object — there is nothing to pluck from " + typeOf(input));
+      const field = String(spec.parameter ?? "");
+      if (!field) throw Error("object-pluck: the parameter names the field — plucking nothing is not a transform");
+      output = (input as Record<string, unknown>)[field];
+      if (output === undefined) throw Error("object-pluck: field '" + field + "' absent — plucking a missing field invents data");
+      break;
+    }
     case "template":
       // parameter is a template string; {value} interpolates the input.
       // deliberately inexpressive — no logic, no nesting, no eval
@@ -763,6 +781,10 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = compileConvergingCinema(input);
       break;
     }
+    case "trailer-compile": {
+      output = compileTrailerSequence(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1249,8 +1271,10 @@ export function seedComponents(): { seeded: number } {
     ["serialize.timeline-export", { schema: "factory.component/1", input: "object", output: "object", operation: "timeline-export", description: "clips → OpenTimelineIO document + Final Cut Pro XML 1.10 spine — equivalence-proven byte-identical against agencyOs.js" }],
     ["serialize.xml-escape", { schema: "factory.component/1", input: "string", output: "string", operation: "xml-escape", description: "the five entities with &apos; — xml's apostrophe form" }],
     ["cinema.converging-compile", { schema: "factory.component/1", input: "object", output: "object", operation: "cinema-compile", description: "the Signal montage architecture — 15 shots, 120.0 seconds exact, locked screen direction, v2v continuation. verbatim mechanical extraction from cinemaSequencer.js" }],
+    ["cinema.trailer-compile", { schema: "factory.component/1", input: "object", output: "object", operation: "trailer-compile", description: "the seedance 9-block sequence compiler — UE5 pipeline prompts, speaker-locked dialogue, diegetic audio doctrine. verbatim mechanical extraction from trailerArchitect.js" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
+    ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
   ];
   let count = 0;
   for (const [name, manifest] of seeds) {

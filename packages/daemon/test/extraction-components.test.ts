@@ -527,3 +527,47 @@ test("CINEMA CUSTOM-BEATS LAW: the generic path uses the supplied worlds, verbat
   assert.ok(out.markdown_script.includes("an archive"), "the custom world enters the document");
   assert.equal(out.total_duration_sec, 120, "custom casts still converge in exactly two minutes");
 });
+
+// ——— the seedance 9-block trailer compiler — the skill's deterministic implementation ———
+
+const trailerCompile = (input: object) => executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "trailer-compile", description: "" }, input) as any;
+
+test("TRAILER NINE-BLOCK LAW: every required section of the seedance doctrine present, in order", () => {
+  const out = trailerCompile({});
+  const prompt = out.prompts.eight_block_sequence;
+  const blocks = ["[GOAL]", "[REFERENCES]", "[CONTINUITY]", "[SHOT 1", "[VISUAL STYLE]", "[CAMERA AND PERFORMANCE]", "[AUDIO]", "[EXCLUSIONS]", "[MAINTAIN CONSISTENCY]"];
+  let cursor = -1;
+  for (const block of blocks) {
+    const at = prompt.indexOf(block);
+    assert.ok(at > cursor, `${block} present and after the previous — the section order is the doctrine`);
+    cursor = at;
+  }
+});
+
+test("TRAILER VOICE-LOCK LAW: the anti-voice-swap doctrine binds both characters by name", () => {
+  const out = trailerCompile({ char_a_name: "Rhea", char_b_name: "Dom" });
+  const lock = out.prompts.eight_block_sequence;
+  assert.ok(lock.includes("Rhea never takes Dom's voice"), "the lock names the prohibition verbatim");
+  assert.ok(lock.includes("Dom never takes Rhea's voice"), "both directions of the swap prohibited");
+});
+
+test("TRAILER NO-MUSIC LAW: scene audio is diegetic-only — the skill's audio isolation doctrine", () => {
+  const out = trailerCompile({});
+  assert.ok(out.prompts.eight_block_sequence.includes("No music at all inside scene generation"), "music never enters scene audio");
+  assert.equal(out.generation_settings.draft_video.audio, "ON (diegetic + dialogue, NO music)", "the generation setting carries the same law");
+});
+
+test("TRAILER BPM LAW: the soundtrack tempo clamps to the danceable band — verbatim bounds", () => {
+  assert.equal(trailerCompile({ bpm: 999 }).bpm, 160, "the ceiling binds");
+  assert.equal(trailerCompile({ bpm: 10 }).bpm, 70, "the floor binds");
+  assert.equal(trailerCompile({ bpm: 120 }).bpm, 120, "inside passes through");
+});
+
+test("TRAILER DIALOGUE LAW: generic speakers bind to the named cast in the audio lines", () => {
+  const out = trailerCompile({
+    char_a_name: "Rhea",
+    shots: [{ shot_num: 1, t_start: 0, t_end: 5, title: "T", framing: "f", action: "a", end_state: "e", cut_type: "hard", dialogue: "Hero A warns Partner B" }],
+  });
+  assert.ok(out.prompts.eight_block_sequence.includes("Rhea warns Bruiser"), "both speakers bind — Hero A to the named cast, Partner B to the default — attribution is arithmetic");
+  assert.ok(!out.prompts.eight_block_sequence.includes("Hero A warns"), "no generic speaker name survives");
+});

@@ -497,3 +497,328 @@ export function compileConvergingCinema(opts: unknown): unknown {
   return compileConvergingCinemaScriptCore(input);
 }
 export { SIGNAL_DEFAULT_TEMPLATE };
+
+
+// ————————————————————————————————————————————————————————————————
+// the seedance 9-block trailer compiler, extracted VERBATIM from
+// fraymus-logic-agent/server/media/trailerArchitect.js — the deterministic
+// implementation of the seedance-2-5-prompter skill. the ffmpeg render
+// passes stay product-side; the compilation is pure. presets and default
+// shots are the data the compilation assembles from.
+// ————————————————————————————————————————————————————————————————
+
+const TRAILER_SOUNDTRACK_PRESETS = [
+  {
+    id: "vice-synthwave-110",
+    name: "Vice Coast 80s Synthwave Teaser (110 BPM)",
+    bpm: 110,
+    band_lesson: "first",
+    accent_hex: "#f43f5e",
+    secondary_hex: "#22d3ee",
+    suno_style_prompt:
+      "80s retro psychedelic synthwave, Miami neon night, dreamy male falsetto vocals with tape echo, robotic vocoder voice answering, talkbox accents, chorus and phaser drenched electric guitars upfront, fuzzy overdriven guitar riffs, LinnDrum machine, huge gated reverb snare, DX7 bell keys, lush Juno and Prophet synth pads, sequenced retro arpeggios, slap-style analog bass, sidechain pumping, reverb-soaked saxophone accents, 1985 analog VHS warmth, cinematic crime teaser, 110 BPM",
+    suno_lyrics: [
+      "[Intro: Analog Juno Pad Swell, Sequenced Arp, Distant Ocean Surf]",
+      "[Verse]",
+      "(Dreamy falsetto, tape echo)",
+      "Palm trees burning in the pastel glow,",
+      "Static on the dashboard radio...",
+      "(Vocoder answer) — Coast is clear tonight...",
+      "[Build: LinnDrum Toms & Chorus Guitar Swell]",
+      "Chrome reflections on the hillside bend,",
+      "One last run before the summer ends.",
+      "[Riser: Filtered Synth Sweep & Distant Siren]",
+      "[Silence: 1-Bar Dead Stop — Phone Buzz]",
+      "[Drop: Huge Gated Snare & Slap Bass Kick-In]",
+      "[Chorus]",
+      "Drive into the vice horizon!",
+      "(Vocoder) — Never looking back again!",
+      "Neon shadows on the causeway line,",
+      "Every signal flashing red at nine!",
+      "[Break: Reverb-Soaked Saxophone & Talkbox Fill]",
+      "[Guitar Solo: Fuzzy Overdriven Phaser Lead]",
+      "[Final Chorus: Full Band + DX7 Bells]",
+      "Drive into the vice horizon!",
+      "[Final Hit: Massive Sub-Bass Slam & Gated Snare Cut]",
+      "[Outro: Tape Echo Decay to Black]",
+    ].join("\n"),
+    music_structure: ["[Intro: Synth Pulse]", "[Build: Palm Horizon]", "[Riser: Siren Tension]", "[Silence: Phone Ring]", "[Drop: Engine Roar]", "[Final Hit: Title Card]"],
+    default_title: "VICE HORIZON VI — Official Fan Teaser",
+    default_prop: "Matte-Stainless Angular Cybertruck Pickup",
+    default_location_text:
+      "Sun-drenched Miami hillside villa driveway at golden hour, stucco archways, swaying royal palms, infinity pool glimpse, low eye-level 1.2m camera at 5.5m distance, UE5 Lumen global illumination and ray-traced reflections.",
+  },
+  {
+    id: "cyber-heist-118",
+    name: "Neo-Tokyo Sovereign Heist (118 BPM)",
+    bpm: 118,
+    band_lesson: "on-top",
+    accent_hex: "#a855f7",
+    secondary_hex: "#38bdf8",
+    suno_style_prompt:
+      "Driving dark cyberpunk industrial synth, punchy electronic percussion, analog bass arpeggio, metallic riser swells, sub-bass trailer hits, crisp high-tension sci-fi heist energy, 118 BPM",
+    suno_lyrics: [
+      "[Intro: Rain Static & Sub-Bass Pulse]",
+      "[Verse]",
+      "Glass towers humming in the midnight rain,",
+      "Zero trace left in the ledger chain.",
+      "[Build: Industrial Percussion & Modular Arp]",
+      "[Riser: Metallic Turbine Sweep]",
+      "[Silence: Laser Lock Click]",
+      "[Drop: Heavy Cyber-Bass & Staccato Brass]",
+      "[Chorus]",
+      "Break the grid before the daylight hits!",
+      "Protocol Zero — no retreat, no glitch!",
+      "[Break: Glitch Vocoder Stutter]",
+      "[Final Hit: Sub-Bass Impact Slam]",
+      "[Outro: High-Voltage Hum Fade]",
+    ].join("\n"),
+    music_structure: ["[Intro: Rain Static]", "[Build: Rooftop Recon]", "[Riser: Vault Breach]", "[Silence: Laser Lock]", "[Drop: Escape Chase]", "[Final Hit: Logo Slam]"],
+    default_title: "PROTOCOL ZERO — Launch Trailer",
+    default_prop: "Carbon-Fiber Autonomous Interceptor Coupe",
+    default_location_text:
+      "Rain-slick elevated Tokyo expressway overlook at midnight, glowing magenta kanji signage in distance, wet asphalt puddles reflecting cool cyan streetlights, low 1.2m camera angle, UE5 Nanite PBR geometry.",
+  },
+  {
+    id: "noir-desert-92",
+    name: "Outlaw Desert Crime Saga (92 BPM)",
+    bpm: 92,
+    band_lesson: "shuffle",
+    accent_hex: "#f59e0b",
+    secondary_hex: "#fb923c",
+    suno_style_prompt:
+      "Gritty desert neo-noir cinematic rock, twangy baritone tremolo guitar, heavy slow tom drums, deep analog sub swells, dusty vinyl warmth, ominous crime drama teaser, 92 BPM",
+    suno_lyrics: [
+      "[Intro: Desert Wind & Tremolo Baritone Guitar]",
+      "[Verse]",
+      "Heat shimmer dancing on the blacktop mile,",
+      "Motel neon flickers with a crooked smile.",
+      "[Build: Heavy Slow Floor Toms & Analog Sub]",
+      "[Riser: Guitar Feedback Swell]",
+      "[Silence: Gravel Footsteps]",
+      "[Drop: Overdriven Fuzz Riff & Stomp Beat]",
+      "[Chorus]",
+      "Out past the county where the radios die,",
+      "Redline thunder under amber sky!",
+      "[Guitar Solo: Gritty Slide Lead]",
+      "[Final Hit: Single Reverberant Rimshot & Bass Cut]",
+      "[Outro: Dusty Vinyl Crackle]",
+    ].join("\n"),
+    music_structure: ["[Intro: Heat Shimmer]", "[Build: Motel Lot]", "[Riser: Trunk Open]", "[Silence: Footsteps]", "[Drop: Dust Cloud]", "[Final Hit: Cut Black]"],
+    default_title: "REDLINE COUNTY — Teaser Trailer",
+    default_prop: "Weathered 1978 Matte-Black Muscle Fastback",
+    default_location_text:
+      "Sun-bleached desert highway motel courtyard at dusk, flickering amber neon vacancy sign, cracked concrete parking bay, low 1.2m eye level at 6m distance, UE5 real-time warm golden lighting.",
+  },
+];
+
+const DEFAULT_TRAILER_SHOTS = [
+  {
+    shot_num: 1,
+    t_start: 0,
+    t_end: 3,
+    title: "Aerial Hillside Reveal",
+    framing: "High drone establishing glide sweeping past sunlit palms toward the villa driveway (@image1 prop parked center-left).",
+    action: "Water spray arcs across the stainless vehicle hood in crisp real-time UE5 daylight.",
+    end_state: "Camera settles on driveway establishing Hero A washing the vehicle.",
+    cut_type: "CUT",
+    sfx: "<distant ocean surf, pressurized hose spray, palm fronds rustling>",
+    dialogue: "",
+  },
+  {
+    shot_num: 2,
+    t_start: 3,
+    t_end: 6,
+    title: "Driveway Medium & Prop-Hand Lock",
+    framing: "Medium off-center shot, foreground palm leaf occlusion on left edge, sun angled high-right.",
+    action: "Hero A (@video1) holds the garden hose firmly in his RIGHT hand while his phone buzzes in his LEFT hand.",
+    end_state: "Hero A glances down at the glowing phone screen with deadpan composure.",
+    cut_type: "CUT",
+    sfx: "<phone vibration buzz, water droplets hitting metal>",
+    dialogue: "Hero A (@video1, dry casual): {Yeah, I'm here. Tell me this isn't another bad idea.}",
+  },
+  {
+    shot_num: 3,
+    t_start: 6,
+    t_end: 9,
+    title: "Phone-Speaker Partner Intercut",
+    framing: "Tight three-quarter over-shoulder framing keeping vehicle hood reflection visible.",
+    action: "Partner B's voice crackles strictly through the phone speaker while Hero A smirks and shuts the valve.",
+    end_state: "Hero A pockets phone with left hand and steps toward driver door.",
+    cut_type: "CUT",
+    sfx: "<filtered phone speaker static, hose nozzle click shut>",
+    dialogue: "Partner B (@video2, through phone speaker): {Relax — the coast is clear and the drop starts in five.}",
+  },
+  {
+    shot_num: 4,
+    t_start: 9,
+    t_end: 12,
+    title: "Engine Roar & Title Smash",
+    framing: "Low 1.2m hero front-three-quarter push-in as headlights ignite across the driveway.",
+    action: "Driver door seals shut; tires bite warm asphalt as the vehicle launches cleanly past camera.",
+    end_state: "Clean smash to trailer title card — NO unwanted zoom into face.",
+    cut_type: "NO CUT, end of sequence",
+    sfx: "<heavy door thud, electric turbine whine, tire chirp>",
+    dialogue: "",
+  },
+];
+
+function compileTrailerSequenceCore(opts = {}) {
+  const preset = TRAILER_SOUNDTRACK_PRESETS.find((p) => p.id === opts.soundtrack_id) || TRAILER_SOUNDTRACK_PRESETS[0];
+  const title = String(opts.title || preset.default_title).trim();
+  const bpm = Math.max(70, Math.min(160, Number(opts.bpm || preset.bpm || 110)));
+  const propName = String(opts.prop_name || preset.default_prop).trim();
+  const locationText = String(opts.location_text || preset.default_location_text).trim();
+  const charA = String(opts.char_a_name || "Vaughn").trim();
+  const charB = String(opts.char_b_name || "Bruiser").trim();
+  const shots = Array.isArray(opts.shots) && opts.shots.length ? opts.shots : DEFAULT_TRAILER_SHOTS;
+  const totalSec = shots.reduce((acc, s) => Math.max(acc, Number(s.t_end) || 0), 12);
+
+  const trailerLookAnalysisPrompt =
+    `Study the attached AAA open-world game trailer screenshots for "${title}" and produce a reusable Unreal Engine 5 Visual Style Bible:\n` +
+    `1. Rendering Engine & Shaders: exact UE5 Lumen global illumination bounce, ray-traced specular reflections, smooth baked game skin shaders (NO photoreal macro pores or peach fuzz), layered stylized hair-card clumps, clean PBR material roughness.\n` +
+    `2. Lighting & Grade: golden-hour coastal sun angle, shadow fill tint, atmospheric haze density, saturated console trailer grade.\n` +
+    `3. Camera & Cut Grammar: focal lengths (24mm aerials, 35mm-50mm character mediums, 85mm close-ups), foreground occlusion rules, off-center framing, real-time speed (no slow motion), zero HUD/minimap/UI.`;
+
+  const ue5FaceShot3x4Prompt =
+    `STAGE 1 — UE5 CHARACTER VIEWER FACE SHOT (Nano Banana Pro · 3:4 · 2K · Neutral Mid-Gray):\n` +
+    `Reference @image1 (source portrait/selfie of ${charA}) for FACIAL IDENTITY ONLY: preserve exact eye spacing, nose bridge, brow line, jawline, hairstyle, and facial hair.\n` +
+    `IGNORE @image1 original background, lighting, clothing, expression, and wide-angle phone camera distortion.\n` +
+    `Explicitly correct wide-angle selfie distortion into a flattering ~85mm orthographic studio portrait centered front-facing on a flat 50% neutral mid-gray seamless background.\n` +
+    `Render as a next-gen AAA Unreal Engine 5 in-game character creator / model viewer bust (plain matte charcoal crew-neck t-shirt, relaxed neutral expression, soft even studio lighting, smooth baked UE5 game skin with zero photographic pores or peach fuzz, crisp layered hair-card geometry, subtle eye specular). Not live-action, not cartoon, no text, no UI.`;
+
+  const ue5CharacterSheet3PanelPrompt =
+    `STAGE 2 — UE5 3-PANEL CHARACTER TURNAROUND SHEET (Nano Banana Pro · 16:9 · 2K · Neutral Mid-Gray):\n` +
+    `Reference @image1 (Stage 1 UE5 Face Viewer of ${charA}) for exact 3D head/face identity, hair-card geometry, and baked UE5 skin shader.\n` +
+    `Layout on a flat 50% neutral mid-gray seamless studio background with zero dividing lines, zero labels, and zero text:\n` +
+    `• LEFT PANEL: Full-body standing FRONT view (relaxed confident posture, full shoes visible, natural game character proportions).\n` +
+    `• CENTER PANEL: Full-body standing BACK view (matching outfit silhouette, back hair-cards, identical height/scale).\n` +
+    `• RIGHT PANEL: Tight head-and-shoulders CLOSE-UP portrait matching @image1 face 1:1.\n` +
+    `Wardrobe: tailored coastal street jacket over matte crew tee, worn denim/chinos, clean low-top sneakers. Soft even white studio lighting, Unreal Engine 5 PBR materials, no props, no environment, no shadows cluttering the background.`;
+
+  const ue5VideoCharacterElementPrompt =
+    `STAGE 3 — VIDEO CHARACTER ELEMENTS (@video1 / @video2 Identity + Voice Lock):\n` +
+    `Generate a 5-second neutral-gray character element clip for ${charA} (@video1) and ${charB} (@video2) using their Stage 2 3-panel UE5 sheets.\n` +
+    `Character turns head slightly, blinks naturally, and speaks one dry confident calibration line directly to camera so Seedance 2.5 locks 3D facial topology, posture, and vocal timbre.\n` +
+    `STRICT RULE FOR DOWNSTREAM SCENES: @video1 (${charA}) and @video2 (${charB}) define 3D identity, attitude, and voice timbre ONLY. Do NOT inherit @video1/@video2 backgrounds, lighting, camera moves, or framing. Strict anti-voice-swap lock: ${charA} never takes ${charB}'s voice, and ${charB} never takes ${charA}'s voice.`;
+
+  const propSheetPrompt =
+    `Clean 16:9 2-View Prop Reference Sheet of ${propName} on a flat 18% neutral gray seamless background (#2E2E2E): ` +
+    `full side profile on the left and three-quarter front view on the right. Soft even white studio lighting, ` +
+    `consistent camera scale/perspective, GTA VI / Unreal Engine 5 in-game PBR asset quality. ` +
+    `KEEP: exact body silhouette, paint finish, rim design, and interior trim. IGNORE: studio lighting and gray floor when placed in scenes. ` +
+    `No people, no environmental clutter, no annotations, no labels, no borders.`;
+
+  const locationWithoutRefPrompt =
+    `LOCATION-WITHOUT-REFERENCE TEXT CONVERSION (SOLE IMAGE REF = @image1 2-View Prop Sheet ONLY — DO NOT pass any inspiration location photo as an image reference):\n` +
+    `Environment prose: ${locationText}\n` +
+    `Hero prop/vehicle (@image1: ${propName}) parked naturally on the ground plane with physically accurate contact shadows and matching coastal sky reflections on bodywork.\n` +
+    `UE5 real-time render, Lumen global illumination, ray-traced reflections, Nanite geometry, 16:9, 2K, no people, no HUD, no minimap, no text, no logos.`;
+
+  const videoElementLock =
+    `VIDEO CHARACTER ELEMENTS: @video1 (${charA}) and @video2 (${charB}) define 3D identity, attitude, and voice timbre ONLY. ` +
+    `Do NOT inherit @video1/@video2 backgrounds, lighting, camera moves, or framing. ` +
+    `Strict anti-voice-swap lock: ${charA} never takes ${charB}'s voice, and ${charB} never takes ${charA}'s voice.`;
+
+  const shotsText = shots
+    .map(
+      (s) =>
+        `[SHOT ${s.shot_num} | ${s.t_start}s-${s.t_end}s | ${s.title}]\n` +
+        `Framing: ${s.framing}\n` +
+        `Action: ${s.action}\n` +
+        `End state: ${s.end_state}\n` +
+        `Cut type: ${s.cut_type}.`
+    )
+    .join("\n\n");
+
+  const audioLines = shots
+    .map((s) => {
+      const parts = [];
+      if (s.sfx) parts.push(`Shot ${s.shot_num} SFX: ${s.sfx}`);
+      if (s.dialogue) {
+        parts.push(
+          `Shot ${s.shot_num} Dialogue: ${s.dialogue.replace(/Hero A/g, charA).replace(/Partner B/g, charB)}`
+        );
+      }
+      return parts.join(" | ");
+    })
+    .filter(Boolean)
+    .join("\n");
+
+  const eightBlockPrompt = [
+    `[GOAL]`,
+    `${totalSec}-second multi-shot AAA Unreal Engine 5 open-world game trailer sequence for "${title}". Clearly looks like a next-gen 3D game trailer — zero gameplay UI, zero HUD, not live-action.`,
+    ``,
+    `[REFERENCES]`,
+    `@image1 = Location plate grounded solely on the 2-view 18% gray prop sheet (${propName}).`,
+    videoElementLock,
+    ``,
+    `[CONTINUITY]`,
+    `Strict prop-hand continuity across cuts (hose in ${charA}'s right hand, phone in ${charA}'s left hand). Vehicle (${propName}) stays anchored in identical driveway coordinates; sunlight direction stays locked high-right.`,
+    ``,
+    shotsText,
+    ``,
+    `[VISUAL STYLE]`,
+    `Unreal Engine 5 real-time console trailer: Lumen global illumination, ray-traced reflections, smooth baked UE5 game skin (no pores), stylized hair-card clumps, clean PBR materials, saturated sunlit coastal grade, real-time speed (no slow motion).`,
+    ``,
+    `[CAMERA AND PERFORMANCE]`,
+    `Trailer cinematography grammar (drone aerials, foreground occlusion, off-center framing, crisp cut pacing). Micro-expressions only, confident understated posture.`,
+    ``,
+    `[AUDIO]`,
+    `No music at all inside scene generation: ONLY diegetic sound <...> and speaker-locked dialogue {...}. Master Suno soundtrack (${bpm} BPM) is layered cleanly in post-production.`,
+    audioLines,
+    ``,
+    `[EXCLUSIONS]`,
+    `No music, no soundtrack, no score inside scene audio. No photorealism, no live-action film pores, no slow motion, no HUD, no minimap, no brand logos, no readable license plates, no watermarks.`,
+    ``,
+    `[MAINTAIN CONSISTENCY]`,
+    `Maintain exact cast identity (@video1 ${charA}, @video2 ${charB}), strict anti-voice-swap lock, prop-hand assignments, vehicle geometry (@image1 ${propName}), and sunlight direction across all ${shots.length} shots.`,
+  ].join("\n");
+
+  const generationSettings = {
+    suno_music: { tool: "Suno", bpm, structure_tags: preset.music_structure.length, rule: "Generate and lock soundtrack FIRST before scenes" },
+    ue5_face_shot_3x4: { tool: "Nano Banana Pro", aspect: "3:4", resolution: "2K", background: "50% neutral mid-gray" },
+    ue5_character_sheet_3panel: { tool: "Nano Banana Pro", aspect: "16:9", resolution: "2K", panels: ["Full Front", "Full Back", "Right Close-Up"] },
+    ue5_video_character_element: { tool: "Higgsfield / Seedance 2.5", aspect: "16:9", duration_sec: 5, role: "@video1 / @video2 identity + voice lock" },
+    prop_sheet_18gray: { tool: "Nano Banana Pro", aspect: "16:9", resolution: "2K", background: "18% neutral gray (#2E2E2E)" },
+    location_without_ref: { tool: "Nano Banana Pro", aspect: "16:9", resolution: "2K", refs: ["@image1 prop sheet ONLY (zero location photo ref)"] },
+    draft_video: { tool: "Seedance 2.5", resolution: "480p", aspect: "16:9", duration_sec: totalSec, audio: "ON (diegetic + dialogue, NO music)" },
+    final_master: { tool: "Seedance 2.5 + NLE De-AI Pass", resolution: "1080p", aspect: "16:9", loudness_lufs: -14.0 },
+  };
+
+  return {
+    title,
+    soundtrack_id: preset.id,
+    soundtrack_name: preset.name,
+    bpm,
+    band_lesson: preset.band_lesson,
+    suno_style_prompt: preset.suno_style_prompt,
+    suno_lyrics: preset.suno_lyrics,
+    music_structure: preset.music_structure,
+    prop_name: propName,
+    location_text: locationText,
+    char_a_name: charA,
+    char_b_name: charB,
+    total_sec: totalSec,
+    shots,
+    generation_settings: generationSettings,
+    live_skills_installed: [".agents/skills/seedance-2-5-prompter/SKILL.md"],
+    prompts: {
+      suno_style_prompt: preset.suno_style_prompt,
+      suno_lyrics: preset.suno_lyrics,
+      trailer_look_analysis: trailerLookAnalysisPrompt,
+      ue5_face_shot_3x4: ue5FaceShot3x4Prompt,
+      ue5_character_sheet_3panel: ue5CharacterSheet3PanelPrompt,
+      ue5_video_character_element: ue5VideoCharacterElementPrompt,
+      prop_sheet_18gray: propSheetPrompt,
+      location_without_ref: locationWithoutRefPrompt,
+      eight_block_sequence: eightBlockPrompt,
+    },
+  };
+}
+
+// the lattice surface — the trailer compiler as one deterministic operation
+export function compileTrailerSequence(opts: unknown): unknown {
+  const input = (opts && typeof opts === "object" && !Array.isArray(opts) ? opts : {}) as Record<string, unknown>;
+  return compileTrailerSequenceCore(input);
+}
