@@ -11,6 +11,55 @@ import * as readline from "node:readline";
 
 const DAEMON = process.env.A0_DAEMON || "http://127.0.0.1:7777";
 
+// the pulse — the factory's nervous system, ambient in the operator's
+// terminal. doctrine: observability never authority — beats are one-line
+// weather, the ledger is the truth. drops reconnect with backoff; silence
+// is never an error.
+const PULSE_SIGNIFICANT = new Set([
+  "claim", "verified", "verification_failed", "failed", "needs_you", "handed_back",
+  "submitted", "lease_extended", "gauntlet_settled", "cancelled", "question_asked",
+]);
+let pulseOn = true;
+function formatBeat(env: any): string | null {
+  if (!env || !PULSE_SIGNIFICANT.has(env.kind)) return null;
+  const who = String(env.actor || "").replace(/^firmx-/, "fx");
+  const task = env.task_id ? String(env.task_id).slice(0, 6) : "";
+  return `  ~ ${who} ${env.kind}${task ? " " + task : ""}`;
+}
+async function pulseSubscribe(notify: (line: string) => void): Promise<void> {
+  let backoff = 1000;
+  for (;;) {
+    try {
+      const res = await fetch(`${DAEMON}/factory/stream`);
+      if (!res.ok || !res.body) throw new Error("no stream");
+      backoff = 1000;
+      const reader = (res.body as any).getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const parts = buf.split("
+
+");
+        buf = parts.pop() || "";
+        for (const part of parts) {
+          const line = part.split("
+").find((l) => l.startsWith("data: "));
+          if (!line) continue;
+          try {
+            const beat = formatBeat(JSON.parse(line.slice(6)));
+            if (beat) notify(beat);
+          } catch {}
+        }
+      }
+    } catch {}
+    await new Promise((r) => setTimeout(r, backoff));
+    backoff = Math.min(backoff * 2, 15000);
+  }
+}
+
 const ANSI = {
   reset: "\x1b[0m",
   bold: "\x1b[1m",
@@ -430,7 +479,7 @@ async function main() {
   } catch {
     console.log(paint("red", "  ○ daemon unreachable") + paint("dim", " — start it: node packages/daemon/src/server.ts"));
   }
-  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /teach · /usage · /crystal · /chain · /seed · /company · /mesh · /archetypes · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
+  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /teach · /usage · /crystal · /chain · /seed · /company · /mesh · /pulse · /archetypes · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
   console.log();
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -439,6 +488,17 @@ async function main() {
   rl.prompt();
 
   const poller = setInterval(pollApprovals, 700);
+
+  // the pulse rides ambiently — significant beats surface above the prompt
+  // as they are witnessed. /pulse toggles. the stream is weather.
+  pulseSubscribe((line) => {
+    if (!pulseOn) return;
+    process.stdout.write("
+" + " ".repeat(60) + "
+");
+    console.log(paint("dim", line));
+    rl.prompt();
+  }).catch(() => {});
 
   // letter capture mode: /letter starts it, lines accumulate, a lone "." sends.
   // letters are multiline by nature — the gesture respects that
@@ -605,6 +665,13 @@ async function main() {
     // the mesh: who talks to whom. the person sees all traffic — the
     // hierarchy of visibility does not stop at the mesh. mail is information;
     // the floor moves work, never words
+    if (text === "/pulse") {
+      pulseOn = !pulseOn;
+      console.log(paint("dim", pulseOn ? "  the pulse is audible — beats surface as they are witnessed" : "  the pulse is muted — the ledger still records everything"));
+      rl.prompt();
+      return;
+    }
+
     if (text === "/mesh") {
       const r: any = await api("/factory/mesh");
       if (!r?.ok) {

@@ -14,6 +14,7 @@
 // the floor — inspectable with any sqlite tool, no hidden state.
 
 import { DatabaseSync } from "node:sqlite";
+import { pulseEmit } from "./pulse.ts";
 import { recordFailure } from "./autofix.ts";
 import { mkdirSync, existsSync, readFileSync, statSync } from "node:fs";
 import { execSync } from "node:child_process";
@@ -608,6 +609,14 @@ export function event(db: DatabaseSync, taskId: string, missionId: string | null
   db.prepare(
     "INSERT INTO task_events (task_id, mission_id, kind, actor, from_state, to_state, detail, created_at) VALUES (?,?,?,?,?,?,?,datetime('now'))",
   ).run(taskId, missionId, kind, actor, fromState ?? null, toState ?? null, JSON.stringify(detail));
+  // the pulse: what the ledger witnesses, the nervous system pushes. the
+  // ledger write is ALREADY DONE — the beat is observability trailing truth,
+  // and its failure can never reach back into the record.
+  try {
+    pulseEmit({ kind, task_id: taskId, mission_id: missionId, actor, at: new Date().toISOString(), detail: { from: fromState ?? null, to: toState ?? null } });
+  } catch {
+    // the stream is weather — the ledger stands regardless
+  }
 }
 
 export function createTask(input: {

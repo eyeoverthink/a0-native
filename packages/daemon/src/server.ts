@@ -497,6 +497,53 @@ export function createDaemon() {
       // and the floor's to run when quiet. reports, proposals, decisions:
       // everything the dream does is observable, and everything it proposes
       // is the person's to decide
+      if (url.pathname === "/factory/stream" && req.method === "GET") {
+        // the nervous system, exposed: server-sent events carrying ledger
+        // beats as they happen. observability never authority — envelopes
+        // carry what happened, never power over it. bounded, and dead
+        // clients are reaped as weather.
+        const { addPulseClient, dropPulseClient } = await import("./kernel/pulse.ts");
+        res.writeHead(200, {
+          "content-type": "text/event-stream",
+          "cache-control": "no-cache",
+          connection: "keep-alive",
+          "x-accel-buffering": "no",
+        });
+        res.write(": the pulse — the factory's life, pushed as it is witnessed\n\n");
+        let alive = true;
+        const send = (chunk: string): boolean => {
+          if (!alive) return false;
+          try {
+            res.write(chunk);
+            return true;
+          } catch {
+            alive = false;
+            return false;
+          }
+        };
+        if (!addPulseClient(send)) {
+          res.write(`data: ${JSON.stringify({ kind: "pulse_refused", actor: "kwant", at: new Date().toISOString(), detail: { reason: "observer bound reached" } })}
+
+`);
+          res.end();
+          return;
+        }
+        // the heartbeat: silence is indistinguishable from death on the wire —
+        // a comment-line beat proves the connection lives and reaps the dead
+        const heartbeat = setInterval(() => {
+          if (!send(": beat\n\n")) {
+            clearInterval(heartbeat);
+            dropPulseClient(send);
+          }
+        }, 25_000);
+        heartbeat.unref?.();
+        req.on("close", () => {
+          alive = false;
+          clearInterval(heartbeat);
+          dropPulseClient(send);
+        });
+        return;
+      }
       if (url.pathname === "/factory/gauntlet" && req.method === "GET") {
         const { listGauntlets, computeVerdict } = await import("./kernel/gauntlet.ts");
         const { factoryDb } = await import("./kernel/factory.ts");
