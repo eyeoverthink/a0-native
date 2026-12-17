@@ -39,6 +39,7 @@ import { parseDialogue, classifyDiscovery } from "./showbiz.ts";
 import { scanStego, normalizePii, streamSeal, scanL0, normalizeScan } from "./membrane.ts";
 import { applyVocabulary, runAttackBattery } from "./vocabshield.ts";
 import { judgeEpistemic } from "./epistemicjudge.ts";
+import { antiAiVocabulary, background3Layer, microPauses, chunkScript } from "./realismfeel.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -214,6 +215,11 @@ const OPERATIONS = new Set([
   "vocab-apply", // vocabulary enforcement — spoken→written term rewriting + optional pii sealing
   "membrane-attack-battery",
   "judge-epistemic",
+  // the feel layer — anti-plastic realism + human speech rhythm ———
+  "feel-antiai-vocabulary", // plastic terms → organic realism
+  "feel-background-layer", // location → lived-in 3-layer environment
+  "feel-micro-pauses", // script → humanized with thinking pauses
+  "feel-chunk-script",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1032,6 +1038,22 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = judgeEpistemic(input);
       break;
     }
+    case "feel-antiai-vocabulary": {
+      output = antiAiVocabulary(input);
+      break;
+    }
+    case "feel-background-layer": {
+      output = background3Layer(input);
+      break;
+    }
+    case "feel-micro-pauses": {
+      output = microPauses(input);
+      break;
+    }
+    case "feel-chunk-script": {
+      output = chunkScript(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1561,6 +1583,10 @@ export function seedComponents(): { seeded: number } {
     ["vocab.apply", { schema: "factory.component/1", input: "object", output: "object", operation: "vocab-apply", description: "vocabulary enforcement — spoken-form terms rewritten, optional pii sealing" }],
     ["membrane.attack-battery", { schema: "factory.component/1", input: "object", output: "object", operation: "membrane-attack-battery", description: "the 15-attack adversarial hmac/prompt-extraction lab — C016 reference, owned" }],
     ["judge.epistemic", { schema: "factory.component/1", input: "object", output: "object", operation: "judge-epistemic", description: "the two-pass epistemic judge — verbatim quotes, invented-term detection, self-testing canary — the anti-lie reference, owned" }],
+    ["feel.antiai-vocabulary", { schema: "factory.component/1", input: "object", output: "object", operation: "feel-antiai-vocabulary", description: "anti-plastic realism — freckles become melanin clustering, flawless skin becomes pores" }],
+    ["feel.background-layer", { schema: "factory.component/1", input: "object", output: "object", operation: "feel-background-layer", description: "lived-in 3-layer environments — rumpled duvets, half-drunk glasses" }],
+    ["feel.micro-pauses", { schema: "factory.component/1", input: "object", output: "object", operation: "feel-micro-pauses", description: "the rhythm of human thought — pause injection arithmetic" }],
+    ["feel.chunk-script", { schema: "factory.component/1", input: "object", output: "object", operation: "feel-chunk-script", description: "tts chunk arithmetic — the 13-second cap enforced" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

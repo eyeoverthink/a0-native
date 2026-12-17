@@ -976,3 +976,30 @@ test("JUDGE QUOTE LAW: quotation marks are not verification — quotes must exis
   assert.ok(out.quote_checks.length >= 1, "the quote extracted");
   assert.equal(out.quote_checks[0].verified_verbatim, false, "fabricated quotation caught — quotation is not evidence");
 });
+
+// ——— the feel layer — anti-plastic realism + human rhythm ———
+
+test("ANTI-PLASTIC LAW: generated-perfection vocabulary becomes organic imperfection", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "feel-antiai-vocabulary", description: "" }, { text: "flawless skin and a perfect smile" }) as any;
+  assert.ok(out.text.includes("visible pores"), "skin becomes real skin");
+  assert.ok(out.text.includes("asymmetric"), "smiles become human — symmetry is the machine's tell");
+  assert.ok(!/flawless skin|perfect smile/i.test(out.text), "no plastic survives");
+});
+
+test("MICROPAUSE LAW: ellipses become thinking pauses — the rhythm of actual thought", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "feel-micro-pauses", description: "" }, { script: "Well... I don't know" }) as any;
+  assert.ok(out.script.includes("[pause 0.45s]"), "the hesitation is timed");
+});
+
+test("MICROPAUSE IDEMPOTENCE LAW: already-tagged scripts pass through untouched", () => {
+  const tagged = "hello [pause 1s] world";
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "feel-micro-pauses", description: "" }, { script: tagged }) as any;
+  assert.equal(out.script, tagged, "no double-pausing — the transform respects existing direction");
+});
+
+test("CHUNK LAW: tts chunks respect the 13-second cap — timing arithmetic holds", () => {
+  const script = "word ".repeat(150).trim();
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "feel-chunk-script", description: "" }, { script }) as any;
+  assert.ok(out.chunks.every((c: any) => c.estimated_sec <= 13.0), "every chunk under the cap");
+  assert.ok(out.chunks.length > 1, "long scripts divide");
+});
