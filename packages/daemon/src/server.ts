@@ -1241,7 +1241,9 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
             if (entity.model) config.mainModel = { provider: "ollama", model: entity.model };
           }
           const result = await runLoop(prompt, [], config);
-          return { reply: result.reply, steps: result.steps, tokensUsed: result.tokensUsed };
+          // the loop's honest:false means the engine never spoke — carry it
+          // as infrastructure truth so the cycle never records it as work
+          return { reply: result.reply, steps: result.steps, tokensUsed: result.tokensUsed, engineUnreachable: result.honest === false };
         };
         const result = await runnerTick(executor, () => process.cwd());
         if (result.picked) console.log(`  runner: ${result.picked} task(s) picked up — the board moves`);

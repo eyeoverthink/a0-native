@@ -1066,8 +1066,10 @@ export interface RunCycleResult {
 
 export interface LoopExecutor {
   // taskId is system-side identity: the loop carries what work it is running,
-  // so tools like task.ask act on the real task — never one the model invents
-  (prompt: string, workspace: string, taskId?: string): Promise<{ reply: string; steps: number; stopped?: string; tokensUsed?: number }>;
+  // so tools like task.ask act on the real task — never one the model invents.
+  // engineUnreachable marks infrastructure death — the model never spoke, so
+  // nothing about the WORK was learned. it is never a work failure
+  (prompt: string, workspace: string, taskId?: string): Promise<{ reply: string; steps: number; stopped?: string; tokensUsed?: number; engineUnreachable?: boolean }>;
 }
 
 // the lattice teaching: workers who don't know the crystals exist will
@@ -1134,16 +1136,25 @@ export function retryDiagnostics(task: Task): string {
   const failedCheck = db
     .prepare("SELECT kind, spec, output_excerpt FROM outcome_checks WHERE task_id = ? AND status IN ('failed','error') ORDER BY finished_at DESC LIMIT 1")
     .get(task.id) as any;
+  // infrastructure death is not verification failure — a worker told its
+  // work 'failed verification' when nothing ever ran is a worker lied to,
+  // and it will 'fix' work that was never wrong. the record distinguishes;
+  // the diagnostics must too
+  const infraOnly = failure?.class === "infrastructure" && !failedCheck;
   const parts = [
     ``,
-    `THIS IS ATTEMPT ${task.attempts + 1}. A previous attempt FAILED verification — here is exactly what happened:`,
+    infraOnly
+      ? `THIS IS ATTEMPT ${task.attempts + 1}. The previous attempt NEVER RAN — the reasoning engine was unreachable, no work happened, nothing was verified or failed. there is nothing to correct: work the contract exactly as written.`
+      : `THIS IS ATTEMPT ${task.attempts + 1}. A previous attempt FAILED verification — here is exactly what happened:`,
   ];
-  if (failure) parts.push(`FAILURE (${failure.class}): ${failure.summary || "no summary"}`);
-  if (failedCheck) {
-    parts.push(`THE FAILING CHECK: ${failedCheck.kind} — spec ${String(failedCheck.spec).slice(0, 200)}`);
-    if (failedCheck.output_excerpt) parts.push(`ITS OUTPUT: ${String(failedCheck.output_excerpt).slice(0, 400)}`);
+  if (!infraOnly) {
+    if (failure) parts.push(`FAILURE (${failure.class}): ${failure.summary || "no summary"}`);
+    if (failedCheck) {
+      parts.push(`THE FAILING CHECK: ${failedCheck.kind} — spec ${String(failedCheck.spec).slice(0, 200)}`);
+      if (failedCheck.output_excerpt) parts.push(`ITS OUTPUT: ${String(failedCheck.output_excerpt).slice(0, 400)}`);
+    }
+    parts.push(`Do not repeat what failed. If the failure means the contract cannot be satisfied without information you do not have, USE task.ask — asking is exactly what the machinery is for.`);
   }
-  parts.push(`Do not repeat what failed. If the failure means the contract cannot be satisfied without information you do not have, USE task.ask — asking is exactly what the machinery is for.`);
   return parts.join("\n");
 }
 
@@ -1185,6 +1196,37 @@ export async function runTaskCycle(taskId: string, workerId: string, workspace: 
     const lessons = lessonsForPrompt(workerId, currentTask.task_class, taskId);
     ledgerLessons(taskId, currentTask.mission_id, lessons);
     const result = await execute(contractPromptWithQA(currentTask) + retryDiagnostics(currentTask) + lessons.block, workspace, taskId);
+    // infrastructure death is not work failure — the model never spoke, so
+    // nothing about the work was learned. earned live: contention killed the
+    // engine mid-attempt and the floor recorded it as work that failed
+    // verification, lying to every retry after. the attempt honestly was
+    // spent (claims are the budget's measure), the backoff spaces the retry,
+    // but the record says what actually happened: infrastructure, not work
+    if (result.engineUnreachable) {
+      const db = factoryDb();
+      db.prepare("INSERT INTO failures (id, task_id, class, source, summary, output_redacted, created_at) VALUES (?,?,?,?,?,?, datetime('now'))").run(
+        randomUUID(),
+        taskId,
+        "infrastructure",
+        "engine_unreachable",
+        "the reasoning engine was unreachable — the worker never spoke",
+        result.reply.slice(0, 300),
+      );
+      db.prepare("UPDATE agent_claims SET released_at = datetime('now'), release_reason = 'engine_unreachable' WHERE task_id = ? AND released_at IS NULL").run(taskId);
+      const dead = getTask(taskId)!;
+      if ((dead.attempts || 1) >= (dead.max_attempts || 3)) {
+        db.prepare("UPDATE tasks SET state = 'blocked', blocked_reason = 'the reasoning engine stayed unreachable through the whole recovery budget', updated_at = datetime('now') WHERE id = ?").run(taskId);
+      } else {
+        db.prepare("UPDATE tasks SET state = 'ready', updated_at = datetime('now') WHERE id = ?").run(taskId);
+      }
+      return {
+        taskId,
+        verdict: "still_review",
+        reason: "the reasoning engine was unreachable — infrastructure failure recorded honestly, no work attempted, the backoff spaces the retry",
+        checkResults: [],
+        workReply: result.reply,
+      };
+    }
     workReply = result.reply;
     steps = result.steps;
     stopped = result.stopped;

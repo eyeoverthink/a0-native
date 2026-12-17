@@ -36,12 +36,24 @@ daemon.stdout.on("data", (d) => (daemonOut += d));
 daemon.stderr.on("data", (d) => (daemonOut += d));
 
 async function api(path, method = "GET", body) {
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers: { "content-type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  return res.json();
+  // transient-tolerant: CPU-bound inference saturates this machine, and one
+  // hiccupped fetch must not kill a forty-minute proof. three tries, honest
+  // spacing — persistent failure still fails, just not on noise
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(`${BASE}${path}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return res.json();
+    } catch (e) {
+      lastErr = e;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+  throw lastErr;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -247,7 +259,7 @@ try {
     console.log("verification decides, the chain seals. one system, every altitude.");
   }
 } catch (e) {
-  console.error("LIVE-FIRE ERROR:", e.message);
+  console.error("LIVE-FIRE ERROR:", e.message, "\n", (e.stack || "").split("\n").slice(1, 4).join("\n"));
   console.error("daemon tail:", daemonOut.slice(-800));
   failed++;
 } finally {
