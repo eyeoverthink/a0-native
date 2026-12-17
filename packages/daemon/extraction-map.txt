@@ -1,0 +1,1 @@
+{"components": "director.js", "functional_units": ["createDirector"], "verdicts": ["FACTORY MACHINERY", "PRODUCT CAPABILITY", "STUDIO-SPECIFIC"]}

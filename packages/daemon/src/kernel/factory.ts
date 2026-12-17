@@ -787,6 +787,18 @@ export function releaseClaim(taskId: string, reason: string): void {
   db.prepare("UPDATE agent_claims SET released_at = datetime('now'), release_reason = ? WHERE task_id = ? AND released_at IS NULL").run(reason, taskId);
 }
 
+// cancellation is the person's sovereignty, and the record tells the truth
+// about it: the reason is witnessed in the ledger, the claim releases as
+// cancelled-not-finished, and the state is terminal — never a deletion,
+// never a rewrite. cancelled is neither verified nor failed, so a cancelled
+// task never touches the worker's measured performance: operator-caused
+// endings must not read as worker incapacity.
+export function cancelTask(taskId: string, actor: string, reason = ""): Task {
+  const result = move(taskId, "cancel", "cancelled", actor, { reason: String(reason).slice(0, 500) });
+  releaseClaim(taskId, "cancelled");
+  return result;
+}
+
 // resumption: the task waited on the person, the person answered, the same
 // worker picks it back up. CONTINUATION, NOT RETRY — no new attempt counts,
 // because a question answered is not a failure. owner continuity is law:

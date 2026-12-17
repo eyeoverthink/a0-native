@@ -1130,7 +1130,7 @@ export function createDaemon() {
         const done = resolveFlag(flagResolveMatch[1], String(body.resolution || "acknowledged"));
         return sendJson(res, done ? 200 : 404, { ok: done });
       }
-      const factoryTaskMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)(\/run|\/verify|\/checks|\/redo)?$/);
+      const factoryTaskMatch = url.pathname.match(/^\/factory\/tasks\/([\w-]+)(\/run|\/verify|\/checks|\/redo|\/cancel)?$/);
       if (factoryTaskMatch) {
         const [, taskId, action] = factoryTaskMatch;
         const factory = await import("./kernel/factory.ts");
@@ -1148,6 +1148,15 @@ export function createDaemon() {
           try {
             const verdict = factory.personVerify(taskId);
             return sendJson(res, 200, { ok: true, ...verdict });
+          } catch (e) {
+            return sendJson(res, 409, { ok: false, error: String((e as Error).message || e) });
+          }
+        }
+        if (action === "/cancel" && req.method === "POST") {
+          const body = JSON.parse((await readBody(req)) || "{}");
+          try {
+            const task = factory.cancelTask(taskId, "person", String(body.reason || ""));
+            return sendJson(res, 200, { ok: true, task });
           } catch (e) {
             return sendJson(res, 409, { ok: false, error: String((e as Error).message || e) });
           }
