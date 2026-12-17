@@ -73,6 +73,7 @@ import { visionSobel, visionPalette, visionAlphaMask } from "./visionmask.ts";
 import { dubSrt, dubAss, dubSrtTime } from "./dubcaptions.ts";
 import { studioAspect, studioLook, studioBeats, studioTables, studioEbuParse } from "./studiomachinery.ts";
 import { reactionAss, reactionLayouts } from "./reactioncaptions.ts";
+import { pixelChiptune, pixelAnchorFilter, pixelProductionPlan, pixelHudAss, pixelTables } from "./pixelmachinery.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -391,6 +392,11 @@ const OPERATIONS = new Set([
   "studio-ebu-parse",
   "reaction-ass", // the reaction caption compiler
   "reaction-layouts",
+  "pixel-chiptune", // the nes chiptune synthesizer
+  "pixel-anchor-filter", // the 8-bit anchor filter compiler
+  "pixel-production-plan", // the explainer plan compiler
+  "pixel-hud-ass", // retro hud captions
+  "pixel-tables",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1705,6 +1711,26 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = reactionLayouts(input);
       break;
     }
+    case "pixel-chiptune": {
+      output = pixelChiptune(input);
+      break;
+    }
+    case "pixel-anchor-filter": {
+      output = pixelAnchorFilter(input);
+      break;
+    }
+    case "pixel-production-plan": {
+      output = pixelProductionPlan(input);
+      break;
+    }
+    case "pixel-hud-ass": {
+      output = pixelHudAss(input);
+      break;
+    }
+    case "pixel-tables": {
+      output = pixelTables(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2359,6 +2385,11 @@ export function seedComponents(): { seeded: number } {
     ["studio.ebu-parse", { schema: "factory.component/1", input: "object", output: "object", operation: "studio-ebu-parse", description: "ebur128 summary parsing — loudness arithmetic from stderr text" }],
     ["reaction.ass", { schema: "factory.component/1", input: "object", output: "object", operation: "reaction-ass", description: "reaction captions — 3 words per cue, layout-selected styles, uppercase enforcement" }],
     ["reaction.layouts", { schema: "factory.component/1", input: "object", output: "object", operation: "reaction-layouts", description: "the split-screen layout inventory" }],
+    ["pixel.chiptune", { schema: "factory.component/1", input: "object", output: "object", operation: "pixel-chiptune", description: "the nes chiptune synthesizer — pulse lead, triangle bass, lfsr percussion, byte-exact deterministic audio" }],
+    ["pixel.anchor-filter", { schema: "factory.component/1", input: "object", output: "object", operation: "pixel-anchor-filter", description: "the 8-bit anchor filter compiler — quarter-resolution geometry, nearest-neighbor upscale" }],
+    ["pixel.production-plan", { schema: "factory.component/1", input: "object", output: "object", operation: "pixel-production-plan", description: "the explainer plan compiler — verified facts and accuracy guardrails travel by construction" }],
+    ["pixel.hud-ass", { schema: "factory.component/1", input: "object", output: "object", operation: "pixel-hud-ass", description: "retro hud captions — scan labels, reveal timing at 65% duration" }],
+    ["pixel.tables", { schema: "factory.component/1", input: "object", output: "object", operation: "pixel-tables", description: "the curated explainer ideas and retro palette inventory" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

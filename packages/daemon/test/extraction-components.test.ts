@@ -1938,3 +1938,49 @@ test("reaction layouts — the inventory answers", () => {
   assert.ok(out.ok);
   assert.ok(out.layouts.length >= 3, "the layout inventory exists");
 });
+
+
+test("pixel chiptune — valid riff audio, deterministic synthesis, tempo arithmetic", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "pixel-chiptune", description: "" } as any;
+  const a = executeComponent(c, { durationSec: 3, tempoBpm: 128 }) as any;
+  assert.ok(a.ok);
+  const bytes = Buffer.from(a.wavBase64, "base64");
+  assert.equal(bytes.slice(0, 4).toString(), "RIFF", "the header is a lawful riff container");
+  assert.equal(bytes.length, 44100 * 3 * 4 + 44, "byte count is exact sample arithmetic — stereo 16-bit");
+  const b = executeComponent(c, { durationSec: 3, tempoBpm: 128 }) as any;
+  assert.equal(a.wavBase64, b.wavBase64, "same parameters, same bytes — deterministic synthesis");
+  const slower = executeComponent(c, { durationSec: 3, tempoBpm: 64 }) as any;
+  assert.notEqual(a.wavBase64, slower.wavBase64, "tempo changes the music — the arithmetic is real");
+});
+
+test("pixel production plan — verified facts and accuracy guardrails travel by construction", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "pixel-production-plan", description: "" } as any;
+  const out = executeComponent(c, { durationSec: 20 }) as any;
+  assert.ok(out.ok);
+  assert.equal(out.plan.schema, "FRAYMUS-8BIT-EXPLAINER-PLAN/1", "the plan schema is exact");
+  assert.ok(Array.isArray(out.plan.verified_facts) && out.plan.verified_facts.length > 0, "verified facts travel — the epistemic discipline is compiled in");
+  assert.ok(out.plan.accuracy_guardrail.length > 0, "the accuracy guardrail is never absent");
+  assert.equal(out.plan.scene_count, 2, "20 seconds compiles to 2 scenes by the duration arithmetic");
+  const wide = executeComponent(c, { durationSec: 30, aspect: "16:9" }) as any;
+  assert.equal(wide.plan.scene_count, 3, "30 seconds compiles to 3 scenes");
+});
+
+test("pixel anchor filter — quarter-resolution geometry, nearest-neighbor upscale", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "pixel-anchor-filter", description: "" } as any;
+  const out = executeComponent(c, { width: 720, height: 1280 }) as any;
+  assert.ok(out.ok);
+  assert.ok(out.plan.drawFilter.includes("drawgrid"), "the pixel grid compiles");
+  assert.ok(out.plan.drawFilter.includes("flags=neighbor"), "nearest-neighbor upscale — the crisp pixel law");
+  assert.equal(out.plan.width, 720);
+  assert.ok(!out.plan.path, "the compilation never touches a filesystem — the plan returns, the spawn never happens");
+});
+
+test("pixel hud — scan labels and reveal timing compile", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "pixel-hud-ass", description: "" } as any;
+  const out = executeComponent(c, { durationSec: 20 }) as any;
+  assert.ok(out.ok);
+  assert.ok(out.ass.includes("[Events]"), "lawful ass structure");
+  const tables = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "pixel-tables", description: "" } as any, {}) as any;
+  assert.ok(tables.ideas.length >= 5, "the curated idea inventory exists");
+  assert.ok(tables.palettes.length >= 2, "the palette inventory exists");
+});
