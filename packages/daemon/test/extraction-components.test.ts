@@ -1909,3 +1909,32 @@ test("studio tables — the cartridge specifications carry their pipelines as da
   assert.ok(out.looks.length > 0, "looks exist");
   assert.ok(out.transitions.includes("hard-cut"), "the hard cut — the zero-fade transition — is in the table");
 });
+
+
+test("reaction ass — three words per cue, uppercase enforced, karaoke never smuggled", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "reaction-ass", description: "" } as any;
+  const timings = Array.from({ length: 7 }, (_, i) => ({ word: "w" + i, start: i * 0.5, end: i * 0.5 + 0.3 }));
+  const out = executeComponent(c, { title: "t", timings, fallbackText: "", durationSec: 6, layoutId: "" }) as any;
+  assert.ok(out.ok);
+  const cues = out.ass.match(/Dialogue: 2/g) || [];
+  assert.equal(cues.length, 3, "7 words assemble into 3+3+1 cues");
+  assert.ok(out.ass.includes("W0 W1 W2"), "captions are uppercase by construction");
+  const evil = executeComponent(c, { title: "x", timings: [{ word: "inject{hz}", start: 0, end: 1 }], fallbackText: "", durationSec: 4, layoutId: "" }) as any;
+  assert.ok(!evil.ass.includes("{hz}"), "karaoke directives die at the sanitizer");
+});
+
+test("reaction ass — layout selects the caption style, fallback distributes evenly", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "reaction-ass", description: "" } as any;
+  const wireframe = executeComponent(c, { title: "t", timings: [{ word: "a", start: 0, end: 1 }], fallbackText: "", durationSec: 4, layoutId: "wireframe-tutorial" }) as any;
+  assert.ok(wireframe.ass.includes("RightCap"), "wireframe layout selects the right caption style");
+  const fb = executeComponent(c, { title: "t", timings: [], fallbackText: "one two three four five six", durationSec: 6, layoutId: "" }) as any;
+  const fbCues = fb.ass.match(/Dialogue: 2/g) || [];
+  assert.equal(fbCues.length, 2, "six fallback words distribute into two even cues");
+});
+
+test("reaction layouts — the inventory answers", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "reaction-layouts", description: "" } as any;
+  const out = executeComponent(c, {}) as any;
+  assert.ok(out.ok);
+  assert.ok(out.layouts.length >= 3, "the layout inventory exists");
+});
