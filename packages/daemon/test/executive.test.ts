@@ -133,6 +133,33 @@ test("the coherence law — a check the contract never names is a trap, and trap
   assert.equal(coherenceFailures(uncheckable as any).length, 0);
 });
 
+test("the vocabulary law — a check kind the floor cannot execute is incoherence, named with the lawful kinds", async () => {
+  const { coherenceFailures } = await import("../src/kernel/executive.ts");
+  // earned live: gpt-oss planned "artifact_exists" — a kind the floor has never
+  // heard — and the db constraint crashed materialization wholesale. invented
+  // kinds are plan incoherence: they belong in the correction loop, never the db
+  const invented = [
+    { title: "scan", acceptance: "write out.txt with results", checks: [{ kind: "artifact_exists", spec: { path: "out.txt" } }] },
+  ];
+  const failures = coherenceFailures(invented as any);
+  assert.equal(failures.length, 1, "the invented kind is named as incoherence");
+  assert.match(failures[0], /artifact_exists/);
+  assert.match(failures[0], /file_exists/, "the refusal names the lawful vocabulary so correction can speak it");
+  // every lawful kind passes coherence
+  const lawful = [
+    { title: "t", acceptance: "write out.txt", checks: [
+      { kind: "file_exists", spec: { path: "out.txt" } },
+      { kind: "command", spec: { command: "echo ok" } },
+      { kind: "http", spec: { url: "http://127.0.0.1/x" } },
+      { kind: "file_contains", spec: { path: "out.txt", text: "x" } },
+      { kind: "file_sha256", spec: { path: "out.txt", sha256: "00" } },
+      { kind: "peer_review", spec: {} },
+      { kind: "person", spec: {} },
+    ] },
+  ];
+  assert.equal(coherenceFailures(lawful as any).length, 0, "the whole lawful vocabulary passes");
+});
+
 test("incoherent plans get ONE correction pass with the incoherence named — never silent acceptance", async () => {
   const divId = createDivision("coherence-correction", "test correction", "exec-coh");
   let calls = 0;

@@ -950,6 +950,12 @@ export function evaluateVerification(taskId: string): { verdict: "verified" | "s
 
 // ———————————————————————————— checks ————————————————————————————
 
+// the floor's executable vocabulary, exported so planners speak it instead of
+// inventing kinds the db constraint must refuse. the schema constraint below
+// is the enforcement; this list is the language. they must never drift apart.
+export const EXECUTABLE_CHECK_KINDS = ["command", "http", "file_exists", "file_contains", "file_sha256", "peer_review", "person"] as const;
+
+
 export function addCheck(taskId: string, input: { kind: string; spec: object; required?: boolean; requestedBy: string }): { id: string; approved: boolean; status: string } {
   const db = factoryDb();
   const task = getTask(taskId);

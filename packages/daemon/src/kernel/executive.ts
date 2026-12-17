@@ -14,7 +14,7 @@
 // 5. assignments follow measured trust: work goes to whoever earned it in
 //    that class — or the executive says honestly that nobody did.
 
-import { factoryDb, createTask, getTask, listTasks, type Task, type LoopExecutor } from "./factory.ts";
+import { factoryDb, createTask, getTask, listTasks, type Task, type LoopExecutor, EXECUTABLE_CHECK_KINDS } from "./factory.ts";
 import { scorecard, currentLevel } from "./trust.ts";
 import { openFlags } from "./drift.ts";
 import { randomUUID } from "node:crypto";
@@ -136,6 +136,13 @@ export function coherenceFailures(tasks: PlannedTask[]): string[] {
   const failures: string[] = [];
   for (const t of tasks) {
     for (const c of t.checks ?? []) {
+      // the vocabulary law: a kind the floor cannot execute is incoherence —
+      // it belongs here, in the correction loop, never crashing materialization
+      // against the db constraint. earned live: gpt-oss planned artifact_exists
+      if (!EXECUTABLE_CHECK_KINDS.includes(c.kind as any)) {
+        failures.push(`"${t.title}" uses check kind "${c.kind}" — the floor executes only: ${EXECUTABLE_CHECK_KINDS.join(", ")}`);
+        continue;
+      }
       if (!["file_exists", "file_contains", "file_sha256"].includes(c.kind)) continue;
       const p = (c.spec as any)?.path;
       if (typeof p !== "string" || !p) continue;
@@ -185,6 +192,7 @@ export function executivePrompt(division: { name: string; goal: string }, truth:
     `- "assignee": which worker (assign by measured trust — or omit if nobody earned it)`,
     `- "taskClass": the class of work (affects trust measurement)`,
     `- "checks": array of executable checks, e.g. {"kind": "file_exists", "spec": {"path": "output.txt"}}`,
+    `- CHECK KINDS ARE A CLOSED VOCABULARY: ${EXECUTABLE_CHECK_KINDS.join(", ")} — the floor executes exactly these and nothing else. an invented kind is not creativity, it is a plan that cannot materialize, and such plans are refused as incoherent`,
     ``,
     `THE CHECK DISCIPLINE — earned by failure:`,
     `- checks verify OUTPUTS your workers will produce, never inputs. a check for an input file's existence verifies nothing about the work`,
