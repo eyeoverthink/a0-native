@@ -1182,3 +1182,26 @@ test("TIMING-SAFE LAW: secret comparison is exact — near misses never pass", (
   const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "ssrf-secret-compare", description: "" }, { a: "secret-key-1", b: "secret-key-2" }) as any;
   assert.equal(out.equal, false, "one character of difference is total failure");
 });
+
+// ——— the foley synthesizer — deterministic sound ———
+
+test("FOLEY DETERMINISM LAW: same seed same wave — sound is arithmetic", () => {
+  const a = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "foley-synthesize", description: "" }, { preset_id: "jet-turbine-spool", duration_sec: 3 }) as any;
+  const b = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "foley-synthesize", description: "" }, { preset_id: "jet-turbine-spool", duration_sec: 3 }) as any;
+  assert.equal(a.b64, b.b64, "byte-identical synthesis across runs");
+});
+
+test("FOLEY SEED LAW: the preset names seed the rng — different presets, different waves", () => {
+  const jet = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "foley-synthesize", description: "" }, { preset_id: "jet-turbine-spool", duration_sec: 3 }) as any;
+  const rain = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "foley-synthesize", description: "" }, { preset_id: "neon-rain-city", duration_sec: 3 }) as any;
+  assert.notEqual(jet.b64, rain.b64, "the seed is the identity");
+});
+
+test("FOLEY WAV LAW: the output is canonical stereo RIFF — playable bytes, not simulation", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "foley-synthesize", description: "" }, { preset_id: "cinema-riser-boom", duration_sec: 2 }) as any;
+  const bytes = Buffer.from(out.b64, "base64");
+  assert.equal(bytes.subarray(0, 4).toString(), "RIFF");
+  assert.equal(bytes.readUInt16LE(22), 2, "stereo");
+  assert.equal(bytes.readUInt32LE(24), 44100, "44.1khz");
+  assert.equal(bytes.length, 44 + 44100 * 2 * 4, "exact sample arithmetic");
+});

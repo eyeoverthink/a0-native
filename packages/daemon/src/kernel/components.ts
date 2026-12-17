@@ -47,6 +47,7 @@ import { glyphEncode, glyphDecode } from "./glyphsmith.ts";
 import { scriptCheck, shotPlanBuild, shotPlanVerify, dagTopoSort, cadencePlan } from "./retentionmath.ts";
 import { compilePixelPlan, compileBlenderPreviz, formatCreatorDna, parseEpisodeDialogue } from "./productioncompilers.ts";
 import { ipClassify, ipv6Parse, secretCompare } from "./ssrfshield.ts";
+import { synthesizeFoley } from "./foleysynth.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -258,6 +259,8 @@ const OPERATIONS = new Set([
   "ssrf-ip-classify", // ip → loopback/private classification, all tunneling evasions covered
   "ssrf-ipv6-parse", // ipv6 → hextets with embedded v4 conversion
   "ssrf-secret-compare",
+  // the foley synthesizer — deterministic sound ———
+  "foley-synthesize",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1188,6 +1191,10 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = secretCompare(input);
       break;
     }
+    case "foley-synthesize": {
+      output = synthesizeFoley(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1745,6 +1752,7 @@ export function seedComponents(): { seeded: number } {
     ["membrane.ip-classify", { schema: "factory.component/1", input: "object", output: "object", operation: "ssrf-ip-classify", description: "ssrf defense in arithmetic — every tunneling evasion covered" }],
     ["membrane.ipv6-parse", { schema: "factory.component/1", input: "object", output: "object", operation: "ssrf-ipv6-parse", description: "ipv6 parsing with embedded v4 conversion" }],
     ["membrane.secret-compare", { schema: "factory.component/1", input: "object", output: "object", operation: "ssrf-secret-compare", description: "timing-safe secret comparison" }],
+    ["audio.foley-synthesize", { schema: "factory.component/1", input: "object", output: "object", operation: "foley-synthesize", description: "the procedural foley synthesizer — deterministic sound, same seed same wave" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
