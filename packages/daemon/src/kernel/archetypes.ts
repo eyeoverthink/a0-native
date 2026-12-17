@@ -61,6 +61,10 @@ const KERNEL_ALIGNED: Record<string, { capId: string; note: string }> = {
   C056: { capId: "cap.acting-realism", note: "lattice-native now: craft.acting-realism — whole-file equivalence" },
   C057: { capId: "cap.otio", note: "lattice-native now: media.timeline-export — OTIO+FCPXML byte-identical equivalence" },
   C003: { capId: "cap.ed25519-verify", note: "verification half lattice-native: crypto.ed25519-verify — signing deliberately never a component (keys in evidence would leak)" },
+  // ——— closed by the organizational-layer arc 2026-12-18: the policy brain
+  // and the orchestrator cores are owned, equivalence-proven, rostered ———
+  C020: { capId: "cap.oversight-engine", note: "lattice-native now: review.* — the auto-review policy engine extracted verbatim from team/review.js, equivalence-proven through the mock-db harness. irreversibles always gate; untrusted urls never auto-approve" },
+  C100: { capId: "cap.team-orchestration", note: "lattice-native now: team.* + chain.* — the question protocol, 16 tool schemas, slot resolution byte-identical across 30 executions, the deterministic fallback stage compiler. the llm-driven runtime stays runtime-side by honest classification" },
 };
 
 // bridge-bound: the component exists as foreign power in the user's fleet,
