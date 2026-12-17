@@ -534,3 +534,26 @@ equivalence, 4 present as kernel idiom or runtime composition, 7 consciously
 refused as pure io shells with no arithmetic inside. nothing refused holds
 a deterministic core. the audit's one genuine find — the model-fit decision
 table — was extracted the same day, oracle-proven 9/9 byte-identical.
+
+## the canon completes — skills harvested, products cataloged (2026-12-17)
+
+two composition debts paid the same day:
+
+**the skills were in the app all along.** `.agents/skills` carried ten craft
+documents — five cartoon production skills, the seedance 2.5 prompter, the
+converging cinema sequencer, dan kieft camera craft, the gemini doctor, rea —
+while the factory booted with thin paraphrases written from memory. the canon
+is now the originals verbatim, genesis-seeded: a fresh deployment boots
+knowing what the system knows. the volume forced the honest composition:
+thirteen skills cannot ride a 6000-char cap, so relevance selection decides —
+token-overlap arithmetic between the work's own words and each skill's
+declared scope, the same honesty as fit-assignment. no inference decides what
+knowledge reaches the work.
+
+**the product catalog now covers what the user actually made.** cartoon
+production (the flagship), converging cinema, trailer production, music
+video — the compilers were oracle-proven in the lattice but no lines bind
+them: extraction without composition. four lines seeded, all four verified
+live within minutes of deployment: cartoon-production, converging-cinema
+(15 shots, 120.0 seconds exact in the verified artifact), trailer-production,
+music-video — nine canonical product lines total, every one loop-proven.
