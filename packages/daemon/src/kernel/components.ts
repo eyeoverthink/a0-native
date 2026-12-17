@@ -65,6 +65,7 @@ import { presetTable, presetLookup, presetComposeStyle } from "./productionprese
 import { forgeMediaBlueprint, forgeCodePack, forgeSlugToken } from "./forgecompilers.ts";
 import { thinkApplyOperators, thinkEvaluateGoal, thinkRunLoop, thinkDefaults } from "./thinkloop.ts";
 import { chainResolveStageSlots, chainResolveReviewers, chainResolveSpecialists, chainModeDomain, chainCompileStage } from "./chainengine.ts";
+import { scrubSecrets, csvEscapeLaw, pkcs8Derive } from "./serializationlaws.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -363,6 +364,9 @@ const OPERATIONS = new Set([
   "chain-resolve-specialists", // specialist resolution
   "chain-mode-domain", // mode → skill domain
   "chain-compile-stage",
+  "scrub-secrets", // recursive key-name redaction
+  "csv-escape", // rfc 4180 quoting law
+  "pkcs8-derive",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1597,6 +1601,18 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = chainCompileStage(input);
       break;
     }
+    case "scrub-secrets": {
+      output = scrubSecrets(input);
+      break;
+    }
+    case "csv-escape": {
+      output = csvEscapeLaw(input);
+      break;
+    }
+    case "pkcs8-derive": {
+      output = pkcs8Derive(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2230,6 +2246,9 @@ export function seedComponents(): { seeded: number } {
     ["chain.resolve-specialists", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-resolve-specialists", description: "specialist resolution with dedup" }],
     ["chain.mode-domain", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-mode-domain", description: "mode → skill domain arithmetic" }],
     ["chain.compile-stage", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-compile-stage", description: "the deterministic fallback stage compiler — rigorous output with no model at all" }],
+    ["serial.scrub-secrets", { schema: "factory.component/1", input: "object", output: "object", operation: "scrub-secrets", description: "recursive key-name redaction — backups never carry provider keys" }],
+    ["serial.csv-escape", { schema: "factory.component/1", input: "object", output: "object", operation: "csv-escape", description: "rfc 4180 quoting law" }],
+    ["serial.pkcs8-derive", { schema: "factory.component/1", input: "object", output: "object", operation: "pkcs8-derive", description: "ed25519 private key der reconstruction from raw seed — the asn.1 prefix arithmetic" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

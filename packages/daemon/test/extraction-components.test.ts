@@ -1695,3 +1695,31 @@ test("chain mode-domain — the mapping arithmetic", () => {
   assert.equal((executeComponent(c(), { mode: "media" }) as any).domain, "media");
   assert.equal((executeComponent(c(), { mode: "anything-else" }) as any).domain, "agentic");
 });
+
+
+test("scrub-secrets — key-name redaction recurses, never leaks values", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "scrub-secrets", description: "" }) as any;
+  const out = executeComponent(c(), { keep: "yes", nested: { api_key: "LEAK-ME-NOT", safe: { deep_token: "ALSO-SECRET", fine: 1 } }, arr: [{ password: "x" }] }) as any;
+  const flat = JSON.stringify(out.scrubbed);
+  assert.ok(!flat.includes("LEAK-ME-NOT"), "the api_key value never survives");
+  assert.ok(!flat.includes("x"), "array-nested passwords scrub too");
+  assert.ok(flat.includes("yes") && flat.includes("fine"), "innocent keys survive intact");
+  assert.ok(out.redacted_count >= 2, "the counter counts honestly");
+});
+
+test("csv-escape — rfc 4180: quote on comma/quote/newline, double internal quotes", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "csv-escape", description: "" }) as any;
+  assert.equal((executeComponent(c(), { value: "plain" }) as any).escaped, "plain");
+  assert.equal((executeComponent(c(), { value: "a,b" }) as any).escaped, '"a,b"');
+  assert.equal((executeComponent(c(), { value: 'say "hi"' }) as any).escaped, '"say ""hi"""', "internal quotes double exactly");
+});
+
+test("pkcs8-derive — the asn.1 scaffolding prefix exact, seed appended verbatim", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "pkcs8-derive", description: "" }) as any;
+  const seed = "ab".repeat(32);
+  const out = executeComponent(c(), { seed_hex: seed }) as any;
+  assert.equal(out.der_hex, "302e020100300506032b657004220420" + seed, "der = prefix + seed exactly");
+  assert.equal(out.der_hex.length / 2, 48, "16 bytes scaffolding + 32 bytes seed");
+  const bad = executeComponent(c(), { seed_hex: "tooshort" }) as any;
+  assert.equal(bad.ok, false, "malformed seeds refuse honestly");
+});
