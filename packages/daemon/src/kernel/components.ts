@@ -74,6 +74,7 @@ import { dubSrt, dubAss, dubSrtTime } from "./dubcaptions.ts";
 import { studioAspect, studioLook, studioBeats, studioTables, studioEbuParse } from "./studiomachinery.ts";
 import { reactionAss, reactionLayouts } from "./reactioncaptions.ts";
 import { pixelChiptune, pixelAnchorFilter, pixelProductionPlan, pixelHudAss, pixelTables } from "./pixelmachinery.ts";
+import { showcaseHtml } from "./showcasecompiler.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -397,6 +398,7 @@ const OPERATIONS = new Set([
   "pixel-production-plan", // the explainer plan compiler
   "pixel-hud-ass", // retro hud captions
   "pixel-tables",
+  "showcase-html",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1731,6 +1733,10 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = pixelTables(input);
       break;
     }
+    case "showcase-html": {
+      output = showcaseHtml(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2390,6 +2396,7 @@ export function seedComponents(): { seeded: number } {
     ["pixel.production-plan", { schema: "factory.component/1", input: "object", output: "object", operation: "pixel-production-plan", description: "the explainer plan compiler — verified facts and accuracy guardrails travel by construction" }],
     ["pixel.hud-ass", { schema: "factory.component/1", input: "object", output: "object", operation: "pixel-hud-ass", description: "retro hud captions — scan labels, reveal timing at 65% duration" }],
     ["pixel.tables", { schema: "factory.component/1", input: "object", output: "object", operation: "pixel-tables", description: "the curated explainer ideas and retro palette inventory" }],
+    ["showcase.html", { schema: "factory.component/1", input: "object", output: "object", operation: "showcase-html", description: "the public showcase compiler — escape discipline on every interpolation, featured-video precedence cascade" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

@@ -1984,3 +1984,27 @@ test("pixel hud — scan labels and reveal timing compile", () => {
   assert.ok(tables.ideas.length >= 5, "the curated idea inventory exists");
   assert.ok(tables.palettes.length >= 2, "the palette inventory exists");
 });
+
+
+test("showcase html — escape discipline: interpolation can never inject markup", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "showcase-html", description: "" } as any;
+  const evil = executeComponent(c, {
+    passport: { name: "<script>alert(1)</script>" },
+    creatorCtx: { imports: [], premieres: [{ title: "<img src=x onerror=alert(1)>", top_thumbnail_url: "t.jpg" }] },
+    reactions: [],
+  }) as any;
+  assert.ok(evil.ok);
+  assert.ok(!evil.html.includes("<script>alert(1)</script>"), "script injection dies at the escape layer");
+  assert.ok(!evil.html.includes("<img src=x onerror"), "attribute injection dies too");
+  assert.ok(evil.html.includes("&lt;"), "the escaping is present, not absent");
+});
+
+test("showcase html — deterministic compilation, featured precedence cascade", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "showcase-html", description: "" } as any;
+  const input = { passport: { name: "Owner" }, creatorCtx: { imports: [{ video_url: "v1.mp4" }], premieres: [] }, reactions: [] };
+  const a = executeComponent(c, input) as any;
+  const b = executeComponent(c, input) as any;
+  assert.equal(a.html, b.html, "same inputs, same html byte-for-byte — deterministic");
+  const withReaction = executeComponent(c, { ...input, reactions: [{ title: "My Reaction", video_url: "r.mp4" }], videoExists: true }) as any;
+  assert.ok(withReaction.html.includes("(Split-Screen Reaction)"), "a reaction with existing video takes featured precedence");
+});
