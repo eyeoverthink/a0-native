@@ -27,6 +27,7 @@ import { join, normalize, dirname } from "node:path";
 import { factoryDb } from "./factory.ts";
 import { compileConvergingCinema, compileTrailerSequence, compileDirectorCraftPack } from "./cinema.ts";
 import { craftCameraMovePrompt, craftMultiAngleEdit, craftCentisecondSfx, craftActingRealismScene, craftCatalog } from "./craftlibrary.ts";
+import { compileMusicVideoBlueprint, compileCartoonShowBible } from "./blueprints.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -157,6 +158,9 @@ const OPERATIONS = new Set([
   "craft-centisecond-sfx", // {video_ref, runtime, cues} → the sfx design
   "craft-acting-realism", // scene params → the 12-section compiler output
   "craft-catalog", // the camera movement catalog itself — data as truth
+  // the production blueprint compilers — music video and cartoon show bible ———
+  "blueprint-music-video", // {style, bpm, lyrics, cast} → the mv blueprint
+  "blueprint-cartoon-bible", // show params → the full episode compilation
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -839,6 +843,14 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = craftCatalog();
       break;
     }
+    case "blueprint-music-video": {
+      output = compileMusicVideoBlueprint(input);
+      break;
+    }
+    case "blueprint-cartoon-bible": {
+      output = compileCartoonShowBible(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1334,6 +1346,8 @@ export function seedComponents(): { seeded: number } {
     ["craft.centisecond-sfx", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-centisecond-sfx", description: "centisecond V2V SFX-only sound design compiler" }],
     ["craft.acting-realism", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-acting-realism", description: "acting and realism 12-section scene compiler" }],
     ["craft.catalog", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-catalog", description: "the camera movement catalog itself — the data the grammar compiles from" }],
+    ["blueprint.music-video", { schema: "factory.component/1", input: "object", output: "object", operation: "blueprint-music-video", description: "the music video blueprint — style presets, lyric parsing, performer casting. verbatim from musicVideoDirector.js" }],
+    ["blueprint.cartoon-bible", { schema: "factory.component/1", input: "object", output: "object", operation: "blueprint-cartoon-bible", description: "the cartoon show bible — full episode compilation. verbatim from cartoonSkillBible.js" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

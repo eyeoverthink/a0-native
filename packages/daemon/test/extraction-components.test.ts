@@ -696,3 +696,28 @@ test("ACTING REALISM LAW: the scene compiler produces the full sectioned output 
   assert.equal(JSON.stringify(a), JSON.stringify(b), "same scene, same compilation — reproducibility is the point");
   assert.ok(JSON.stringify(a).length > 500, "the compilation is substantial, not a stub");
 });
+
+// ——— the production blueprints — music video and cartoon bible ———
+
+test("MV BLUEPRINT BPM LAW: tempo clamps to the danceable band — verbatim bounds", () => {
+  const compile = (input: object) => executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "blueprint-music-video", description: "" }, input) as any;
+  assert.equal(compile({ bpm: 999 }).bpm, 168, "the ceiling binds");
+  assert.equal(compile({ bpm: 10 }).bpm, 68, "the floor binds");
+});
+
+test("MV BLUEPRINT LYRIC LAW: bracketed sections parse into performer-routed parts — the blueprint is arithmetic", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "blueprint-music-video", description: "" }, { lyrics_text: "[Verse]\nline one\nline two\n[Chorus]\nchorus line" }) as any;
+  assert.ok(out.sections.length >= 2, "verse and chorus both parse");
+  const chorus = out.sections.find((s: any) => /chorus/i.test(s.section));
+  assert.ok(chorus, "the chorus section exists");
+  assert.ok(/All Trio/.test(chorus.performer), "the chorus routes to the full cast — verbatim logic");
+});
+
+test("CARTOON BIBLE LAW: the compilation carries the show's identity and premise deterministically", () => {
+  const compile = (input: object) => executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "blueprint-cartoon-bible", description: "" }, input) as any;
+  const a = compile({ show_title: "Cold Storage" });
+  const b = compile({ show_title: "Cold Storage" });
+  assert.equal(JSON.stringify(a), JSON.stringify(b), "same show, same bible — reproducibility");
+  assert.equal(a.show_title, "Cold Storage");
+  assert.ok(JSON.stringify(a).length > 1000, "the bible is a substantial compilation");
+});
