@@ -233,6 +233,90 @@ export function retireEntity(idOrName: string, actor: string): boolean {
 // THE MECHANISM OF POWER: roster → tool set. the union of every available
 // capability's provides. this is what the loop offers the entity — nothing
 // more exists in its world, nothing less is taken away
+// ————————————————————————————————————————————————————————————————
+// the executive tier — the factory's own management, composed the same
+// way as every capability: declaratively, idempotently, at boot. the
+// user's doctrine made structural: "from bare metal to C-level
+// employees, this is a system of components." the extracted machinery
+// is never warehouse inventory — it is ROSTERED, and the roster is
+// the org. covers are written in the language work actually arrives
+// in, because fit matches words honestly and never stems.
+// ————————————————————————————————————————————————————————————————
+const EXECUTIVE_TIER: Parameters<typeof composeEntity>[0][] = [
+  {
+    name: "chief-oversight-officer",
+    role: "executive",
+    roster: ["cap.oversight-engine", "cap.chain-consensus", "cap.auditor", "cap.truth-ledger"],
+    model: "gpt-oss:20b",
+    covers: ["policy decisions approval review oversight irreversible gating", "consensus jev audit review", "truth ledger facts provenance"],
+    createdBy: "system-seed",
+  },
+  {
+    name: "chief-of-operations",
+    role: "executive",
+    roster: ["cap.cron-engine", "cap.routines", "cap.chain-engine", "cap.forge-compilers"],
+    model: "gpt-oss:20b",
+    covers: ["schedule cron scheduling backup timezone operations", "slot resolution fallback compile chain stage", "forge blueprint code pack generation"],
+    createdBy: "system-seed",
+  },
+  {
+    name: "security-officer",
+    role: "executive",
+    roster: ["cap.rea-engine", "cap.workspace-law", "cap.serialization-laws", "cap.membrane", "cap.ssrf-shield"],
+    model: "gpt-oss:20b",
+    covers: ["reverse engineer binary entropy format detection analysis", "path traversal workspace security", "redact secrets scrub injection membrane security scan"],
+    createdBy: "system-seed",
+  },
+  {
+    name: "epistemics-lead",
+    role: "executive",
+    roster: ["cap.binder-induction", "cap.think-loop", "cap.phi-dream", "cap.epistemic-judge"],
+    model: "gpt-oss:20b",
+    covers: ["induce skill binding examples learning induction", "memory repair regression goal operator", "verify anti-lie hallucination judge epistemic"],
+    createdBy: "system-seed",
+  },
+  {
+    name: "measurement-lead",
+    role: "executive",
+    roster: ["cap.gauntlet-measurement", "cap.gauntlet-arithmetic", "cap.flight-school"],
+    model: "gpt-oss:20b",
+    covers: ["measure capable capability gauntlet seeded trials verdict", "benchmark evaluate candidate measurement", "trust progression flight school"],
+    createdBy: "system-seed",
+  },
+  {
+    name: "production-operations-lead",
+    role: "executive",
+    roster: ["cap.production-presets", "cap.cinema-craft", "cap.production-blueprints", "cap.production-verify", "cap.showbiz-machinery"],
+    model: "gpt-oss:20b",
+    covers: ["compile finish filter style preset production cinema craft", "loudness ducking broadcast master audio", "verify drift factual production media"],
+    createdBy: "system-seed",
+  },
+  {
+    name: "foundations-engineer",
+    role: "executive",
+    roster: ["cap.baremetal-primitives", "cap.serialization-core", "cap.merkle", "cap.ed25519-verify"],
+    model: "gpt-oss:20b",
+    covers: ["merkle proof inclusion ed25519 verify crypto hash", "serialize zip archive bytes", "sha256 base64 bare metal primitives"],
+    createdBy: "system-seed",
+  },
+];
+
+export function seedExecutiveTier(): { seeded: number } {
+  let count = 0;
+  for (const seed of EXECUTIVE_TIER) {
+    if (!getEntity(seed.name)) {
+      try {
+        composeEntity(seed);
+        count++;
+      } catch {
+        // capabilities not yet seeded in this home — the caller orders seeding;
+        // a missing roster entry is absence, honestly, and absence composes nothing
+      }
+    }
+  }
+  return { seeded: count };
+}
+
 export function deriveTools(entity: Entity): string[] {
   const toolSet = new Set<string>();
   for (const capId of entity.roster) {
