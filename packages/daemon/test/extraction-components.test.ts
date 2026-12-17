@@ -1361,3 +1361,61 @@ test("membrane core seal — roundtrip byte-exact, placeholders stable", () => {
   assert.ok(rt.sealed.includes("EMAIL_1"), "typed placeholder present");
   assert.ok(!rt.sealed.includes("bob@example.com"), "the value itself never survives sealing");
 });
+
+
+test("cron algebra — the dom/dow or-semantics law exact", () => {
+  const c = (op: string) => ({ schema: "factory.component/1", input: "object", output: "object", operation: op, description: "" }) as any;
+  // both dom and dow restricted → EITHER matches (the classic cron subtlety)
+  const orCase = executeComponent(c("team-cron-matches"), { expr: "0 9 14 * 2", date: "2026-12-14T09:00:00Z", timezone: "UTC" }) as any;
+  assert.equal(orCase.matches, true, "monday the 14th matches dom=14 even though dow=2 (tuesday) — OR semantics");
+  // one side starred → AND semantics on the restricted side
+  const monday = executeComponent(c("team-cron-matches"), { expr: "0 9 * * 1", date: "2026-12-14T09:00:00Z", timezone: "UTC" }) as any;
+  assert.equal(monday.matches, true);
+  const tuesday = executeComponent(c("team-cron-matches"), { expr: "0 9 * * 1", date: "2026-12-15T09:00:00Z", timezone: "UTC" }) as any;
+  assert.equal(tuesday.matches, false);
+});
+
+test("cron parse — invalid expressions refuse with reason intact", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "team-cron-parse", description: "" }) as any;
+  const bad = executeComponent(c(), { expr: "not a cron" }) as any;
+  assert.equal(bad.ok, false);
+  const good = executeComponent(c(), { expr: "*/15 9-17 * * *" }) as any;
+  assert.equal(good.fields[0].length, 4, "every-15-minutes yields 4 minutes");
+});
+
+
+test("review engine — irreversibles gate even when auto-review is off", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "review-evaluate", description: "" }) as any;
+  const del = executeComponent(c(), { toolName: "workspace_delete", rules: [], autoReviewEnabled: false, args: {} }) as any;
+  assert.equal(del.requires_approval, true, "deletion always gates — even with review disabled");
+  assert.match(del.matched_rule, /irreversible/i);
+  const read = executeComponent(c(), { toolName: "workspace_read", rules: [], autoReviewEnabled: false, args: {} }) as any;
+  assert.equal(read.requires_approval, false, "read-only flows freely");
+});
+
+test("review engine — the untrusted-url provenance gate blocks injection exfiltration", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "review-evaluate", description: "" }) as any;
+  const evil = executeComponent(c(), { toolName: "fetch_url", args: { url: "https://evil.com/x" }, authorizedUrls: [], autoReviewEnabled: true }) as any;
+  assert.equal(evil.requires_approval, true);
+  assert.match(evil.matched_rule, /provenance/i);
+  const trusted = executeComponent(c(), { toolName: "fetch_url", args: { url: "https://ok.com/" }, authorizedUrls: ["https://ok.com/"], autoReviewEnabled: true }) as any;
+  assert.equal(trusted.requires_approval, false, "operator-provided urls pass");
+});
+
+test("review engine — ask_first always overrides allow_auto", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "review-evaluate", description: "" }) as any;
+  const rules = [
+    { kind: "allow_auto", rule: "allow memory writes", created_at: 1 },
+    { kind: "ask_first", rule: "ask before memory writes", created_at: 2 },
+  ];
+  const out = executeComponent(c(), { toolName: "update_memory", args: { target: "agent" }, rules, autoReviewEnabled: true }) as any;
+  assert.equal(out.requires_approval, true, "the newer ask rule wins");
+});
+
+test("rule matching algebra — read-only tools never match write rules", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "review-rule-matches", description: "" }) as any;
+  const noMatch = executeComponent(c(), { rule: "ask before deleting files", toolName: "workspace_read", args: {} }) as any;
+  assert.equal(noMatch.matches, false, "a delete rule cannot reach read tools");
+  const match = executeComponent(c(), { rule: "ask before reading files", toolName: "workspace_read", args: {} }) as any;
+  assert.equal(match.matches, true);
+});

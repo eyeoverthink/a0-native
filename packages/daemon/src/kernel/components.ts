@@ -53,6 +53,8 @@ import { injectionScan, secretsRedact, untrustedWrap, goalScreen, jevEvaluate, w
 import { inductionNumberTokens, inductionInduce, inductionApplySpec, inductionLeaveOneOut, inductionCompileSpec, inductionNovelWording } from "./binderinduction.ts";
 import { streamTailHold, streamSecretPrefixes } from "./streamguard.ts";
 import { membraneDetect, membraneSealRoundtrip } from "./membranecore.ts";
+import { cronParse, cronMatches, cronDescribe } from "./cronengine.ts";
+import { reviewEvaluate, reviewVerifyReceipt, reviewRuleMatches, reviewCanonicalizeUrl } from "./reviewengine.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -294,6 +296,14 @@ const OPERATIONS = new Set([
   // the privacy membrane core — detector families + seal sessions ———
   "membrane-core-detect", // fifteen detector families, overlap-resolved spans
   "membrane-core-seal-roundtrip",
+  // the team layer — C-level organizational machinery ———
+  "team-cron-parse", // 5-field cron expression → field sets
+  "team-cron-matches", // expr + date → match verdict, dom/dow or-semantics exact
+  "team-cron-describe",
+  "review-evaluate", // the c-level oversight decision core
+  "review-verify-receipt", // ed25519 receipt verification (never signing)
+  "review-rule-matches", // plain-english rule matching algebra
+  "review-canonicalize-url",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1320,6 +1330,34 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = membraneSealRoundtrip(input);
       break;
     }
+    case "team-cron-parse": {
+      output = cronParse(input);
+      break;
+    }
+    case "team-cron-matches": {
+      output = cronMatches(input);
+      break;
+    }
+    case "team-cron-describe": {
+      output = cronDescribe(input);
+      break;
+    }
+    case "review-evaluate": {
+      output = reviewEvaluate(input);
+      break;
+    }
+    case "review-verify-receipt": {
+      output = reviewVerifyReceipt(input);
+      break;
+    }
+    case "review-rule-matches": {
+      output = reviewRuleMatches(input);
+      break;
+    }
+    case "review-canonicalize-url": {
+      output = reviewCanonicalizeUrl(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1901,6 +1939,13 @@ export function seedComponents(): { seeded: number } {
     ["membrane.stream-prefixes", { schema: "factory.component/1", input: "object", output: "object", operation: "streamguard-prefixes", description: "the known secret prefix table" }],
     ["membrane.detect", { schema: "factory.component/1", input: "object", output: "object", operation: "membrane-core-detect", description: "fifteen detector families — luhn-validated, overlap-resolved" }],
     ["membrane.seal-roundtrip", { schema: "factory.component/1", input: "object", output: "object", operation: "membrane-core-seal-roundtrip", description: "privacy sealing with placeholder roundtrip — the membrane note's arithmetic" }],
+    ["team.cron-parse", { schema: "factory.component/1", input: "object", output: "object", operation: "team-cron-parse", description: "5-field cron algebra — lists, ranges, steps, sunday-7 normalization" }],
+    ["team.cron-matches", { schema: "factory.component/1", input: "object", output: "object", operation: "team-cron-matches", description: "cron match verdict — the dom/dow or-semantics law exact" }],
+    ["team.cron-describe", { schema: "factory.component/1", input: "object", output: "object", operation: "team-cron-describe", description: "cron expression → human schedule description" }],
+    ["team.review-evaluate", { schema: "factory.component/1", input: "object", output: "object", operation: "review-evaluate", description: "the oversight decision core — irreversibles always gate, untrusted urls blocked, ask_first overrides allow_auto" }],
+    ["team.review-verify-receipt", { schema: "factory.component/1", input: "object", output: "object", operation: "review-verify-receipt", description: "sva-ap/1 approval receipt verification — never signing" }],
+    ["team.review-rule-matches", { schema: "factory.component/1", input: "object", output: "object", operation: "review-rule-matches", description: "plain-english policy rules × tool actions" }],
+    ["team.canonicalize-url", { schema: "factory.component/1", input: "object", output: "object", operation: "review-canonicalize-url", description: "url canonicalization for provenance" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
