@@ -26,6 +26,20 @@ function agentHome(): string {
   return process.env.A0_AGENT_HOME || join(homedir(), ".agent");
 }
 
+// the workspace doctrine, earned live 2026-12-17: the runner's fallback was
+// the daemon's own cwd — every production floor task wrote into the factory's
+// source tree, and checks validated there. floor work is mission work: each
+// task gets its own folder inside the agent home, created on demand, stable
+// across every turn and retry. the daemon's tree is the factory's body —
+// workers never write in it. a task carrying an explicit workspace still
+// wins: the operator's choice is sovereign over the default.
+export function taskWorkspace(task: { id: string; workspace?: string | null }): string {
+  if (task.workspace?.trim()) return task.workspace;
+  const dir = join(agentHome(), "factory-workspaces", String(task.id));
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
 function dbPath(): string {
   const dir = join(agentHome(), "factory");
   mkdirSync(dir, { recursive: true });

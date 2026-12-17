@@ -5,7 +5,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { reconcileOnStartup } from "./kernel/management.ts";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { runLoop, type LoopConfig } from "./kernel/loop.ts";
@@ -1305,7 +1305,16 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
           // as infrastructure truth so the cycle never records it as work
           return { reply: result.reply, steps: result.steps, tokensUsed: result.tokensUsed, engineUnreachable: result.honest === false };
         };
-        const result = await runnerTick(executor, () => process.cwd());
+        // the workspace doctrine, earned live 2026-12-17: the fallback was
+        // process.cwd() — every floor task in production wrote into the
+        // daemon's own source tree, and checks validated there. floor work
+        // is mission work: each task gets its own folder inside the agent
+        // home, created on demand, stable across its turns. the daemon's
+        // tree is the factory's body — workers never write in it. a task
+        // carrying an explicit workspace still wins: the operator's choice
+        // is sovereign over the default.
+        const { taskWorkspace } = await import("./kernel/factory.ts");
+        const result = await runnerTick(executor, (task: any) => taskWorkspace(task));
         if (result.picked) console.log(`  runner: ${result.picked} task(s) picked up — the board moves`);
         // dev-mode polling rides the pacemaker — read-only git, errors local.
         // throttled: repos don't need per-tick attention, per-minute is plenty
