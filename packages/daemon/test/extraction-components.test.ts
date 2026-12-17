@@ -934,3 +934,24 @@ test("LOG4J LAW: nested lookup obfuscation unrolls to the payload", () => {
   const out = executeComponent({ schema: "factory.component/1", input: "object", output: "string", operation: "membrane-normalize-scan", description: "" }, { text: "${lower:j}ndi" }) as string;
   assert.ok(out.includes("jndi"), "the folded payload emerges — evasion is arithmetic, not hiding");
 });
+
+// ——— the vocabulary shield + adversarial battery ———
+
+test("VOCABULARY LAW: spoken forms rewrite to their canonical replacements — longest match first", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "vocab-apply", description: "" }, { entries: [{ spoken: "fraymus", replacement: "FRAYMUS" }, { spoken: "fray", replacement: "FRAY" }], text: "fraymus and fray" }) as any;
+  assert.ok(out.rewritten_text.includes("FRAYMUS"), "the long form wins");
+  assert.ok(!out.rewritten_text.includes("FRAYMUSMUS"), "no double-application corruption");
+});
+
+test("BATTERY LAW: every attack is blocked — the membrane defends all fifteen vectors", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "membrane-attack-battery", description: "" }, {}) as any;
+  assert.equal(out.total_attacks, 15, "the full battery runs");
+  assert.equal(out.all_defended, true, "zero exposures — bit-flip, forgery, replay, truncation, downgrade, prompt extraction, all blocked");
+});
+
+test("BATTERY DETERMINISM LAW: invented timestamps never reach lattice output", () => {
+  const a = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "membrane-attack-battery", description: "" }, {});
+  const b = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "membrane-attack-battery", description: "" }, {});
+  assert.equal(JSON.stringify(a), JSON.stringify(b), "byte-identical across runs");
+  assert.equal((a as any).executed_at, undefined, "the evidence chain owns provenance — components never invent time");
+});
