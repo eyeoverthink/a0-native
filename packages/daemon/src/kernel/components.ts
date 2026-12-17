@@ -71,7 +71,7 @@ import { seedanceCompile, seedanceValidate } from "./seedancecomposer.ts";
 import { llmExtractJson, llmResolveProvider } from "./llmboundary.ts";
 import { visionSobel, visionPalette, visionAlphaMask } from "./visionmask.ts";
 import { dubSrt, dubAss, dubSrtTime } from "./dubcaptions.ts";
-import { studioAspect, studioLook, studioBeats, studioTables, studioEbuParse } from "./studiomachinery.ts";
+import { studioAspect, studioLook, studioBeats, studioTables, studioEbuParse, studioCartridgeCompile } from "./studiomachinery.ts";
 import { reactionAss, reactionLayouts } from "./reactioncaptions.ts";
 import { pixelChiptune, pixelAnchorFilter, pixelProductionPlan, pixelHudAss, pixelTables } from "./pixelmachinery.ts";
 import { showcaseHtml } from "./showcasecompiler.ts";
@@ -391,6 +391,7 @@ const OPERATIONS = new Set([
   "studio-beats", // script beat-splitting arithmetic
   "studio-tables", // the full table inventory
   "studio-ebu-parse",
+  "studio-cartridge-compile", // the cartridge production compiler — composition over owned tables
   "reaction-ass", // the reaction caption compiler
   "reaction-layouts",
   "pixel-chiptune", // the nes chiptune synthesizer
@@ -1705,6 +1706,10 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = studioEbuParse(input);
       break;
     }
+    case "studio-cartridge-compile": {
+      output = studioCartridgeCompile(input);
+      break;
+    }
     case "reaction-ass": {
       output = reactionAss(input);
       break;
@@ -2389,6 +2394,7 @@ export function seedComponents(): { seeded: number } {
     ["studio.beats", { schema: "factory.component/1", input: "object", output: "object", operation: "studio-beats", description: "beat-splitting arithmetic — clamped 3-8, remainder-first distribution" }],
     ["studio.tables", { schema: "factory.component/1", input: "object", output: "object", operation: "studio-tables", description: "the studio table inventory — aspects, looks, transitions, grades, cartridges" }],
     ["studio.ebu-parse", { schema: "factory.component/1", input: "object", output: "object", operation: "studio-ebu-parse", description: "ebur128 summary parsing — loudness arithmetic from stderr text" }],
+    ["studio.cartridge-compile", { schema: "factory.component/1", input: "object", output: "object", operation: "studio-cartridge-compile", description: "cartridge id → the deterministic production package: spec resolution, aspect geometry, look, bpm-locked beat grid, loudness/caption/language targets — composition over owned tables" }],
     ["reaction.ass", { schema: "factory.component/1", input: "object", output: "object", operation: "reaction-ass", description: "reaction captions — 3 words per cue, layout-selected styles, uppercase enforcement" }],
     ["reaction.layouts", { schema: "factory.component/1", input: "object", output: "object", operation: "reaction-layouts", description: "the split-screen layout inventory" }],
     ["pixel.chiptune", { schema: "factory.component/1", input: "object", output: "object", operation: "pixel-chiptune", description: "the nes chiptune synthesizer — pulse lead, triangle bass, lfsr percussion, byte-exact deterministic audio" }],
@@ -2471,6 +2477,14 @@ const WORKFLOW_SEEDS: { name: string; chain: ChainStep[]; sampleInput: unknown }
     name: "reaction.caption-line",
     chain: ["reaction.ass", "json.stringify", "file.write-output"],
     sampleInput: { title: "the reaction", timings: [{ word: "wow", start: 0, end: 0.5 }], durationSec: 4, layoutId: "wireframe-tutorial" },
+  },
+  {
+    // the cartridge production line — a cartridge id becomes the complete
+    // deterministic production package: spec, geometry, look, the bpm-locked
+    // beat grid, loudness and caption targets. the feel layer compiled
+    name: "cartridge.production-line",
+    chain: ["studio.cartridge-compile", "json.stringify", "file.write-output"],
+    sampleInput: { cartridgeId: "neon-noir-trailer", durationSec: 30 },
   },
   {
     // the oversight memory job: content screened, then the regression-gated

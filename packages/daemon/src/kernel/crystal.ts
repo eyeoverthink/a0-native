@@ -136,6 +136,7 @@ const CANONICAL_COVERS: { taskClass: string; workflow: string }[] = [
   { taskClass: "dub-captioning", workflow: "dub.caption-line" },
   { taskClass: "reaction-captioning", workflow: "reaction.caption-line" },
   { taskClass: "film-production", workflow: "film.production-line" },
+  { taskClass: "cartridge-production", workflow: "cartridge.production-line" },
 ];
 
 export function seedCanonicalCovers(): { seeded: number } {

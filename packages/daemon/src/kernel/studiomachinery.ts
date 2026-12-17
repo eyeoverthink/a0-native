@@ -303,3 +303,51 @@ export function studioEbuParse(opts: unknown): unknown {
   const o = (opts && typeof opts === "object" ? opts : {}) as any;
   return { ok: true, loudness: parseEbuR128Summary(String(o?.stderr ?? (typeof opts === "string" ? opts : ""))) };
 }
+
+// ———————————————————————————— the cartridge compiler ————————————————————————————
+// composition, not extraction: the original resolved cartridges inside runtime
+// orchestration. the lattice owns every table the resolution touches — so the
+// deterministic core of a cartridge production compiles here, as the factory's
+// own product machinery. unknown cartridges refuse honestly; the beat grid is
+// bpm-locked arithmetic (60/bpm per beat, remainder carried honestly); nothing
+// is invented that the tables do not say.
+export function cartridgeCompile(opts: unknown): unknown {
+  const o = (opts && typeof opts === "object" ? opts : {}) as any;
+  const id = String(o?.cartridgeId ?? o?.id ?? "");
+  const cartridge = (PRESET_SHOW_CARTRIDGES as any[]).find((c) => c.id === id) ?? null;
+  if (!cartridge) {
+    return { ok: false, error: `unknown cartridge "${id}" — the catalog: ${(PRESET_SHOW_CARTRIDGES as any[]).map((c) => c.id).join(", ")}` };
+  }
+  const geometry = getAspectGeometry(cartridge.aspect);
+  const look = getLookPreset(cartridge.look_id) ?? null;
+  const durationSec = Number(o?.durationSec ?? 60);
+  // the bpm-locked beat grid: one beat per 60/bpm seconds across the runtime —
+  // bar positions the nle stitches against. beat count is floor arithmetic,
+  // the remainder lands in the final partial beat, honestly marked
+  const beatSec = 60 / Number(cartridge.bpm ?? 120);
+  const fullBeats = Math.floor(durationSec / beatSec);
+  const remainder = durationSec - fullBeats * beatSec;
+  const beatGrid = [];
+  for (let i = 0; i < fullBeats; i++) {
+    beatGrid.push({ beat: i + 1, start: +(i * beatSec).toFixed(3), end: +((i + 1) * beatSec).toFixed(3), partial: false });
+  }
+  if (remainder > 0.001) {
+    beatGrid.push({ beat: fullBeats + 1, start: +(fullBeats * beatSec).toFixed(3), end: +durationSec.toFixed(3), partial: true });
+  }
+  return {
+    ok: true,
+    cartridge,
+    geometry,
+    look,
+    beatGrid: { bpm: cartridge.bpm, beatSec: +beatSec.toFixed(4), beats: beatGrid },
+    loudness: { target_lufs: cartridge.target_lufs },
+    captionStyle: cartridge.caption_style,
+    languages: cartridge.languages,
+    pipeline: cartridge.pipeline,
+    durationSec,
+  };
+}
+
+export function studioCartridgeCompile(opts: unknown): unknown {
+  return cartridgeCompile(opts);
+}

@@ -145,3 +145,28 @@ test("determinism: same input, same output, same hash — components are pure", 
   assert.equal(a.output, b.output);
   assert.equal(a.trace[0].hash, b.trace[0].hash, "same component, same hash — identity is content");
 });
+
+
+test("the cartridge compiler — bpm-locked beat arithmetic exact, unknown ids refused honestly", async () => {
+  const { cartridgeCompile } = await import("../src/kernel/studiomachinery.ts");
+  // 124bpm is exactly 62 beats per 30 seconds — the grid must be exact, no drift
+  const r = cartridgeCompile({ cartridgeId: "neon-noir-trailer", durationSec: 30 });
+  assert.equal(r.ok, true);
+  assert.equal(r.beatGrid.beats.length, 62, "124bpm across 30s is exactly 62 beats");
+  assert.equal(r.beatGrid.beats[0].start, 0);
+  assert.equal(r.beatGrid.beats[61].end, 30, "the grid lands exactly on the duration");
+  assert.equal(r.beatGrid.beats.every((b) => !b.partial), true, "exact division carries no partial");
+  // odd durations carry the remainder honestly in a marked partial beat
+  const odd = cartridgeCompile({ cartridgeId: "neon-noir-trailer", durationSec: 31 });
+  const last = odd.beatGrid.beats[odd.beatGrid.beats.length - 1];
+  assert.equal(last.partial, true, "the remainder is a marked partial beat, never silent drift");
+  assert.equal(last.end, 31);
+  // the cartridge's tables resolve — geometry, look, pipeline travel with the package
+  assert.ok(r.geometry, "aspect geometry resolves");
+  assert.ok(r.look, "the cinema look resolves");
+  assert.deepEqual(r.pipeline, ["trailer-architect", "audio-master", "nle-stitcher", "director-agent"]);
+  // unknown cartridges refuse with the catalog named — never a guess
+  const bad = cartridgeCompile({ cartridgeId: "invented-cartridge" });
+  assert.equal(bad.ok, false);
+  assert.match(bad.error, /neon-noir-trailer/, "the refusal names the real catalog");
+});
