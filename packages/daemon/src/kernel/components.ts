@@ -46,6 +46,7 @@ import { compileTimelinePrompt, auditParts, scanFactualDrift } from "./productio
 import { glyphEncode, glyphDecode } from "./glyphsmith.ts";
 import { scriptCheck, shotPlanBuild, shotPlanVerify, dagTopoSort, cadencePlan } from "./retentionmath.ts";
 import { compilePixelPlan, compileBlenderPreviz, formatCreatorDna, parseEpisodeDialogue } from "./productioncompilers.ts";
+import { ipClassify, ipv6Parse, secretCompare } from "./ssrfshield.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -253,6 +254,10 @@ const OPERATIONS = new Set([
   "compile-blender-previz", // bpy script generation
   "format-creator-dna", // creator voice → prompt block
   "parse-episode-dialogue",
+  // the ssrf shield — the network membrane ———
+  "ssrf-ip-classify", // ip → loopback/private classification, all tunneling evasions covered
+  "ssrf-ipv6-parse", // ipv6 → hextets with embedded v4 conversion
+  "ssrf-secret-compare",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1171,6 +1176,18 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = parseEpisodeDialogue(input);
       break;
     }
+    case "ssrf-ip-classify": {
+      output = ipClassify(input);
+      break;
+    }
+    case "ssrf-ipv6-parse": {
+      output = ipv6Parse(input);
+      break;
+    }
+    case "ssrf-secret-compare": {
+      output = secretCompare(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1725,6 +1742,9 @@ export function seedComponents(): { seeded: number } {
     ["production.blender-previz", { schema: "factory.component/1", input: "object", output: "object", operation: "compile-blender-previz", description: "bpy previz generation — lens clamps, frame arithmetic, shake bounds" }],
     ["production.creator-dna", { schema: "factory.component/1", input: "object", output: "object", operation: "format-creator-dna", description: "creator voice formatting — red lines never violated" }],
     ["production.episode-dialogue", { schema: "factory.component/1", input: "object", output: "object", operation: "parse-episode-dialogue", description: "cartoon episode dialogue parsing" }],
+    ["membrane.ip-classify", { schema: "factory.component/1", input: "object", output: "object", operation: "ssrf-ip-classify", description: "ssrf defense in arithmetic — every tunneling evasion covered" }],
+    ["membrane.ipv6-parse", { schema: "factory.component/1", input: "object", output: "object", operation: "ssrf-ipv6-parse", description: "ipv6 parsing with embedded v4 conversion" }],
+    ["membrane.secret-compare", { schema: "factory.component/1", input: "object", output: "object", operation: "ssrf-secret-compare", description: "timing-safe secret comparison" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

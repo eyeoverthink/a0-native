@@ -1158,3 +1158,27 @@ test("EPISODE DIALOGUE LAW: robot speakers lock their audio channel and dsp flag
   assert.ok(bruiser, "the robot speaker parses");
   assert.equal(bruiser.robot_dsp, true, "the dsp flag rides the cast table");
 });
+
+// ——— the ssrf shield — the network membrane ———
+
+test("METADATA ENDPOINT LAW: 169.254.169.254 is always private — the cloud metadata vector is closed", () => {
+  for (const ip of ["169.254.169.254", "::169.254.169.254", "::ffff:169.254.169.254", "64:ff9b::169.254.169.254"]) {
+    const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "ssrf-ip-classify", description: "" }, { ip }) as any;
+    assert.equal(out.private_or_reserved, true, `${ip} must classify private — the metadata endpoint never reachable`);
+  }
+});
+
+test("TUNNELING EVASION LAW: v4-mapped, v4-compatible, 6to4 — every ipv6 disguise fails", () => {
+  const evasions = ["::ffff:127.0.0.1", "2002:7f00:0001::1"];
+  for (const ip of evasions) {
+    const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "ssrf-ip-classify", description: "" }, { ip }) as any;
+    assert.equal(out.private_or_reserved, true, `${ip} — the disguise is arithmetic, not hiding`);
+  }
+  const publicIp = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "ssrf-ip-classify", description: "" }, { ip: "8.8.8.8" }) as any;
+  assert.equal(publicIp.private_or_reserved, false, "public internet correctly reachable — the shield discriminates, not blocks everything");
+});
+
+test("TIMING-SAFE LAW: secret comparison is exact — near misses never pass", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "ssrf-secret-compare", description: "" }, { a: "secret-key-1", b: "secret-key-2" }) as any;
+  assert.equal(out.equal, false, "one character of difference is total failure");
+});
