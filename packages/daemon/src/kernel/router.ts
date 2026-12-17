@@ -43,6 +43,19 @@ export interface ModelEndpoint {
 // per-endpoint when the model genuinely carries more or less
 export const DEFAULT_NUM_CTX = 32768;
 
+// THE WATCHDOG — extracted from the user's phi-harmonic Rule 3 (bounded
+// concurrency watchdog) and the gauntlet's sandbox timeouts: inference that
+// never returns is not patience, it is infrastructure dying silently. CPU
+// inference legitimately takes minutes, so the bound is generous — but it
+// is FINITE, because an unbounded wait is indistinguishable from death and
+// the floor cannot tell the difference. the timeout classifies through the
+// same machinery as endpoint death: infrastructure, never work failure
+// read lazily, never captured at load — a constant frozen at import time is
+// a constant nothing can test or tune per-process
+export function inferWatchdogMs(): number {
+  return Number(process.env.A0_INFER_WATCHDOG_MS) || 8 * 60 * 1000;
+}
+
 const ollamaEndpoint = (ep?: string) => (ep || "http://127.0.0.1:11434").replace(/\/$/, "");
 
 // ollama chat with tool support: tools are declared in the OpenAI-compatible
@@ -73,11 +86,25 @@ export async function infer(
       function: { name: t.name, description: t.description, parameters: t.inputSchema },
     }));
   }
-  const res = await fetch(`${ollamaEndpoint(ep.endpoint)}/api/chat`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${ollamaEndpoint(ep.endpoint)}/api/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(inferWatchdogMs()),
+    });
+  } catch (e: any) {
+    // the watchdog speaking is infrastructure truth, named exactly: the model
+    // never finished answering, so nothing about the work was learned. the
+    // message must carry the class because the loop classifies BY the error
+    if (e?.name === "TimeoutError" || e?.name === "AbortError") {
+      throw Error(`unreachable: inference watchdog fired after ${Math.round(inferWatchdogMs() / 60000)} minutes — the engine hung, never the work. patience is finite or it is indistinguishable from death`);
+    }
+    // endpoint death already arrives here as fetch failure — name the class
+    // plainly so nothing downstream has to guess whether the model spoke
+    throw Error(`unreachable: ${String(e?.message || e).slice(0, 200)}`);
+  }
   if (!res.ok) throw Error(`ollama ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const data = await res.json();
   const msg = data.message || {};
