@@ -1419,3 +1419,38 @@ test("rule matching algebra — read-only tools never match write rules", () => 
   const match = executeComponent(c(), { rule: "ask before reading files", toolName: "workspace_read", args: {} }) as any;
   assert.equal(match.matches, true);
 });
+
+
+test("jev consensus — reject vetoes regardless of weight, empty panels fail closed", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "chain-consensus", description: "" }) as any;
+  const veto = executeComponent(c(), { votes: [
+    { verdict: "approve", weight: 10, confidence: 1 },
+    { verdict: "reject", weight: 0.1, confidence: 0.5 },
+  ] }) as any;
+  assert.equal(veto.jev_status, "rejected", "a single weak reject vetoes overwhelming approval");
+  const empty = executeComponent(c(), { votes: [] }) as any;
+  assert.equal(empty.jev_status, "disputed", "empty panels are never auto-approved");
+  assert.equal(empty.jev_score, 0);
+  const strong = executeComponent(c(), { votes: [{ verdict: "approve", weight: 1, confidence: 1 }] }) as any;
+  assert.equal(strong.jev_status, "approved");
+});
+
+test("never-drop lock — warnings cannot be overwritten or downgraded", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "chain-dedup-ledger", description: "" }) as any;
+  const out = executeComponent(c(), { entries: [
+    { dedup_key: "risk-x", entry_type: "warning", content: "danger", source_stage: "Critic" },
+    { dedup_key: "risk-x", entry_type: "claim", content: "harmless", source_stage: "Architect" },
+  ], chainRunId: "r", chainTitle: "t" }) as any;
+  assert.equal(out.entries.length, 1, "same dedup key merges");
+  assert.equal(out.entries[0].entry_type, "warning", "the warning survives — the claim cannot downgrade it");
+  assert.ok(out.entries[0].content.includes("harmless"), "but the evidence merges in");
+  assert.ok(out.entries[0].never_drop, "never_drop locked");
+});
+
+test("keyword extraction — stop words never surface", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "chain-extract-keywords", description: "" }) as any;
+  const out = executeComponent(c(), { text: "build the system with the creators and their tools" }) as any;
+  assert.ok(!out.keywords.includes("the"), "stop word removed");
+  assert.ok(!out.keywords.includes("with"), "stop word removed");
+  assert.ok(out.keywords.includes("creators"), "content words survive");
+});

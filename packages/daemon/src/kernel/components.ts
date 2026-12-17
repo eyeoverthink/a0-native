@@ -55,6 +55,8 @@ import { streamTailHold, streamSecretPrefixes } from "./streamguard.ts";
 import { membraneDetect, membraneSealRoundtrip } from "./membranecore.ts";
 import { cronParse, cronMatches, cronDescribe } from "./cronengine.ts";
 import { reviewEvaluate, reviewVerifyReceipt, reviewRuleMatches, reviewCanonicalizeUrl } from "./reviewengine.ts";
+import { orchSplitQuestion, orchExtractAuthorizedUrls, orchToolLabel, orchToolDefinitions, orchHtmlToText } from "./orchestratorcore.ts";
+import { chainConsensus, chainDedupLedger, chainExtractKeywords, chainOverlapScore } from "./chainmachinery.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -304,6 +306,15 @@ const OPERATIONS = new Set([
   "review-verify-receipt", // ed25519 receipt verification (never signing)
   "review-rule-matches", // plain-english rule matching algebra
   "review-canonicalize-url",
+  "orch-split-question", // the interactive question protocol
+  "orch-extract-authorized-urls", // url extraction with provenance canonicalization
+  "orch-tool-label", // activity verb labeling
+  "orch-tool-definitions", // the team tool schemas as data-as-truth
+  "orch-html-to-text",
+  "chain-consensus", // jev weighted consensus — reject is a veto, empty fails closed
+  "chain-dedup-ledger", // the never-drop warning lock
+  "chain-extract-keywords", // memory recall keyword extraction
+  "chain-overlap-score",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1358,6 +1369,42 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = reviewCanonicalizeUrl(input);
       break;
     }
+    case "orch-split-question": {
+      output = orchSplitQuestion(input);
+      break;
+    }
+    case "orch-extract-authorized-urls": {
+      output = orchExtractAuthorizedUrls(input);
+      break;
+    }
+    case "orch-tool-label": {
+      output = orchToolLabel(input);
+      break;
+    }
+    case "orch-tool-definitions": {
+      output = orchToolDefinitions(input);
+      break;
+    }
+    case "orch-html-to-text": {
+      output = orchHtmlToText(input);
+      break;
+    }
+    case "chain-consensus": {
+      output = chainConsensus(input);
+      break;
+    }
+    case "chain-dedup-ledger": {
+      output = chainDedupLedger(input);
+      break;
+    }
+    case "chain-extract-keywords": {
+      output = chainExtractKeywords(input);
+      break;
+    }
+    case "chain-overlap-score": {
+      output = chainOverlapScore(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1946,6 +1993,15 @@ export function seedComponents(): { seeded: number } {
     ["team.review-verify-receipt", { schema: "factory.component/1", input: "object", output: "object", operation: "review-verify-receipt", description: "sva-ap/1 approval receipt verification — never signing" }],
     ["team.review-rule-matches", { schema: "factory.component/1", input: "object", output: "object", operation: "review-rule-matches", description: "plain-english policy rules × tool actions" }],
     ["team.canonicalize-url", { schema: "factory.component/1", input: "object", output: "object", operation: "review-canonicalize-url", description: "url canonicalization for provenance" }],
+    ["team.split-question", { schema: "factory.component/1", input: "object", output: "object", operation: "orch-split-question", description: "the interactive question protocol — title plus 2-6 options or it never happened" }],
+    ["team.extract-authorized-urls", { schema: "factory.component/1", input: "object", output: "object", operation: "orch-extract-authorized-urls", description: "operator url extraction with provenance canonicalization" }],
+    ["team.tool-label", { schema: "factory.component/1", input: "object", output: "object", operation: "orch-tool-label", description: "tool invocations → human activity verbs" }],
+    ["team.tool-definitions", { schema: "factory.component/1", input: "object", output: "object", operation: "orch-tool-definitions", description: "the team tool schemas as data-as-truth" }],
+    ["team.html-to-text", { schema: "factory.component/1", input: "object", output: "object", operation: "orch-html-to-text", description: "html condensation for the team feed" }],
+    ["chain.consensus", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-consensus", description: "jev weighted consensus — reject vetoes, empty panels fail closed" }],
+    ["chain.dedup-ledger", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-dedup-ledger", description: "the never-drop warning lock — evidence merges, warnings never downgrade" }],
+    ["chain.extract-keywords", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-extract-keywords", description: "memory recall keyword extraction with stop-word tables" }],
+    ["chain.overlap-score", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-overlap-score", description: "recall overlap arithmetic" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
