@@ -61,3 +61,54 @@ test("proven input examples enrich descriptions — a worker never asks what sha
   const bare = generateComponentTools([{ name: "studio.cartridge-compile", input: "object", description: "compiles" }]);
   assert.ok(!bare.tools[0].description.includes("proven input example"));
 });
+
+test("CONTRACT-CARRIED SHAPES: work naming a lattice operation surfaces its exact invocation", async () => {
+  const { latticeHintsForWork } = await import("../src/kernel/toolsurface.ts");
+  const components = [
+    { name: "studio.cartridge-compile", input: "object", description: "compile a cartridge production package: spec, geometry, look, beat grid" },
+    { name: "crypto.sha256", input: "string", description: "hash a string" },
+  ];
+  const workflows = [
+    { chain: JSON.stringify(["studio.cartridge-compile", "json.stringify"]), sample_input: JSON.stringify({ cartridgeId: "neon-noir-trailer", durationSec: 30 }) },
+  ];
+  const hints = latticeHintsForWork("compile the viral-shorts beat grid with the lattice compiler", components, workflows);
+  assert.ok(hints.length >= 1, "the cartridge task surfaces at least one hint");
+  assert.equal(hints[0].tool, "fc_studio_cartridge-compile", "the exact tool name rides the contract");
+  assert.ok(JSON.stringify(hints[0].example).includes("neon-noir-trailer"), "the execution-proven input shape rides with it");
+});
+
+test("CONTRACT-CARRIED SHAPES: generic work surfaces NOTHING — no noise in the prompt", async () => {
+  const { latticeHintsForWork } = await import("../src/kernel/toolsurface.ts");
+  const components = [
+    { name: "studio.cartridge-compile", input: "object", description: "compile a cartridge production package" },
+    { name: "crypto.sha256", input: "string", description: "hash a string" },
+  ];
+  const hints = latticeHintsForWork("write status.txt containing the word operational", components, []);
+  assert.equal(hints.length, 0, "a file task has no lattice surface — silence is honest");
+});
+
+test("CONTRACT-CARRIED SHAPES: name overlap is required — description-only matches stay silent", async () => {
+  const { latticeHintsForWork } = await import("../src/kernel/toolsurface.ts");
+  const components = [
+    { name: "zz.nothing-shared", input: "object", description: "compile the beat grid cartridge lattice viral shorts" },
+  ];
+  // every description word matches the work, but the NAME shares nothing —
+  // description is prose, name is identity; weak evidence never injects
+  const hints = latticeHintsForWork("compile the viral-shorts beat grid with the lattice compiler", components, []);
+  assert.equal(hints.length, 0, "prose overlap alone is not evidence");
+});
+
+test("CONTRACT-CARRIED SHAPES: the block is bounded and self-describing", async () => {
+  const { latticeHintsForWork, formatLatticeHints } = await import("../src/kernel/toolsurface.ts");
+  const components = [
+    { name: "studio.cartridge-compile", input: "object", description: "compile a cartridge production package" },
+  ];
+  const workflows = [
+    { chain: JSON.stringify(["studio.cartridge-compile"]), sample_input: JSON.stringify({ cartridgeId: "x", durationSec: 30 }) },
+  ];
+  const hints = latticeHintsForWork("compile the cartridge", components, workflows);
+  const block = formatLatticeHints(hints);
+  assert.ok(block.length < 2000, "the block is bounded — prompts are finite");
+  assert.match(block, /fc_studio_cartridge-compile/, "the invocation is in the block");
+  assert.match(block, /already in your hands|use it directly/i, "the block teaches the doctrine, briefly");
+});

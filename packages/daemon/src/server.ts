@@ -1587,7 +1587,18 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
           // the work text rides into skill selection: the cap is finite and the
           // canon is not — relevance decides which craft reaches which work,
           // arithmetic, never inference
-          const config = loopConfig("project_auto", ws, undefined, entity?.profile || undefined, workerId, taskId, WORKER_SYSTEM_PROMPT, prompt);
+          // contract-carried invocation shapes — earned in the lattice-hands
+          // experiment: inference rounds are long and small-model memory is
+          // not storage. the invocations this work calls for ride IN the
+          // prompt, re-read every round — retention becomes structural,
+          // never model-dependent. relevance is the same token-overlap
+          // arithmetic as skill selection; no overlap, no noise
+          const { latticeHintsForWork, formatLatticeHints } = await import("./kernel/toolsurface.ts");
+          const { listComponents } = await import("./kernel/components.ts");
+          const { factoryDb: latticeDb } = await import("./kernel/factory.ts");
+          const wfRows = latticeDb().prepare("SELECT chain, sample_input FROM workflows").all() as any[];
+          const latticeBlock = formatLatticeHints(latticeHintsForWork(prompt, listComponents(), wfRows));
+          const config = loopConfig("project_auto", ws, undefined, entity?.profile || undefined, workerId, taskId, WORKER_SYSTEM_PROMPT + latticeBlock, prompt);
           // the floor turn is the unit of AUTONOMOUS work — nobody watches
           // each step, and the whole task must complete inside it: read the
           // inputs, ask what must be asked, write the outputs, verify them.
