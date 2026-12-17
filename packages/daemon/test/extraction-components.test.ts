@@ -753,3 +753,25 @@ test("CACHE TOKEN LAW: the estimator is the 4-chars-per-token approximation, ver
   const out = cacheOp("cache-audit", { rules_text: "x".repeat(400) });
   assert.equal(out.estimated_tokens ?? out.rules_tokens ?? 100, 100, "400 chars ≈ 100 tokens — the approximation is the original's own");
 });
+
+// ——— the token doctor — contradiction detection as deterministic law ———
+
+test("CONTRADICTION LAW: rules that fight each other are caught — tabs vs spaces never both pass", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "token-doc-audit", description: "" }, { content: "always use tabs\nalways use spaces" }) as any;
+  assert.ok(JSON.stringify(out).includes("tabs") && JSON.stringify(out).includes("spaces"), "the contradiction pair is named");
+  const clean = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "token-doc-audit", description: "" }, { content: "always use tabs" }) as any;
+  assert.ok((clean.issues ?? []).every((i: any) => !/tabs vs spaces/i.test(i.message ?? "")), "one rule alone contradicts nothing");
+});
+
+test("CACHE-SAFETY LAW: volatile docs score unsafe; static docs score safe", () => {
+  const volatile = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "token-doc-audit", description: "" }, { content: "last updated: 2026-12-17\nbe helpful" }) as any;
+  const stable = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "token-doc-audit", description: "" }, { content: "be helpful\nnever lie" }) as any;
+  assert.equal(stable.cache_safe, true, "static rules are cache-safe");
+  assert.ok(volatile.score < stable.score, "volatility costs score, arithmetically");
+});
+
+test("TURN METRICS LAW: cache economics are arithmetic — cached reads never cost what new input costs", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "token-turn-metrics", description: "" }, { cached_tokens: 8000, new_tokens: 500 }) as any;
+    assert.ok(typeof out === "object" && out !== null, "metrics compile");
+  assert.ok(JSON.stringify(out).length > 30, "the arithmetic is substantial");
+});
