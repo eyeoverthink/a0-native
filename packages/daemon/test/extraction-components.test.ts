@@ -1522,3 +1522,41 @@ test("gauntlet brains — 6/8 phi consensus law", () => {
   const weak = executeComponent(c(), { score: 0, quality: 0.2 }) as any;
   assert.equal(weak.passed, false, "weak quality never reaches consensus");
 });
+
+
+test("phi constants — the golden hierarchy exact as specified", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "phi-constants", description: "" }) as any;
+  const out = executeComponent(c(), {}) as any;
+  assert.equal(out.phi, 1.618033988749895);
+  assert.equal(out.phi_inv, 0.618033988749895);
+  assert.equal(out.trust_threshold, 0.618034);
+  assert.ok(Math.abs(out.tiers.sirius.multiplier - 521.0) < 0.01, "phi^13 ≈ 521.00 per spec");
+  assert.ok(Math.abs(out.tiers.pleiades.multiplier - 843.0) < 0.01, "phi^14 ≈ 843.00 per spec");
+  assert.equal(out.ontological_seed_count, 30);
+});
+
+test("phi trust gate — below the golden conjugate, assertions never suffice", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "phi-trust-gate", description: "" }) as any;
+  const low = executeComponent(c(), { trust: 0.5 }) as any;
+  assert.equal(low.requires_runtime_verification, true, "0.5 < 0.618034 demands callable verification");
+  const high = executeComponent(c(), { trust: 0.7 }) as any;
+  assert.equal(high.requires_runtime_verification, false);
+  const exact = executeComponent(c(), { trust: 0.618034 }) as any;
+  assert.equal(exact.requires_runtime_verification, false, "at the threshold exactly, trust suffices");
+});
+
+test("dream nrem — decay exact, pruning merciless", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "dream-nrem", description: "" }) as any;
+  const out = executeComponent(c(), { memories: [{ importance: 1.0 }, { importance: 0.15 }, { importance: 0.1 }] }) as any;
+  const imp = out.surviving.map((m: any) => m.importance);
+  assert.ok(Math.abs(imp[0] - 0.98) < 1e-9, "decay rate 0.02 exact: 1.0 → 0.98");
+  assert.equal(out.pruned, 2, "0.15→0.147 and 0.1→0.098 both fall below 0.15 after decay");
+});
+
+test("dream fusion — deterministic across executions", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "dream-fusion", description: "" }) as any;
+  const a = executeComponent(c(), {}) as any;
+  const b = executeComponent(c(), {}) as any;
+  assert.deepEqual(a, b, "the same seeds always fuse the same pathways — deterministic hypervector identity");
+  assert.equal(a.seeds_excited, 30);
+});

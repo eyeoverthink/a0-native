@@ -60,6 +60,7 @@ import { chainConsensus, chainDedupLedger, chainExtractKeywords, chainOverlapSco
 import { reaDetectFormat, reaParseBinary, reaExtractStrings, reaShannonEntropy, reaAnalyzeJs, reaCompareArtifacts, reaScrubSecrets } from "./reaengine.ts";
 import { workspaceNormalizePath, workspaceCanonicalVaultKey } from "./workspacelaw.ts";
 import { gauntletChallenge, gauntletDetectBluffer, gauntletEvaluateBrains, gauntletScoreAnswer, gauntletSeedProgression } from "./gauntletarithmetic.ts";
+import { phiConstants, phiObserverSynergy, phiTrustGate, dreamNrem, dreamRem, dreamFusion, dreamSeedVector } from "./phiharmonic.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -334,6 +335,14 @@ const OPERATIONS = new Set([
   "gauntlet-evaluate-brains", // 8-brain phi-weighted consensus
   "gauntlet-score-answer", // the complete scoring pipeline
   "gauntlet-seed-progression",
+  // the phi-harmonic layer ———
+  "phi-constants", // the golden hierarchy as data
+  "phi-observer-synergy", // M_syn = 1 + 0.5 ln(N+1)
+  "phi-trust-gate", // the 0.618034 verification threshold
+  "dream-nrem", // decay 0.02, prune below 0.15
+  "dream-rem", // top-K anchor pairing + bundling
+  "dream-fusion", // 30-seed hypervector pathway fusion
+  "dream-seed-vector",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1480,6 +1489,34 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = gauntletSeedProgression(input);
       break;
     }
+    case "phi-constants": {
+      output = phiConstants(input);
+      break;
+    }
+    case "phi-observer-synergy": {
+      output = phiObserverSynergy(input);
+      break;
+    }
+    case "phi-trust-gate": {
+      output = phiTrustGate(input);
+      break;
+    }
+    case "dream-nrem": {
+      output = dreamNrem(input);
+      break;
+    }
+    case "dream-rem": {
+      output = dreamRem(input);
+      break;
+    }
+    case "dream-fusion": {
+      output = dreamFusion(input);
+      break;
+    }
+    case "dream-seed-vector": {
+      output = dreamSeedVector(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2091,6 +2128,13 @@ export function seedComponents(): { seeded: number } {
     ["gauntlet.evaluate-brains", { schema: "factory.component/1", input: "object", output: "object", operation: "gauntlet-evaluate-brains", description: "8-brain phi-weighted consensus — 6/8 required" }],
     ["gauntlet.score-answer", { schema: "factory.component/1", input: "object", output: "object", operation: "gauntlet-score-answer", description: "the complete scoring pipeline with critique" }],
     ["gauntlet.seed-progression", { schema: "factory.component/1", input: "object", output: "object", operation: "gauntlet-seed-progression", description: "trial seed arithmetic — start + i*13" }],
+    ["phi.constants", { schema: "factory.component/1", input: "object", output: "object", operation: "phi-constants", description: "the golden hierarchy — tiers, frequencies, seeds as data" }],
+    ["phi.observer-synergy", { schema: "factory.component/1", input: "object", output: "object", operation: "phi-observer-synergy", description: "M_syn = 1 + 0.5 ln(N+1)" }],
+    ["phi.trust-gate", { schema: "factory.component/1", input: "object", output: "object", operation: "phi-trust-gate", description: "below 0.618034 — never accept passive assertions" }],
+    ["dream.nrem", { schema: "factory.component/1", input: "object", output: "object", operation: "dream-nrem", description: "nrem consolidation — decay 0.02, prune below 0.15" }],
+    ["dream.rem", { schema: "factory.component/1", input: "object", output: "object", operation: "dream-rem", description: "rem replay — top-K anchors pair and bundle" }],
+    ["dream.fusion", { schema: "factory.component/1", input: "object", output: "object", operation: "dream-fusion", description: "30-seed hypervector pathway fusion — 45% log, 50.5% fuse" }],
+    ["dream.seed-vector", { schema: "factory.component/1", input: "object", output: "object", operation: "dream-seed-vector", description: "deterministic hypervector identity per symbol" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
