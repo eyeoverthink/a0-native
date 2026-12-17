@@ -102,6 +102,8 @@ const SURFACE: SurfaceTool[] = [
   },
 ];
 
+import { toolNameForComponent, inputSchemaForComponent, generateComponentTools } from "./kernel/toolsurface.ts";
+
 // ———————————————————————————— the daemon call ————————————————————————————
 
 async function callDaemon(path: string, method: string, body?: object): Promise<{ ok: boolean; data?: any; error?: string }> {
@@ -160,16 +162,31 @@ async function handle(msg: any): Promise<void> {
   }
   if (msg.method === "ping") return result(id, {});
   if (msg.method === "tools/list") {
+    // the inventory is live-derived at every listing — never cached, never
+    // remembered from a time the daemon was alive. unreachable daemon means
+    // the governance surface alone, and the absence is the truth
+    const inventory = await callDaemon("/factory/components", "GET");
+    const components = inventory.ok ? inventory.data?.components || [] : [];
+    const generated = generateComponentTools(components);
     return result(id, {
-      tools: SURFACE.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })),
+      tools: [...SURFACE, ...generated.tools].map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })),
     });
   }
   if (msg.method === "tools/call") {
     const name = String(msg.params?.name || "");
     const input = msg.params?.arguments || {};
-    const tool = SURFACE.find((t) => t.name === name);
+    let tool = SURFACE.find((t) => t.name === name) as any;
+    if (!tool && name.startsWith("fc_")) {
+      // component tools resolve live — the inventory at call time is the truth,
+      // exactly as at list time. a component that vanished between list and
+      // call is absent honestly, never executed stale
+      const inventory = await callDaemon("/factory/components", "GET");
+      const components = inventory.ok ? inventory.data?.components || [] : [];
+      const generated = generateComponentTools(components);
+      tool = generated.tools.find((t: any) => t.name === name);
+    }
     if (!tool) {
-      return result(id, toolError(`no such tool: ${name} — the surface is curated: ${SURFACE.map((t) => t.name).join(", ")}. governance never crosses this boundary`));
+      return result(id, toolError(`no such tool: ${name} — the surface is the governance five plus every lattice component as fc_*. governance never crosses this boundary`));
     }
     let route: { path: string; method: string; body?: object };
     try {

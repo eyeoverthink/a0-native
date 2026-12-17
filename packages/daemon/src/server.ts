@@ -818,6 +818,42 @@ export function createDaemon() {
         seedComponents();
         return sendJson(res, 200, { ok: true, components: listComponents(), workflows: listWorkflows() });
       }
+      // the tool surface: a component invoked DIRECTLY, as the app's own tools
+      // once were — arithmetic on demand, no task, no floor ceremony. the
+      // extraction law makes every component pure arithmetic around declared
+      // io; the only impure operations (read-file/write-file) execute inside
+      // a confined per-call scratch workspace, so even they cannot reach.
+      // this is not governance — it is the factory's product, and a system of
+      // components that cannot be invoked is inventory, not a system
+      const componentExecMatch = url.pathname.match(/^\/factory\/components\/([\w.:+-]+)\/execute$/);
+      if (componentExecMatch && req.method === "POST") {
+        const body = JSON.parse(await readBody(req) || "{}");
+        const { getComponent, executeComponent } = await import("./kernel/components.ts");
+        const name = decodeURIComponent(componentExecMatch[1]);
+        const component = getComponent(name);
+        if (!component) return sendJson(res, 404, { ok: false, error: `no such component: ${name}` });
+        // the confined scratch workspace: per-call, inside the factory's own
+        // workspaces root — never loose, never shared, never the daemon root
+        const { mkdirSync } = await import("node:fs");
+        const { join } = await import("node:path");
+        const { randomUUID } = await import("node:crypto");
+        const { homedir } = await import("node:os");
+        const ws = join(process.env.A0_AGENT_HOME || join(homedir(), ".agent"), "factory-workspaces", "tool-calls", randomUUID());
+        mkdirSync(ws, { recursive: true });
+        try {
+          const output = executeComponent(component.manifest, body.input ?? null, ws);
+          // the output bound: a component answering through the wire speaks
+          // within limits — 8MB serialized is generous for arithmetic, and
+          // beyond it the answer is a file inside the workspace anyway
+          const serialized = JSON.stringify(output);
+          if (serialized.length > 8 * 1024 * 1024) {
+            return sendJson(res, 413, { ok: false, error: "output exceeds the 8MB wire bound — the artifact lives in the confined workspace" });
+          }
+          return sendJson(res, 200, { ok: true, output, workspace: ws });
+        } catch (e) {
+          return sendJson(res, 422, { ok: false, error: String((e as Error).message).slice(0, 300) });
+        }
+      }
       if (url.pathname === "/factory/workflows" && req.method === "POST") {
         const body = JSON.parse(await readBody(req) || "{}");
         if (!body.name || !body.chain) return sendJson(res, 400, { ok: false, error: "name and chain required" });
