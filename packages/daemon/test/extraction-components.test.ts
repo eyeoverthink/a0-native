@@ -1560,3 +1560,36 @@ test("dream fusion — deterministic across executions", () => {
   assert.deepEqual(a, b, "the same seeds always fuse the same pathways — deterministic hypervector identity");
   assert.equal(a.seeds_excited, 30);
 });
+
+
+test("production presets — the anti-plastic finish grammar verbatim", () => {
+  const c = (op: string) => ({ schema: "factory.component/1", input: "object", output: "object", operation: op, description: "" }) as any;
+  const table = executeComponent(c("preset-table"), { table: "finish-filters" }) as any;
+  assert.equal(table.count, 5);
+  const kodak = executeComponent(c("preset-lookup"), { table: "finish-filters", id: "35mm-kodak-halation" }) as any;
+  assert.ok(kodak.entry.ffmpeg.includes("noise=alls=6"), "the grain arithmetic verbatim");
+  assert.ok(kodak.entry.ffmpeg.includes("vignette"), "the vignette intact");
+  assert.ok(kodak.entry.summary.toLowerCase().includes("plastic"), "the anti-plastic doctrine in the summary");
+});
+
+test("production style composition — base preset + tailoring, no invented time or ids", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "preset-compose-style", description: "" }) as any;
+  const out = executeComponent(c(), { name: "Detective Cozy", inspiration_notes: "warm mystery", base_preset_id: "broadcast-2d-sitcom" }) as any;
+  assert.equal(out.style.finish_id, "90s-broadcast-cartoon", "the base finish inherits");
+  assert.ok(out.style.drawing_treatment.includes("warm mystery"), "the tailoring composes");
+  assert.ok(!("created_at" in out.style), "no invented clock");
+  assert.ok(!/^style_[0-9a-f]{8}$/.test(out.style.name), "no invented random id");
+  const a = executeComponent(c(), { name: "X", inspiration_notes: "y" }) as any;
+  const b = executeComponent(c(), { name: "X", inspiration_notes: "y" }) as any;
+  assert.deepEqual(a, b, "deterministic composition");
+});
+
+test("production tables — the full inventory answers", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "preset-table", description: "" }) as any;
+  for (const table of ["style-dna", "empire-campaigns", "loudness", "ducking", "twin-styles", "reframe-modes", "switcher-layouts", "switcher-cues", "distribution-platforms"]) {
+    const out = executeComponent(c(), { table }) as any;
+    assert.ok(out.ok && out.count > 0, `${table} must answer`);
+  }
+  const bad = executeComponent(c(), { table: "nonexistent" }) as any;
+  assert.equal(bad.ok, false, "unknown tables refuse honestly");
+});

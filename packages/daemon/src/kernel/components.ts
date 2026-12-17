@@ -61,6 +61,7 @@ import { reaDetectFormat, reaParseBinary, reaExtractStrings, reaShannonEntropy, 
 import { workspaceNormalizePath, workspaceCanonicalVaultKey } from "./workspacelaw.ts";
 import { gauntletChallenge, gauntletDetectBluffer, gauntletEvaluateBrains, gauntletScoreAnswer, gauntletSeedProgression } from "./gauntletarithmetic.ts";
 import { phiConstants, phiObserverSynergy, phiTrustGate, dreamNrem, dreamRem, dreamFusion, dreamSeedVector } from "./phiharmonic.ts";
+import { presetTable, presetLookup, presetComposeStyle } from "./productionpresets.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -343,6 +344,10 @@ const OPERATIONS = new Set([
   "dream-rem", // top-K anchor pairing + bundling
   "dream-fusion", // 30-seed hypervector pathway fusion
   "dream-seed-vector",
+  // the production feel layer ———
+  "preset-table", // the craft data tables as lookup arithmetic
+  "preset-lookup", // single entry by id
+  "preset-compose-style",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1517,6 +1522,18 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = dreamSeedVector(input);
       break;
     }
+    case "preset-table": {
+      output = presetTable(input);
+      break;
+    }
+    case "preset-lookup": {
+      output = presetLookup(input);
+      break;
+    }
+    case "preset-compose-style": {
+      output = presetComposeStyle(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2135,6 +2152,9 @@ export function seedComponents(): { seeded: number } {
     ["dream.rem", { schema: "factory.component/1", input: "object", output: "object", operation: "dream-rem", description: "rem replay — top-K anchors pair and bundle" }],
     ["dream.fusion", { schema: "factory.component/1", input: "object", output: "object", operation: "dream-fusion", description: "30-seed hypervector pathway fusion — 45% log, 50.5% fuse" }],
     ["dream.seed-vector", { schema: "factory.component/1", input: "object", output: "object", operation: "dream-seed-vector", description: "deterministic hypervector identity per symbol" }],
+    ["production.preset-table", { schema: "factory.component/1", input: "object", output: "object", operation: "preset-table", description: "the craft tables — finish filters, style dna, campaigns, loudness, layouts" }],
+    ["production.preset-lookup", { schema: "factory.component/1", input: "object", output: "object", operation: "preset-lookup", description: "single preset by id" }],
+    ["production.compose-style", { schema: "factory.component/1", input: "object", output: "object", operation: "preset-compose-style", description: "style dna composition — the deterministic half of synthesis" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
