@@ -497,6 +497,55 @@ export function createDaemon() {
       // and the floor's to run when quiet. reports, proposals, decisions:
       // everything the dream does is observable, and everything it proposes
       // is the person's to decide
+      if (url.pathname === "/factory/gauntlet" && req.method === "GET") {
+        const { listGauntlets, computeVerdict } = await import("./kernel/gauntlet.ts");
+        const { factoryDb } = await import("./kernel/factory.ts");
+        const gauntlets = listGauntlets(factoryDb()).map((g) => ({ ...g, report: computeVerdict(factoryDb(), g.id) }));
+        return sendJson(res, 200, { ok: true, gauntlets });
+      }
+      if (url.pathname === "/factory/gauntlet" && req.method === "POST") {
+        // the measurement instrument — person-only: a gauntlet spends real
+        // inference on the floor, and measurement policy is the operator's
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const family = String(body.family || "instruction-following");
+        const difficulty = Math.max(1, Math.min(10, parseInt(body.difficulty) || 3));
+        const trials = Math.max(1, Math.min(12, parseInt(body.trials) || 4));
+        const seed = parseInt(body.seed) || 7;
+        // the aim: measurement targets a declared worker or the open floor.
+        // a declared owner outranks inference by the floor's own law — the
+        // instrument inherits the doctrine rather than bending it
+        const targetWorker = body.targetWorker ? String(body.targetWorker) : null;
+        const { planGauntlet, recordGauntlet } = await import("./kernel/gauntlet.ts");
+        const { createTask, addCheck, promoteIfReady, factoryDb } = await import("./kernel/factory.ts");
+        const { randomUUID } = await import("node:crypto");
+        const { challenges } = planGauntlet({ family, difficulty, trials, seed });
+        // a person-created mission is born active — the operator's word needs
+        // no approval, same doctrine as person-added checks
+        const missionId = randomUUID();
+        factoryDb().prepare(
+          "INSERT INTO missions (id, title, goal, status, created_by, approved_at, approved_by) VALUES (?, ?, ?, 'active', 'person', datetime('now'), 'person')"
+        ).run(
+          missionId,
+          `gauntlet:${family}:seed${seed}:d${difficulty}`,
+          `measurement — ${trials} ${family} trials, seed ${seed}. ground truth pre-calculated; the verdict is arithmetic.`
+        );
+        const trialIds: string[] = [];
+        for (const ch of challenges) {
+          const task = createTask({
+            missionId,
+            title: `trial ${ch.challengeId}`,
+            acceptance: ch.prompt,
+            taskClass: "gauntlet-trial",
+            suggestedOwner: targetWorker || undefined,
+            createdBy: "person",
+          });
+          for (const c of ch.checks) addCheck(task.id, { kind: c.kind, spec: c.spec, requestedBy: "person" });
+          promoteIfReady(task.id);
+          trialIds.push(task.id);
+        }
+        const id = recordGauntlet(factoryDb(), { missionId, family, difficulty, trials, seed, createdBy: "person" });
+        return sendJson(res, 200, { ok: true, gauntlet: id, mission: missionId, trials: trialIds });
+      }
       if (url.pathname === "/factory/dream" && req.method === "GET") {
         const { listDreams, listDreamProposals, floorIsQuiet } = await import("./kernel/sleep.ts");
         return sendJson(res, 200, { ok: true, dreams: listDreams(10), proposals: listDreamProposals("pending"), floor: floorIsQuiet() });

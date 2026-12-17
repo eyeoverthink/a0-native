@@ -604,7 +604,7 @@ function nowIso(): string {
   return new Date().toISOString().replace("T", " ").slice(0, 19);
 }
 
-function event(db: DatabaseSync, taskId: string, missionId: string | null, kind: string, actor: string, detail: object = {}, fromState?: string, toState?: string) {
+export function event(db: DatabaseSync, taskId: string, missionId: string | null, kind: string, actor: string, detail: object = {}, fromState?: string, toState?: string) {
   db.prepare(
     "INSERT INTO task_events (task_id, mission_id, kind, actor, from_state, to_state, detail, created_at) VALUES (?,?,?,?,?,?,?,datetime('now'))",
   ).run(taskId, missionId, kind, actor, fromState ?? null, toState ?? null, JSON.stringify(detail));
