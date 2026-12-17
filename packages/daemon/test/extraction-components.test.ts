@@ -1330,3 +1330,16 @@ test("induction number tokens — kind tagging exact", () => {
   const kinds = out.tokens.map((t: any) => t.kind);
   assert.deepEqual(kinds, ["currency", "percent", "plain"]);
 });
+
+
+test("stream guard — split secrets held back at token boundaries", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "streamguard-tail-hold", description: "" }) as any;
+  const split = executeComponent(c(), { text: "your key is sk-ant-" }) as any;
+  assert.ok(split.hold >= 7, "the accumulating secret tail is held");
+  const digits = executeComponent(c(), { text: "ssn 123-45" }) as any;
+  assert.ok(digits.hold >= 6, "the partial digit run is held");
+  const clean = executeComponent(c(), { text: "all done here. " }) as any;
+  assert.equal(clean.hold, 0, "clean text flows freely");
+  const email = executeComponent(c(), { text: "write to bob@gm" }) as any;
+  assert.ok(email.hold >= 6, "the partial email is held");
+});

@@ -51,6 +51,7 @@ import { synthesizeFoley } from "./foleysynth.ts";
 import { thumbnailAss, fallbackTitles, fallbackHooks, clipAssOverlay, cinematicHtml, youtubeId, assTime } from "./subcraft.ts";
 import { injectionScan, secretsRedact, untrustedWrap, goalScreen, jevEvaluate, wilsonLower } from "./sentinel.ts";
 import { inductionNumberTokens, inductionInduce, inductionApplySpec, inductionLeaveOneOut, inductionCompileSpec, inductionNovelWording } from "./binderinduction.ts";
+import { streamTailHold, streamSecretPrefixes } from "./streamguard.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -286,6 +287,9 @@ const OPERATIONS = new Set([
   "induction-leave-one-out", // cross-validation of the spec
   "induction-compile-spec", // spec → self-contained bind(task) source
   "induction-novel-wording",
+  // the stream guard — cross-token boundary defense ———
+  "streamguard-tail-hold", // how much trailing text could be a split secret
+  "streamguard-prefixes",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1296,6 +1300,14 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = inductionNovelWording(input);
       break;
     }
+    case "streamguard-tail-hold": {
+      output = streamTailHold(input);
+      break;
+    }
+    case "streamguard-prefixes": {
+      output = streamSecretPrefixes(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1873,6 +1885,8 @@ export function seedComponents(): { seeded: number } {
     ["induction.leave-one-out", { schema: "factory.component/1", input: "object", output: "object", operation: "induction-leave-one-out", description: "every example predicted by the others' spec" }],
     ["induction.compile-spec", { schema: "factory.component/1", input: "object", output: "object", operation: "induction-compile-spec", description: "spec → self-contained function bind(task) source" }],
     ["induction.novel-wording", { schema: "factory.component/1", input: "object", output: "object", operation: "induction-novel-wording", description: "wording never verified in a positive → not routed" }],
+    ["membrane.stream-tail-hold", { schema: "factory.component/1", input: "object", output: "object", operation: "streamguard-tail-hold", description: "cross-token boundary defense — trailing chars that could be a split secret held back" }],
+    ["membrane.stream-prefixes", { schema: "factory.component/1", input: "object", output: "object", operation: "streamguard-prefixes", description: "the known secret prefix table" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
