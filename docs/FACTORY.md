@@ -443,3 +443,25 @@ three honest lessons:
    enforcement question (require lattice calls when acceptance names
    them) is noted as a design option, deliberately not taken: the
    economy's honest answer is verification, not paternalism.
+
+## the output-contract lesson — the mirror now publishes what lines produce (2026-12-17)
+
+the film-production loop failed verification six times across two posts —
+never because the chain failed. the chain executed perfectly every time:
+full film package, 3 shots, editor edl, correct arithmetic. every failure
+was the author's check naming the wrong artifact file: output.txt (the
+dub line's contract), then production.txt (the seed's stale text), while
+the live line writes production.json.
+
+the system never once lied to pass — the honest refusals were the floor
+executing exactly the spec it was given. but three identical authoring
+failures mean the composition owed the author information it was hiding:
+what artifact does this line produce? the answer was always mechanical —
+the chain's terminal write step's parameter. now the organism mirror
+derives and publishes it per product line (writesArtifact), and the seed
+text is aligned to the live truth (production.json — the content is json;
+the name should say so). the fourth authoring attempt used the published
+contract.
+
+lesson generalized: when the same operator error recurs, the system is
+missing a surface, not the operator missing care.

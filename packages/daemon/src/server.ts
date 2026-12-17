@@ -361,11 +361,28 @@ export function createDaemon() {
         for (const row of selfDb.prepare("SELECT task_class, COUNT(*) c FROM tasks WHERE state = 'verified' GROUP BY task_class").all() as any[]) {
           verifiedByClass.set(row.task_class, row.c);
         }
+        // the output contract: the recurring authoring failure is a check
+        // written against the wrong artifact name — three times in one
+        // campaign. the line's terminal write step IS the contract, and the
+        // mirror derives it mechanically so an author never has to guess.
+        const artifactFor = (workflowId: string): string | null => {
+          try {
+            const row = selfDb.prepare("SELECT chain FROM workflows WHERE id = ?").get(workflowId) as any;
+            const chain = JSON.parse(row?.chain || "[]");
+            const last = chain[chain.length - 1];
+            const lastName = typeof last === "string" ? last : (last?.use || last?.component);
+            const comp = selfDb.prepare("SELECT manifest FROM components WHERE name = ? ORDER BY created_at DESC LIMIT 1").get(lastName) as any;
+            if (!comp) return null;
+            const manifest = JSON.parse(comp.manifest);
+            return manifest?.operation === "write-file" ? String(manifest.parameter || "output.txt") : null;
+          } catch { return null; /* no contract derivable — honest absence */ }
+        };
         const productLines = covers.map((cov) => ({
           class: cov.task_class,
           line: wfName.get(cov.workflow_id) || cov.workflow_id,
           approvedBy: cov.approved_by,
           verifiedLoops: verifiedByClass.get(cov.task_class) || 0,
+          writesArtifact: artifactFor(cov.workflow_id),
         }));
         const divisions = (selfDb.prepare("SELECT name, executive, goal FROM divisions ORDER BY name").all() as any[])
           .map((d) => ({ name: d.name, helm: d.executive, goal: d.goal }));
