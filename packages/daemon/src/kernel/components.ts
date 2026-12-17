@@ -41,6 +41,7 @@ import { applyVocabulary, runAttackBattery } from "./vocabshield.ts";
 import { judgeEpistemic } from "./epistemicjudge.ts";
 import { antiAiVocabulary, background3Layer, microPauses, chunkScript } from "./realismfeel.ts";
 import { visemeTimeline, hyperframesGenerate, hyperframesValidate, hyperframesRepair } from "./lipsyncframes.ts";
+import { compileAdBlueprint, sanitizeStyleBlock, compileRealismSpec } from "./commercialcraft.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -226,6 +227,10 @@ const OPERATIONS = new Set([
   "hyperframes-generate", // beats → composition html
   "hyperframes-validate", // html → structural validation
   "hyperframes-repair",
+  // the commercial compile layer ———
+  "commercial-compile-ad", // product+lookbook → ad blueprint
+  "commercial-sanitize-style", // style block → leak detection + sanitization
+  "commercial-compile-realism",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1076,6 +1081,18 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = hyperframesRepair(input);
       break;
     }
+    case "commercial-compile-ad": {
+      output = compileAdBlueprint(input);
+      break;
+    }
+    case "commercial-sanitize-style": {
+      output = sanitizeStyleBlock(input);
+      break;
+    }
+    case "commercial-compile-realism": {
+      output = compileRealismSpec(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1613,6 +1630,9 @@ export function seedComponents(): { seeded: number } {
     ["hyperframes.generate", { schema: "factory.component/1", input: "object", output: "object", operation: "hyperframes-generate", description: "beats → frame-accurate composition html" }],
     ["hyperframes.validate", { schema: "factory.component/1", input: "object", output: "object", operation: "hyperframes-validate", description: "structural composition validation" }],
     ["hyperframes.repair", { schema: "factory.component/1", input: "object", output: "object", operation: "hyperframes-repair", description: "the 1x deterministic repair rule — validate, rebuild once, never loop" }],
+    ["commercial.compile-ad", { schema: "factory.component/1", input: "object", output: "object", operation: "commercial-compile-ad", description: "the ad blueprint compiler — lookbook levers, sku sha-dedup, pattern-interrupt timelines" }],
+    ["commercial.sanitize-style", { schema: "factory.component/1", input: "object", output: "object", operation: "commercial-sanitize-style", description: "leaked-subject sanitization — plastic terms detected and stripped" }],
+    ["commercial.compile-realism", { schema: "factory.component/1", input: "object", output: "object", operation: "commercial-compile-realism", description: "the realism persona spec compiler — prompt tiers, anti-plastic negatives, locked voices" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

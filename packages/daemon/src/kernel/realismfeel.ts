@@ -33,7 +33,7 @@ function applyAntiAiVocabularyRules(input = "") {
   return { text, replacements };
 }
 
-function getBackground3Layer(location) {
+export function getBackground3Layer(location) {
   const map = {
     Bedroom:
       "3-layer lived-in bedroom: rumpled linen duvet, slightly displaced pillow, loose white phone charger cable on wooden nightstand, half-drunk water glass, soft morning window halo bleeding lightly across temple hair",

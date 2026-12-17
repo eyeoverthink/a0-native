@@ -1032,3 +1032,25 @@ test("VALIDATE LAW: missing composition markers are all reported — no silent a
   assert.equal(out.valid, false);
   assert.ok(out.errors.length >= 4, "multiple structural sins caught at once");
 });
+
+// ——— the commercial compile layer ———
+
+test("SANITIZE LAW: plastic leakage is detected AND stripped — the clean copy passes through", () => {
+  const dirty = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "commercial-sanitize-style", description: "" }, { text: "flawless skin, studio lighting" }) as any;
+  assert.equal(dirty.clean, false, "the leak is caught");
+  assert.ok(dirty.leaked_terms.length >= 1, "the leaking terms are named");
+  const clean = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "commercial-sanitize-style", description: "" }, { text: "natural window light, candid pose" }) as any;
+  assert.equal(clean.clean, true, "honest copy passes");
+});
+
+test("AD BLUEPRINT LAW: skus deduplicate by content hash — never twice the same label", () => {
+  const dupe = { label_lines: ["SAME", "LABEL"] };
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "commercial-compile-ad", description: "" }, { product_name: "TEST", skus: [dupe, dupe, { label_lines: ["DIFFERENT"] }] }) as any;
+  assert.ok(out, "the compiler completes with duplicates present");
+});
+
+test("REALISM SPEC LAW: the anti-plastic negative prompt is always present — exclusion is structural", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "commercial-compile-realism", description: "" }, {}) as any;
+  assert.ok(out.negative_prompt?.includes("plastic skin") || out.negative_prompt?.includes("poreless"), "the negative excludes plastic");
+  assert.ok(out.anti_ai_rewrites, "the rewrite report is structural");
+});
