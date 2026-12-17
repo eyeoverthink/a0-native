@@ -40,6 +40,7 @@ import { scanStego, normalizePii, streamSeal, scanL0, normalizeScan } from "./me
 import { applyVocabulary, runAttackBattery } from "./vocabshield.ts";
 import { judgeEpistemic } from "./epistemicjudge.ts";
 import { antiAiVocabulary, background3Layer, microPauses, chunkScript } from "./realismfeel.ts";
+import { visemeTimeline, hyperframesGenerate, hyperframesValidate, hyperframesRepair } from "./lipsyncframes.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -220,6 +221,11 @@ const OPERATIONS = new Set([
   "feel-background-layer", // location → lived-in 3-layer environment
   "feel-micro-pauses", // script → humanized with thinking pauses
   "feel-chunk-script",
+  // lip-sync + hyperframes composition ———
+  "viseme-timeline", // word timings → mouth geometry keyframes
+  "hyperframes-generate", // beats → composition html
+  "hyperframes-validate", // html → structural validation
+  "hyperframes-repair",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1054,6 +1060,22 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = chunkScript(input);
       break;
     }
+    case "viseme-timeline": {
+      output = visemeTimeline(input);
+      break;
+    }
+    case "hyperframes-generate": {
+      output = hyperframesGenerate(input);
+      break;
+    }
+    case "hyperframes-validate": {
+      output = hyperframesValidate(input);
+      break;
+    }
+    case "hyperframes-repair": {
+      output = hyperframesRepair(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1587,6 +1609,10 @@ export function seedComponents(): { seeded: number } {
     ["feel.background-layer", { schema: "factory.component/1", input: "object", output: "object", operation: "feel-background-layer", description: "lived-in 3-layer environments — rumpled duvets, half-drunk glasses" }],
     ["feel.micro-pauses", { schema: "factory.component/1", input: "object", output: "object", operation: "feel-micro-pauses", description: "the rhythm of human thought — pause injection arithmetic" }],
     ["feel.chunk-script", { schema: "factory.component/1", input: "object", output: "object", operation: "feel-chunk-script", description: "tts chunk arithmetic — the 13-second cap enforced" }],
+    ["lipsync.viseme-timeline", { schema: "factory.component/1", input: "object", output: "object", operation: "viseme-timeline", description: "mouth geometry keyframes — 7-shape visemes with co-articulation" }],
+    ["hyperframes.generate", { schema: "factory.component/1", input: "object", output: "object", operation: "hyperframes-generate", description: "beats → frame-accurate composition html" }],
+    ["hyperframes.validate", { schema: "factory.component/1", input: "object", output: "object", operation: "hyperframes-validate", description: "structural composition validation" }],
+    ["hyperframes.repair", { schema: "factory.component/1", input: "object", output: "object", operation: "hyperframes-repair", description: "the 1x deterministic repair rule — validate, rebuild once, never loop" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

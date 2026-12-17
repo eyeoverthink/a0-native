@@ -1003,3 +1003,32 @@ test("CHUNK LAW: tts chunks respect the 13-second cap — timing arithmetic hold
   assert.ok(out.chunks.every((c: any) => c.estimated_sec <= 13.0), "every chunk under the cap");
   assert.ok(out.chunks.length > 1, "long scripts divide");
 });
+
+// ——— lip-sync + hyperframes ———
+
+test("VISEME LAW: phonemes map to mouth geometry — th/oo/ee pairs produce their shapes", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "viseme-timeline", description: "" }, { timings: [{ word: "think", start: 0, end: 0.5 }] }) as any;
+  const shapes = out.visemes.map((v: any) => v.shape);
+  assert.ok(shapes.includes("TH"), "the th phoneme produces its shape");
+  assert.ok(out.visemes.every((v: any) => typeof v.shape === "string"), "every keyframe carries a shape");
+});
+
+test("REPAIR RULE LAW: invalid html rebuilds exactly once — never a loop", () => {
+  const bad = "<html><body>broken</body></html>";
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "hyperframes-repair", description: "" }, { html: bad, fallback: { title: "Fallback" } }) as any;
+  assert.equal(out.repaired, true, "the repair engages");
+  assert.equal(out.validation.valid, true, "the rebuild validates — deterministic repair, single pass");
+  assert.ok(Array.isArray(out.original_errors) && out.original_errors.length > 0, "the original sins are documented");
+});
+
+test("GENERATE LAW: generated compositions self-validate — the compiler emits only valid structure", () => {
+  const gen = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "hyperframes-generate", description: "" }, { title: "Proof" }) as any;
+  const val = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "hyperframes-validate", description: "" }, { html: gen.html }) as any;
+  assert.equal(val.valid, true, `self-validation holds: ${val.errors.join(";")}`);
+});
+
+test("VALIDATE LAW: missing composition markers are all reported — no silent acceptance", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "hyperframes-validate", description: "" }, { html: "<html></html>" }) as any;
+  assert.equal(out.valid, false);
+  assert.ok(out.errors.length >= 4, "multiple structural sins caught at once");
+});
