@@ -52,6 +52,7 @@ import { thumbnailAss, fallbackTitles, fallbackHooks, clipAssOverlay, cinematicH
 import { injectionScan, secretsRedact, untrustedWrap, goalScreen, jevEvaluate, wilsonLower } from "./sentinel.ts";
 import { inductionNumberTokens, inductionInduce, inductionApplySpec, inductionLeaveOneOut, inductionCompileSpec, inductionNovelWording } from "./binderinduction.ts";
 import { streamTailHold, streamSecretPrefixes } from "./streamguard.ts";
+import { membraneDetect, membraneSealRoundtrip } from "./membranecore.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -290,6 +291,9 @@ const OPERATIONS = new Set([
   // the stream guard — cross-token boundary defense ———
   "streamguard-tail-hold", // how much trailing text could be a split secret
   "streamguard-prefixes",
+  // the privacy membrane core — detector families + seal sessions ———
+  "membrane-core-detect", // fifteen detector families, overlap-resolved spans
+  "membrane-core-seal-roundtrip",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1308,6 +1312,14 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = streamSecretPrefixes(input);
       break;
     }
+    case "membrane-core-detect": {
+      output = membraneDetect(input);
+      break;
+    }
+    case "membrane-core-seal-roundtrip": {
+      output = membraneSealRoundtrip(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1887,6 +1899,8 @@ export function seedComponents(): { seeded: number } {
     ["induction.novel-wording", { schema: "factory.component/1", input: "object", output: "object", operation: "induction-novel-wording", description: "wording never verified in a positive → not routed" }],
     ["membrane.stream-tail-hold", { schema: "factory.component/1", input: "object", output: "object", operation: "streamguard-tail-hold", description: "cross-token boundary defense — trailing chars that could be a split secret held back" }],
     ["membrane.stream-prefixes", { schema: "factory.component/1", input: "object", output: "object", operation: "streamguard-prefixes", description: "the known secret prefix table" }],
+    ["membrane.detect", { schema: "factory.component/1", input: "object", output: "object", operation: "membrane-core-detect", description: "fifteen detector families — luhn-validated, overlap-resolved" }],
+    ["membrane.seal-roundtrip", { schema: "factory.component/1", input: "object", output: "object", operation: "membrane-core-seal-roundtrip", description: "privacy sealing with placeholder roundtrip — the membrane note's arithmetic" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

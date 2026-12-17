@@ -1343,3 +1343,21 @@ test("stream guard — split secrets held back at token boundaries", () => {
   const email = executeComponent(c(), { text: "write to bob@gm" }) as any;
   assert.ok(email.hold >= 6, "the partial email is held");
 });
+
+
+test("membrane core — luhn-validated detection, fakes refused", () => {
+  const c = (op: string) => ({ schema: "factory.component/1", input: "object", output: "object", operation: op, description: "" }) as any;
+  const real = executeComponent(c("membrane-core-detect"), { text: "pay 4111 1111 1111 1111 now" }) as any;
+  assert.ok(real.spans.some((sp: any) => sp.type === "CARD"), "luhn-valid card detected");
+  const fake = executeComponent(c("membrane-core-detect"), { text: "pay 1234 5678 9012 3456 now" }) as any;
+  assert.ok(!fake.spans.some((sp: any) => sp.type === "CARD"), "luhn-invalid refused — validation is part of detection");
+});
+
+test("membrane core seal — roundtrip byte-exact, placeholders stable", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "membrane-core-seal-roundtrip", description: "" }) as any;
+  const text = "reach bob@example.com or ssn 123-45-6789";
+  const rt = executeComponent(c(), { text }) as any;
+  assert.equal(rt.roundtrip_exact, true, "the seal unseals exactly");
+  assert.ok(rt.sealed.includes("EMAIL_1"), "typed placeholder present");
+  assert.ok(!rt.sealed.includes("bob@example.com"), "the value itself never survives sealing");
+});
