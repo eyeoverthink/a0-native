@@ -69,6 +69,7 @@ import { chainResolveStageSlots, chainResolveReviewers, chainResolveSpecialists,
 import { scrubSecrets, csvEscapeLaw, pkcs8Derive } from "./serializationlaws.ts";
 import { seedanceCompile, seedanceValidate } from "./seedancecomposer.ts";
 import { llmExtractJson, llmResolveProvider } from "./llmboundary.ts";
+import { visionSobel, visionPalette, visionAlphaMask } from "./visionmask.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -374,6 +375,9 @@ const OPERATIONS = new Set([
   "seedance-validate",
   "llm-extract-json", // the tolerant model-output extraction law
   "llm-resolve-provider",
+  "vision-sobel", // the 3x3 edge magnitude field
+  "vision-palette", // border palette estimation
+  "vision-alpha-mask",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1636,6 +1640,18 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = llmResolveProvider(input);
       break;
     }
+    case "vision-sobel": {
+      output = visionSobel(input);
+      break;
+    }
+    case "vision-palette": {
+      output = visionPalette(input);
+      break;
+    }
+    case "vision-alpha-mask": {
+      output = visionAlphaMask(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2277,6 +2293,9 @@ export function seedComponents(): { seeded: number } {
     ["seedance.validate", { schema: "factory.component/1", input: "object", output: "object", operation: "seedance-validate", description: "the temporal chain arithmetic — adjacent cuts share an endpoint or the sequence refuses" }],
     ["llm.extract-json", { schema: "factory.component/1", input: "object", output: "object", operation: "llm-extract-json", description: "the model-output extraction law — direct, fence-strip, brace-scan, honest throw" }],
     ["llm.resolve-provider", { schema: "factory.component/1", input: "object", output: "object", operation: "llm-resolve-provider", description: "provider precedence algebra — env arrives as input, never a process read" }],
+    ["vision.sobel", { schema: "factory.component/1", input: "object", output: "object", operation: "vision-sobel", description: "the 3x3 sobel convolution over bt.601 luma — deterministic edge field" }],
+    ["vision.palette", { schema: "factory.component/1", input: "object", output: "object", operation: "vision-palette", description: "border palette estimation with cluster-distance rejection" }],
+    ["vision.alpha-mask", { schema: "factory.component/1", input: "object", output: "object", operation: "vision-alpha-mask", description: "flood-fill alpha mask — seed from borders, reject background, feather the edge" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

@@ -1796,3 +1796,46 @@ test("llm resolve-provider — the precedence cascade with env as input", () => 
   const explicit = executeComponent(c(), { settings: { llm_provider: "gemini" }, env: { OPENAI_API_KEY: "k" } }) as any;
   assert.equal(explicit.provider, "gemini", "explicit db provider outranks env auto-detection");
 });
+
+
+test("vision sobel — the edge field detects boundaries, not flatness", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "vision-sobel", description: "" }) as any;
+  // flat gray image: no edges anywhere
+  const flat = [];
+  for (let i = 0; i < 25; i++) flat.push(128, 128, 128, 255);
+  const flatOut = executeComponent(c(), { rgba: flat, w: 5, h: 5 }) as any;
+  assert.ok(flatOut.ok);
+  assert.equal(Math.max(...flatOut.gradient), 0, "a flat field has zero gradient everywhere");
+  // hard vertical edge: white left, black right — the boundary column carries magnitude
+  const edge = [];
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) {
+    const v = x < 2 ? 255 : 0;
+    edge.push(v, v, v, 255);
+  }
+  const edgeOut = executeComponent(c(), { rgba: edge, w: 5, h: 5 }) as any;
+  assert.ok(Math.max(...edgeOut.gradient) > 0, "the edge produces magnitude");
+});
+
+test("vision palette — the border color estimates correctly", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "vision-palette", description: "" }) as any;
+  const rgba = [];
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) {
+    const border = x === 0 || y === 0 || x === 5 || y === 5;
+    rgba.push(border ? 255 : 0, border ? 255 : 0, border ? 255 : 0, 255);
+  }
+  const out = executeComponent(c(), { rgba, w: 6, h: 6 }) as any;
+  assert.ok(out.ok);
+  const flat = JSON.stringify(out.palette);
+  assert.ok(flat.includes("255"), "the white border dominates the palette estimate");
+});
+
+test("vision alpha-mask — deterministic pixel arithmetic", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "vision-alpha-mask", description: "" }) as any;
+  const rgba = [];
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) rgba.push(200, 200, 200, 255);
+  const a = executeComponent(c(), { rgba, w: 4, h: 4 }) as any;
+  const b = executeComponent(c(), { rgba, w: 4, h: 4 }) as any;
+  assert.deepEqual(a.mask, b.mask, "same pixels in, same mask out — deterministic");
+  const badInput = executeComponent(c(), { rgba: [1, 2, 3], w: 4, h: 4 }) as any;
+  assert.equal(badInput.ok, false, "undersized buffers refuse honestly");
+});
