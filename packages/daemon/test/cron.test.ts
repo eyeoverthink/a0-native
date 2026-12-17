@@ -136,3 +136,19 @@ test("the composition: the dom/dow or-semantics law holds in the scheduler", () 
   assert.equal(isDue(job({ cronExpr: "30 14 19 * 5", cronTimezone: "UTC" }), matchMs), true, "dow alone suffices when both are restricted — the or-semantics law");
   assert.equal(isDue(job({ cronExpr: "30 14 19 * 1", cronTimezone: "UTC" }), matchMs), false, "neither matching means no fire");
 });
+
+test("the systemOp law — a closed vocabulary of maintenance ops, never arbitrary dispatch", async () => {
+  const { SYSTEM_OPS, isSystemJob } = await import("../src/kernel/cron.ts");
+  // the vocabulary is closed and small: maintenance of the floor is arithmetic,
+  // not inference work — a model asked to 'please scan drift' is a doctrine violation
+  assert.ok(SYSTEM_OPS.includes("dream.cycle"), "the dream is a system op");
+  assert.ok(SYSTEM_OPS.includes("drift.scan"), "drift scanning is a system op");
+  assert.ok(SYSTEM_OPS.includes("goals.monitor"), "goal monitoring is a system op");
+  assert.ok(SYSTEM_OPS.includes("crystal.balance"), "the balance sheet is a system op");
+  // the whitelist is finite — it cannot grow by accident
+  assert.ok(SYSTEM_OPS.length <= 8, "the vocabulary stays closed and small");
+  // recognition is exact: inference jobs never accidentally become system jobs
+  assert.equal(isSystemJob(job({ systemOp: "drift.scan" })), true);
+  assert.equal(isSystemJob(job({})), false, "a plain job is inference work as before");
+  assert.equal(isSystemJob(job({ systemOp: "shell.exec --evil" as any })), false, "an op outside the vocabulary is not a system job — the membrane fails closed");
+});

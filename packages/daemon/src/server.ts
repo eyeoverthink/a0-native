@@ -1477,6 +1477,80 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
     // operator who may not be watching, and time out refused. that is correct.
     const executeJob = async (job: CronJob) => {
       const ws = job.projectRoot || process.cwd();
+      // THE SYSTEM-OP DISPATCH — maintenance OF the floor is arithmetic, never
+      // inference. the vocabulary is closed (kernel/cron.ts SYSTEM_OPS); each
+      // op invokes the kernel's own machinery directly and the evidence file
+      // is the witness. a model asked to 'please scan drift' is inference
+      // deciding what arithmetic owns — the doctrine exactly inverted
+      const { isSystemJob } = await import("./kernel/cron.ts");
+      if (isSystemJob(job)) {
+        if (job.systemOp === "dream.cycle") {
+          const { dreamCycle } = await import("./kernel/sleep.ts");
+          return { systemOp: job.systemOp, report: dreamCycle() };
+        }
+        if (job.systemOp === "drift.scan") {
+          const { scanDrift } = await import("./kernel/drift.ts");
+          return { systemOp: job.systemOp, findings: scanDrift() };
+        }
+        if (job.systemOp === "goals.monitor") {
+          const { listGoals, evaluateGoal } = await import("./kernel/goals.ts");
+          const { executeCheckSpec } = await import("./kernel/factory.ts");
+          const runCheckFn = (kind: string, spec: object, workspace: string) => {
+            const r = executeCheckSpec(kind, spec, workspace);
+            return { passed: r.status === "passed", output: r.output };
+          };
+          const results = [];
+          for (const g of listGoals().filter((g: any) => g.mode !== "off")) {
+            try {
+              results.push({ goal: g.id, title: g.title, ...(evaluateGoal(g.id, runCheckFn) as object) });
+            } catch (e) {
+              results.push({ goal: g.id, title: g.title, error: String((e as Error).message).slice(0, 200) });
+            }
+          }
+          return { systemOp: job.systemOp, evaluated: results.length, results };
+        }
+        if (job.systemOp === "crystal.balance") {
+          const { balanceSheet } = await import("./kernel/crystal.ts");
+          return { systemOp: job.systemOp, balance: balanceSheet() };
+        }
+        if (job.systemOp === "crystal.propose") {
+          const { proposeCrystallizations } = await import("./kernel/crystal.ts");
+          const { infer } = await import("./kernel/router.ts");
+          const executor = async (prompt: string) => {
+            const r = await infer({ provider: "ollama", model: cfg.utilityModel }, [
+              { role: "system", content: "You assess whether repeated work is a deterministic transform. Output only the exact format demanded, or NONE." },
+              { role: "user", content: prompt },
+            ]);
+            return { reply: r.content };
+          };
+          return { systemOp: job.systemOp, ...(await proposeCrystallizations(executor) as object) };
+        }
+        if (job.systemOp === "executive.plan") {
+          const { runExecutiveCycle } = await import("./kernel/executive.ts");
+          const { factoryDb } = await import("./kernel/factory.ts");
+          const { infer } = await import("./kernel/router.ts");
+          const executor = async (prompt: string) => {
+            const r = await infer({ provider: "ollama", model: cfg.mainModel }, [
+              { role: "system", content: "You are a division executive. You output only the exact format demanded — no prose, no exploration, no tools." },
+              { role: "user", content: prompt },
+            ]);
+            return { reply: r.content, steps: 1 };
+          };
+          const { listEntities } = await import("./kernel/entities.ts");
+          const workforce = listEntities().map((e: any) => e.name);
+          const divisions = factoryDb().prepare("SELECT id, name FROM divisions ORDER BY rowid").all() as any[];
+          const cycles = [];
+          for (const d of divisions) {
+            try {
+              cycles.push({ division: d.name, ...(await runExecutiveCycle(d.id, executor, workforce.length ? workforce : undefined) as object) });
+            } catch (e) {
+              cycles.push({ division: d.name, error: String((e as Error).message).slice(0, 200) });
+            }
+          }
+          return { systemOp: job.systemOp, cycles };
+        }
+        return { systemOp: job.systemOp, error: "in the vocabulary but unwired — the composition is honest about its gaps" };
+      }
       // routines with outcomes run ON the floor — board tasks, pre-approved
       // checks, verification, trust earning. a routine without them runs as
       // before, honestly unmeasured

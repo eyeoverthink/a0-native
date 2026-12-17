@@ -1006,31 +1006,19 @@ export function attachEvidence(taskId: string, input: { kind: string; label: str
 }
 
 // execute a check FOR REAL. verification is execution, never assertion.
-export function runCheck(checkId: string, missionFolder: string): { status: string; output: string } {
-  const db = factoryDb();
-  const check = db.prepare("SELECT * FROM outcome_checks WHERE id = ?").get(checkId) as any;
-  if (!check) throw new Error(`no such check: ${checkId}`);
-  if (!check.approved) throw new Error(`check ${checkId} is not approved — unapproved checks never run`);
-  const spec = JSON.parse(check.spec);
+// the check-execution core, extracted per lattice doctrine: kind + spec +
+// workspace in, verdict + output out. runCheck consumes it for floor checks;
+// the goals monitor consumes it for keep-this-true evaluation — one executor,
+// never two implementations of what 'done' means.
+export function executeCheckSpec(kind: string, spec: any, missionFolder: string): { status: string; output: string } {
   let status: string;
   let output: string;
-
-  db.prepare("UPDATE outcome_checks SET status = 'running', started_at = datetime('now') WHERE id = ?").run(checkId);
   // the check path jail: file checks resolve INSIDE the mission folder or
   // they error honestly. join() normalizes traversal — '../../etc/passwd'
   // would escape silently without this. a check that looks outside the
   // workspace is not verification, it is reconnaissance
   const jailed = (specPath: unknown): string => {
-    // spec paths are workspace-rooted BY CONVENTION: '/out.txt' and 'out.txt'
-    // both mean <mission>/out.txt — the leading slash is the workspace root,
-    // never the filesystem root. stripping it before resolving is what makes
-    // the convention honest; the jail then catches real traversal ('../')
     const stripped = String(specPath).replace(/^[\\/]+/, "");
-    // the root canonicalizes BEFORE comparison — separator-immunity is the
-    // factory's own law and the jail is not exempt. earned live 2026-12-17:
-    // a forward-slash Windows workspace passed resolve() into backslash form
-    // while the root stayed forward — the comparison failed against itself
-    // and every check jailed falsely. both sides canonical or neither is.
     const root = resolve(missionFolder);
     if (!stripped) return root;
     const p = resolve(root, stripped);
@@ -1042,7 +1030,7 @@ export function runCheck(checkId: string, missionFolder: string): { status: stri
     return p;
   };
   try {
-    if (check.kind === "command") {
+    if (kind === "command") {
       const out = execSync(String(spec.command), {
         cwd: missionFolder,
         timeout: Math.min(Number(spec.timeout_secs ?? 300), 900) * 1000,
@@ -1051,11 +1039,11 @@ export function runCheck(checkId: string, missionFolder: string): { status: stri
       });
       status = "passed";
       output = String(out).slice(-2000);
-    } else if (check.kind === "file_exists") {
+    } else if (kind === "file_exists") {
       const p = jailed(spec.path);
       status = existsSync(p) ? "passed" : "failed";
       output = status === "passed" ? `${spec.path} exists` : `${spec.path} does not exist`;
-    } else if (check.kind === "file_contains") {
+    } else if (kind === "file_contains") {
       const p = jailed(spec.path);
       if (!existsSync(p)) {
         status = "failed";
@@ -1065,7 +1053,7 @@ export function runCheck(checkId: string, missionFolder: string): { status: stri
         status = content.includes(String(spec.text)) ? "passed" : "failed";
         output = status === "passed" ? `${spec.path} contains the text` : `${spec.path} does not contain the text`;
       }
-    } else if (check.kind === "file_sha256") {
+    } else if (kind === "file_sha256") {
       const p = jailed(spec.path);
       if (!existsSync(p)) {
         status = "failed";
@@ -1077,19 +1065,14 @@ export function runCheck(checkId: string, missionFolder: string): { status: stri
       }
     } else {
       status = "error";
-      output = `check kind '${check.kind}' is not executable by the system`;
+      output = `check kind '${kind}' is not executable by the system`;
     }
   } catch (e) {
-    // exit 75 is not failure — it is "not ready yet": the thing the check
-    // watches is real but still running elsewhere. the third verdict state.
     const exitCode = (e as { status?: number }).status;
-    if (check.kind === "command" && exitCode === 75) {
+    if (kind === "command" && exitCode === 75) {
       status = "waiting";
       output = String((e as { stderr?: string }).stderr || (e as Error).message || "not ready yet").slice(-2000);
     } else if ((e as { jailRefusal?: boolean }).jailRefusal) {
-      // a jailed check is not a failed check — it is a malformed check, and
-      // the difference matters: failure says the work is wrong, error says
-      // the QUESTION is wrong. reconnaissance never gets to look like failure
       status = "error";
       output = String((e as Error).message || e).slice(-2000);
     } else {
@@ -1097,6 +1080,22 @@ export function runCheck(checkId: string, missionFolder: string): { status: stri
       output = String((e as Error).message || e).slice(-2000);
     }
   }
+  return { status, output };
+}
+
+export function runCheck(checkId: string, missionFolder: string): { status: string; output: string } {
+  const db = factoryDb();
+  const check = db.prepare("SELECT * FROM outcome_checks WHERE id = ?").get(checkId) as any;
+  if (!check) throw new Error(`no such check: ${checkId}`);
+  if (!check.approved) throw new Error(`check ${checkId} is not approved — unapproved checks never run`);
+  const spec = JSON.parse(check.spec);
+  let status: string;
+  let output: string;
+
+  db.prepare("UPDATE outcome_checks SET status = 'running', started_at = datetime('now') WHERE id = ?").run(checkId);
+    const executed = executeCheckSpec(check.kind, spec, missionFolder);
+  status = executed.status;
+  output = executed.output;
 
   if (status === "waiting") {
     // waiting costs nothing: no failure row, no autofix, no tokens — but every

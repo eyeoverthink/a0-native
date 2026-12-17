@@ -49,6 +49,31 @@ export interface CronJob {
   // class, the acceptance and the checks — they ride with the job
   deletedAt?: string;
   deleteReason?: string;
+  // the system-op composition: when present AND in the closed vocabulary,
+  // the job dispatches kernel maintenance arithmetic directly — no inference,
+  // no floor task, the evidence file the witness. maintenance OF the floor
+  // is not work ON it; asking a model to 'please scan drift' is inference
+  // deciding what arithmetic owns, which is the doctrine exactly inverted
+  systemOp?: string;
+}
+
+// THE CLOSED VOCABULARY — maintenance ops the scheduler may dispatch directly.
+// closed means closed: an op not in this list is not a system job, full stop.
+// the list grows by deliberate composition with law tests, never by accident
+// and never by operator typo — a mistyped op simply is not one (fail closed).
+export const SYSTEM_OPS = [
+  "dream.cycle",      // memory consolidation — sleep.ts dreamCycle
+  "drift.scan",       // truth shelf-life re-audit — drift.ts scanDrift
+  "goals.monitor",    // keep-this-true evaluation — goals.ts evaluateGoal per active goal
+  "crystal.balance",  // the rent roll — what inference cost, what crystallized
+  "crystal.propose",  // crystallization drafting — the utility model proposes, the person decides
+  "executive.plan",   // division planning cycles — inference internal to the cycle, under law
+] as const;
+
+export type SystemOp = (typeof SYSTEM_OPS)[number];
+
+export function isSystemJob(job: CronJob): boolean {
+  return typeof job.systemOp === "string" && (SYSTEM_OPS as readonly string[]).includes(job.systemOp);
 }
 
 export function loadJobs(): CronJob[] {

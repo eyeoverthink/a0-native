@@ -44,3 +44,17 @@ test("THE JAIL HOLDS: absolute foreign paths are reconnaissance, not verificatio
   const result = runCheck(checkId, ws);
   assert.notEqual(result.status, "passed", "a path outside the workspace is not verification");
 });
+
+test("SEPARATOR-IMMUNITY, the strip law: leading backslashes strip exactly like leading slashes", () => {
+  // earned in the composition extraction 2026-12-17: extracting the
+  // executor lost one backslash byte — the two-backslash strip class
+  // became one — and every jail test passed anyway because none covered
+  // a leading-backslash spec path. windows callers write a leading-backslash
+  // path as naturally as a leading-slash one; both mean <workspace>/out.txt
+  // by the workspace-rooted convention.
+  const ws = mkdtempSync(join(tmpdir(), "jail-ws-bs-"));
+  writeFileSync(join(ws, "output.txt"), "payload");
+  const { checkId } = taskWithCheck("file_exists", { path: "\\output.txt" });
+  const result = runCheck(checkId, ws);
+  assert.equal(result.status, "passed", `a leading-backslash spec is workspace-rooted, never foreign — got: ${result.status} ${result.output?.slice(0, 80)}`);
+});
