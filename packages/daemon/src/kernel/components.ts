@@ -71,6 +71,7 @@ import { seedanceCompile, seedanceValidate } from "./seedancecomposer.ts";
 import { llmExtractJson, llmResolveProvider } from "./llmboundary.ts";
 import { visionSobel, visionPalette, visionAlphaMask } from "./visionmask.ts";
 import { dubSrt, dubAss, dubSrtTime } from "./dubcaptions.ts";
+import { studioAspect, studioLook, studioBeats, studioTables, studioEbuParse } from "./studiomachinery.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -382,6 +383,11 @@ const OPERATIONS = new Set([
   "dub-srt", // srt cue assembly — 6 words per cue
   "dub-ass", // ass captions with dimension-derived typography
   "dub-srt-time",
+  "studio-aspect", // aspect geometry lookups
+  "studio-look", // cinema look preset lookups
+  "studio-beats", // script beat-splitting arithmetic
+  "studio-tables", // the full table inventory
+  "studio-ebu-parse",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1668,6 +1674,26 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = dubSrtTime(input);
       break;
     }
+    case "studio-aspect": {
+      output = studioAspect(input);
+      break;
+    }
+    case "studio-look": {
+      output = studioLook(input);
+      break;
+    }
+    case "studio-beats": {
+      output = studioBeats(input);
+      break;
+    }
+    case "studio-tables": {
+      output = studioTables(input);
+      break;
+    }
+    case "studio-ebu-parse": {
+      output = studioEbuParse(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2315,6 +2341,11 @@ export function seedComponents(): { seeded: number } {
     ["dub.srt", { schema: "factory.component/1", input: "object", output: "object", operation: "dub-srt", description: "srt cue assembly — 6 words per cue, 0.35s minimum, tail padding" }],
     ["dub.ass", { schema: "factory.component/1", input: "object", output: "object", operation: "dub-ass", description: "ass captions — dimension-derived typography, karaoke-safe sanitization" }],
     ["dub.srt-time", { schema: "factory.component/1", input: "object", output: "object", operation: "dub-srt-time", description: "centisecond srt time formatting — the comma decimal standard" }],
+    ["studio.aspect", { schema: "factory.component/1", input: "object", output: "object", operation: "studio-aspect", description: "aspect geometry — output/sdxl/wan/ken-burns dimensions per ratio" }],
+    ["studio.look", { schema: "factory.component/1", input: "object", output: "object", operation: "studio-look", description: "cinema look presets — checkpoint, palette, style suffix as data" }],
+    ["studio.beats", { schema: "factory.component/1", input: "object", output: "object", operation: "studio-beats", description: "beat-splitting arithmetic — clamped 3-8, remainder-first distribution" }],
+    ["studio.tables", { schema: "factory.component/1", input: "object", output: "object", operation: "studio-tables", description: "the studio table inventory — aspects, looks, transitions, grades, cartridges" }],
+    ["studio.ebu-parse", { schema: "factory.component/1", input: "object", output: "object", operation: "studio-ebu-parse", description: "ebur128 summary parsing — loudness arithmetic from stderr text" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

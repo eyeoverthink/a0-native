@@ -1870,3 +1870,42 @@ test("dub ass — dimension-derived typography, braces never survive", () => {
   assert.ok(!/\{hz\}/.test(out.ass), "karaoke directives can never be smuggled through word text");
   assert.ok(out.ass.includes(String(Math.round(1080 * 0.048))), "font size derives from the smaller dimension at 4.8%");
 });
+
+
+test("studio beats — clamped 3-8, remainder-first distribution, no dropped words", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "studio-beats", description: "" } as any;
+  const script = Array.from({ length: 20 }, (_, i) => "w" + i).join(" ");
+  const out = executeComponent(c, { script, count: 6 }) as any;
+  assert.equal(out.beats.length, 6, "six beats for a six-count ask");
+  const sizes = out.beats.map((b: string) => b.split(" ").length);
+  assert.equal(sizes.reduce((a: number, b: number) => a + b, 0), 20, "every word lands exactly once — nothing dropped, nothing duplicated");
+  const maxMin = Math.max(...sizes) - Math.min(...sizes);
+  assert.ok(maxMin <= 1, "the distribution never varies by more than one word");
+  const clamped = executeComponent(c, { script, count: 99 }) as any;
+  assert.equal(clamped.beats.length, 8, "the count clamps at 8");
+});
+
+test("studio aspect — geometry tables exact, bogus aspects fall back to vertical", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "studio-aspect", description: "" } as any;
+  const v = executeComponent(c, { aspect: "9:16" }) as any;
+  assert.ok(v.geometry.outH > v.geometry.outW, "9:16 is vertical");
+  const bogus = executeComponent(c, { aspect: "nonsense" }) as any;
+  assert.equal(bogus.geometry.outW, v.geometry.outW, "unknown aspects fall back to the 9:16 default");
+});
+
+test("studio ebu-parse — loudness arithmetic from stderr text, no spawn", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "studio-ebu-parse", description: "" } as any;
+  const out = executeComponent(c, { stderr: "frame noise\nSummary:\n  I:         -14.2 LUFS\n  LRA:        7.1 LU\n  Peak:       -1.5 dBFS" }) as any;
+  assert.equal(out.loudness.integrated_lufs, -14.2, "integrated loudness parses exact");
+  assert.equal(out.loudness.true_peak_dbfs, -1.5, "true peak parses exact");
+  const empty = executeComponent(c, { stderr: "no loudness here" }) as any;
+  assert.equal(empty.loudness.integrated_lufs, null, "absent measurements stay null, never invented");
+});
+
+test("studio tables — the cartridge specifications carry their pipelines as data", () => {
+  const c = { schema: "factory.component/1", input: "object", output: "object", operation: "studio-tables", description: "" } as any;
+  const out = executeComponent(c, {}) as any;
+  assert.ok(out.cartridges.length > 0, "cartridges exist");
+  assert.ok(out.looks.length > 0, "looks exist");
+  assert.ok(out.transitions.includes("hard-cut"), "the hard cut — the zero-fade transition — is in the table");
+});

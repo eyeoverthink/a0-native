@@ -286,7 +286,7 @@ const EXECUTIVE_TIER: Parameters<typeof composeEntity>[0][] = [
   {
     name: "production-operations-lead",
     role: "executive",
-    roster: ["cap.production-presets", "cap.cinema-craft", "cap.production-blueprints", "cap.production-verify", "cap.showbiz-machinery", "cap.seedance-grammar", "cap.vision-mask", "cap.dub-captions"],
+    roster: ["cap.production-presets", "cap.cinema-craft", "cap.production-blueprints", "cap.production-verify", "cap.showbiz-machinery", "cap.seedance-grammar", "cap.vision-mask", "cap.dub-captions", "cap.studio-machinery"],
     model: "gpt-oss:20b",
     covers: ["compile finish filter style preset production cinema craft", "loudness ducking broadcast master audio", "verify drift factual production media"],
     createdBy: "system-seed",
