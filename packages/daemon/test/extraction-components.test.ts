@@ -1131,3 +1131,30 @@ test("CADENCE LAW: word timings are monotonic and bounded — speech is arithmet
   }
   assert.ok(out.plan.durationSec > 0, "the duration is computed");
 });
+
+// ——— production compilers — pixel plans, blender previz, dna, dialogue ———
+
+test("PIXEL PLAN LAW: durations quantize to the 10/20/30 lattice — arbitrary time is not a scene count", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "compile-pixel-plan", description: "" }, { duration_sec: 17 }) as any;
+  assert.ok([10, 20, 30].includes(out.duration_sec), "the duration snaps to the lattice");
+  assert.ok(out.scene_count >= 1 && out.scene_count <= 3, "scene count is duration arithmetic");
+});
+
+test("PREVIZ LENS LAW: lens clamps to physical bounds — 500mm requests become 200mm", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "compile-blender-previz", description: "" }, { lensMm: 500 }) as any;
+  assert.ok(typeof out.script === "string" && out.script.length > 1000, "real bpy generation");
+  assert.ok(!out.script.includes("lens=500"), "the impossible lens never reaches the script");
+});
+
+test("CREATOR DNA LAW: red lines are strict and structural — never decorative", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "format-creator-dna", description: "" }, { dna: { voice: "v", audience: "a", interests: "i", skills: "s", goals: "g", on_camera: "yes", monthly_budget: 0, red_lines: "no crypto hype" } }) as any;
+  assert.ok(out.prompt.includes("NEVER VIOLATE"), "the red lines carry their force");
+  assert.ok(out.prompt.includes("no crypto hype"), "the actual lines survive");
+});
+
+test("EPISODE DIALOGUE LAW: robot speakers lock their audio channel and dsp flag", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "parse-episode-dialogue", description: "" }, { script: "DAN: hello there\nBRUISER: affirmative boss" }) as any;
+  const bruiser = out.lines.find((l: any) => /bruiser/i.test(l.speaker));
+  assert.ok(bruiser, "the robot speaker parses");
+  assert.equal(bruiser.robot_dsp, true, "the dsp flag rides the cast table");
+});

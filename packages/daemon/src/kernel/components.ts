@@ -45,6 +45,7 @@ import { compileAdBlueprint, sanitizeStyleBlock, compileRealismSpec } from "./co
 import { compileTimelinePrompt, auditParts, scanFactualDrift } from "./productionverify.ts";
 import { glyphEncode, glyphDecode } from "./glyphsmith.ts";
 import { scriptCheck, shotPlanBuild, shotPlanVerify, dagTopoSort, cadencePlan } from "./retentionmath.ts";
+import { compilePixelPlan, compileBlenderPreviz, formatCreatorDna, parseEpisodeDialogue } from "./productioncompilers.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -247,6 +248,11 @@ const OPERATIONS = new Set([
   "retention-verify-plan", // plan+script → verification
   "dag-topo-sort", // nodes+edges → dependency order
   "voiceover-cadence-plan",
+  // production compilers — pixel explainers, blender previz, dna, episode dialogue ———
+  "compile-pixel-plan", // retro-pixel explainer production plans
+  "compile-blender-previz", // bpy script generation
+  "format-creator-dna", // creator voice → prompt block
+  "parse-episode-dialogue",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1149,6 +1155,22 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = cadencePlan(input);
       break;
     }
+    case "compile-pixel-plan": {
+      output = compilePixelPlan(input);
+      break;
+    }
+    case "compile-blender-previz": {
+      output = compileBlenderPreviz(input);
+      break;
+    }
+    case "format-creator-dna": {
+      output = formatCreatorDna(input);
+      break;
+    }
+    case "parse-episode-dialogue": {
+      output = parseEpisodeDialogue(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1699,6 +1721,10 @@ export function seedComponents(): { seeded: number } {
     ["retention.verify-plan", { schema: "factory.component/1", input: "object", output: "object", operation: "retention-verify-plan", description: "shot plans verified against their scripts — compile+verify closed loop" }],
     ["dag.topo-sort", { schema: "factory.component/1", input: "object", output: "object", operation: "dag-topo-sort", description: "kahn topological sort with cycle detection — dependency order is arithmetic" }],
     ["voiceover.cadence-plan", { schema: "factory.component/1", input: "object", output: "object", operation: "voiceover-cadence-plan", description: "bounded word-timing cadence arithmetic" }],
+    ["production.pixel-plan", { schema: "factory.component/1", input: "object", output: "object", operation: "compile-pixel-plan", description: "retro-pixel explainer plans — duration-quantized scenes, hud composition" }],
+    ["production.blender-previz", { schema: "factory.component/1", input: "object", output: "object", operation: "compile-blender-previz", description: "bpy previz generation — lens clamps, frame arithmetic, shake bounds" }],
+    ["production.creator-dna", { schema: "factory.component/1", input: "object", output: "object", operation: "format-creator-dna", description: "creator voice formatting — red lines never violated" }],
+    ["production.episode-dialogue", { schema: "factory.component/1", input: "object", output: "object", operation: "parse-episode-dialogue", description: "cartoon episode dialogue parsing" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
