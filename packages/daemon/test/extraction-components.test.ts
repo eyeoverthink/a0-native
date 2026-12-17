@@ -835,3 +835,36 @@ test("ASCII DETECT LAW: media classification is the extension table, verbatim", 
   assert.equal(detect("b.PNG"), "image");
   assert.equal(detect("c.flac"), "audio");
 });
+
+// ——— the band roster + vector geometry ———
+
+test("BAND RESOLUTION LAW: role language resolves to skills — jargon never required", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "band-resolve-skill", description: "" }, { query: "drummer" }) as any;
+  assert.equal(out.skill_id, "rhythm_bpm", "the drummer is the rhythm section");
+  const nobody = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "band-resolve-skill", description: "" }, { query: "zxqwv nothing" }) as any;
+  assert.equal(nobody.skill_id, "", "unknown roles resolve empty, never hallucinated");
+});
+
+test("VECTOR PLACEMENT LAW: grid positions clamp inside the canvas — a layer can never hang off-frame", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "grid-placement", description: "" }, { slot: 9, canvasWidth: 320, canvasHeight: 240, layerWidth: 320, layerHeight: 240, offsetX: 999 }) as any;
+  assert.ok(out.top_left_px[0] <= Math.max(0, 320 - 320), "the x clamp binds");
+  assert.ok(out.top_left_px[0] >= 0, "never negative");
+});
+
+test("RDP LAW: collinear points collapse to endpoints — simplification removes redundancy, never shape", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "rdp-simplify", description: "" }, { points: [[0, 0], [1, 0.01], [2, 0], [3, 0.01], [4, 0]], epsilon: 0.5 }) as any;
+  assert.equal(out.length, 2, "five collinear points are two endpoints");
+  const zigzag = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "rdp-simplify", description: "" }, { points: [[0, 0], [1, 5], [2, 0], [3, 5], [4, 0]], epsilon: 0.5 }) as any;
+  assert.ok(zigzag.length > 2, "real shape survives");
+});
+
+test("VECTOR TRACE LAW: a solid square traces to real svg with closed paths", () => {
+  const rgba: number[] = [];
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const inside = x >= 2 && x < 6 && y >= 2 && y < 6;
+    rgba.push(inside ? 255 : 0, 0, 0, inside ? 255 : 0);
+  }
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "vector-trace", description: "" }, { rgba, width: 8, height: 8 }) as any;
+  assert.ok(out.svg.includes("<path"), "real vector paths, never raster");
+  assert.ok(out.path_count >= 1, "the square boundary chains");
+});

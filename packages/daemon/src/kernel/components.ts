@@ -32,6 +32,8 @@ import { auditCacheStability, cleanRulesFile, estimateCachePrefix } from "./cach
 import { auditTokenDoc, turnCacheMetrics } from "./tokendoctor.ts";
 import { vinylCutSvg, reliefStl } from "./forgegeom.ts";
 import { asciiRenderGrid, asciiShaChain, asciiBuildOtio, asciiSlotEdit, asciiDetectMedia } from "./asciieditor.ts";
+import { bandResolveSkill, bandResolveMember, bandRosterData } from "./bandroster.ts";
+import { vectorTrace, gridPlacement, scrapeAsciiGrid, rdpSimplifySurface, alphaComposite } from "./vectorgrid.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -182,6 +184,16 @@ const OPERATIONS = new Set([
   "ascii-build-otio", // board → the OTIO timeline with chain metadata
   "ascii-slot-edit", // board + action + slot → the chained state transition
   "ascii-detect-media", // path → video|image|audio classification
+  // the band roster — people know music, not mcp jargon ———
+  "band-resolve-skill", // query → the skill id behind the role language
+  "band-resolve-member", // query → the band member behind the alias
+  "band-roster",
+  // the vector-tracing geometry — marching squares + rdp ———
+  "vector-trace", // rgba → real scalable vector svg
+  "grid-placement", // slot + canvas → placement arithmetic
+  "scrape-ascii-grid", // occupied/active → the layer grid visual
+  "rdp-simplify", // polyline → simplified polyline
+  "alpha-composite",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -920,6 +932,38 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = asciiDetectMedia(input);
       break;
     }
+    case "band-resolve-skill": {
+      output = bandResolveSkill(input);
+      break;
+    }
+    case "band-resolve-member": {
+      output = bandResolveMember(input);
+      break;
+    }
+    case "band-roster": {
+      output = bandRosterData();
+      break;
+    }
+    case "vector-trace": {
+      output = vectorTrace(input);
+      break;
+    }
+    case "grid-placement": {
+      output = gridPlacement(input);
+      break;
+    }
+    case "scrape-ascii-grid": {
+      output = scrapeAsciiGrid(input);
+      break;
+    }
+    case "rdp-simplify": {
+      output = rdpSimplifySurface(input);
+      break;
+    }
+    case "alpha-composite": {
+      output = alphaComposite(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1429,6 +1473,14 @@ export function seedComponents(): { seeded: number } {
     ["ascii.build-otio", { schema: "factory.component/1", input: "object", output: "object", operation: "ascii-build-otio", description: "OTIO compilation with chain metadata per clip" }],
     ["ascii.slot-edit", { schema: "factory.component/1", input: "object", output: "object", operation: "ascii-slot-edit", description: "cut/restore/insert state machine — media facts caller-supplied, io exogenous" }],
     ["ascii.detect-media", { schema: "factory.component/1", input: "string", output: "string", operation: "ascii-detect-media", description: "media type classification by extension" }],
+    ["band.resolve-skill", { schema: "factory.component/1", input: "object", output: "object", operation: "band-resolve-skill", description: "role language to skill id — people know music, not mcp jargon" }],
+    ["band.resolve-member", { schema: "factory.component/1", input: "object", output: "object", operation: "band-resolve-member", description: "alias resolution to band member — the producer fallback doctrine intact" }],
+    ["band.roster", { schema: "factory.component/1", input: "object", output: "object", operation: "band-roster", description: "the roster itself — members, skills, aliases as data-as-truth" }],
+    ["vector.trace-svg", { schema: "factory.component/1", input: "object", output: "object", operation: "vector-trace", description: "marching-squares + RDP vector tracing — raster to real scalable svg" }],
+    ["vector.grid-placement", { schema: "factory.component/1", input: "object", output: "object", operation: "grid-placement", description: "1-9 layer grid placement arithmetic" }],
+    ["vector.scrape-grid", { schema: "factory.component/1", input: "object", output: "string", operation: "scrape-ascii-grid", description: "the layer grid visual" }],
+    ["vector.rdp-simplify", { schema: "factory.component/1", input: "object", output: "object", operation: "rdp-simplify", description: "Ramer-Douglas-Peucker polyline simplification" }],
+    ["vector.alpha-composite", { schema: "factory.component/1", input: "object", output: "object", operation: "alpha-composite", description: "source-over alpha compositing arithmetic" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
