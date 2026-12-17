@@ -1479,7 +1479,7 @@ export function seedComponents(): { seeded: number } {
     ["vector.trace-svg", { schema: "factory.component/1", input: "object", output: "object", operation: "vector-trace", description: "marching-squares + RDP vector tracing — raster to real scalable svg" }],
     ["vector.grid-placement", { schema: "factory.component/1", input: "object", output: "object", operation: "grid-placement", description: "1-9 layer grid placement arithmetic" }],
     ["vector.scrape-grid", { schema: "factory.component/1", input: "object", output: "string", operation: "scrape-ascii-grid", description: "the layer grid visual" }],
-    ["vector.rdp-simplify", { schema: "factory.component/1", input: "object", output: "object", operation: "rdp-simplify", description: "Ramer-Douglas-Peucker polyline simplification" }],
+    ["vector.rdp-simplify", { schema: "factory.component/1", input: "object", output: "array", operation: "rdp-simplify", description: "Ramer-Douglas-Peucker polyline simplification" }],
     ["vector.alpha-composite", { schema: "factory.component/1", input: "object", output: "object", operation: "alpha-composite", description: "source-over alpha compositing arithmetic" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],

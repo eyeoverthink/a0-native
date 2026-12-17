@@ -852,9 +852,9 @@ test("VECTOR PLACEMENT LAW: grid positions clamp inside the canvas — a layer c
 });
 
 test("RDP LAW: collinear points collapse to endpoints — simplification removes redundancy, never shape", () => {
-  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "rdp-simplify", description: "" }, { points: [[0, 0], [1, 0.01], [2, 0], [3, 0.01], [4, 0]], epsilon: 0.5 }) as any;
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "array", operation: "rdp-simplify", description: "" }, { points: [[0, 0], [1, 0.01], [2, 0], [3, 0.01], [4, 0]], epsilon: 0.5 }) as any;
   assert.equal(out.length, 2, "five collinear points are two endpoints");
-  const zigzag = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "rdp-simplify", description: "" }, { points: [[0, 0], [1, 5], [2, 0], [3, 5], [4, 0]], epsilon: 0.5 }) as any;
+  const zigzag = executeComponent({ schema: "factory.component/1", input: "object", output: "array", operation: "rdp-simplify", description: "" }, { points: [[0, 0], [1, 5], [2, 0], [3, 5], [4, 0]], epsilon: 0.5 }) as any;
   assert.ok(zigzag.length > 2, "real shape survives");
 });
 
