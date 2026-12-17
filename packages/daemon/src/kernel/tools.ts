@@ -785,6 +785,58 @@ export function getTool(name: string): Tool | undefined {
 // honest refresh — unreachable servers contribute NOTHING (fail closed),
 // and stale entries always drop before re-enumeration. capability is never
 // assumed from cache.
+// ———————————————————————————— the lattice joins the inventory ————————————————————————————
+// the system of components as the workforce's hands. every registered lattice
+// component becomes an executable loop tool — in-process, zero protocol
+// theater: the machinery lives HERE, bridging into yourself is not architecture.
+// the doctrines that already govern floor work govern these tools untouched:
+// write-output lands inside the mission workspace exactly as fs.write does,
+// confined by the same law. a component's output is arithmetic — journaled
+// like every tool execution, honest in the evidence trail.
+export async function refreshLatticeTools(): Promise<number> {
+  for (let i = tools.length - 1; i >= 0; i--) {
+    if (tools[i].name.startsWith("fc_")) tools.splice(i, 1);
+  }
+  try {
+    const { listComponents, getComponent, executeComponent } = await import("./components.ts");
+    const { toolNameForComponent, inputSchemaForComponent } = await import("./toolsurface.ts");
+    const comps = listComponents();
+    let count = 0;
+    for (const c of comps) {
+      // the manifest carries the declared input type — the schema is generated
+      // mechanically, exactly as the wire surface generates it
+      let inputType = "any";
+      try {
+        inputType = String((getComponent(c.name)?.manifest as any)?.input || "any");
+      } catch {
+        continue; // a manifest that fails verification provides nothing — honest absence
+      }
+      const canonical = c.name;
+      tools.push({
+        name: toolNameForComponent(canonical),
+        description: `[lattice component] ${c.description || canonical} — deterministic arithmetic, zero inference, execution-verified`,
+        effect: "write",
+        inputSchema: inputSchemaForComponent(inputType) as Record<string, unknown>,
+        execute: async (input, ctx) => {
+          // the workspace is the mission folder when there is one — the
+          // component participates in the work product under the same
+          // confinement law as every other write. without one, honest refusal:
+          // arithmetic that cannot reach a workspace is still arithmetic,
+          // but write-operations have nowhere lawful to land
+          const ws = ctx?.projectRoot;
+          const component = getComponent(canonical);
+          if (!component) throw Error(`component ${canonical} vanished — the inventory is live, and absence is honest`);
+          return executeComponent(component.manifest, (input as any)?.input ?? null, ws);
+        },
+      });
+      count++;
+    }
+    return count;
+  } catch {
+    return 0; // the lattice itself failing to enumerate is honest absence, never a crash
+  }
+}
+
 export async function refreshBridgedTools(): Promise<number> {
   for (let i = tools.length - 1; i >= 0; i--) {
     if (tools[i].name.startsWith("mcp__")) tools.splice(i, 1);

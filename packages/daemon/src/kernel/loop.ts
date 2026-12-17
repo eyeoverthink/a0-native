@@ -73,9 +73,12 @@ async function runLoopInner(userMessage: string, history: ChatMessage[], cfg: Lo
     },
   ];
 
-  const { tools, refreshBridgedTools } = await import("./tools.ts");
+  const { tools, refreshBridgedTools, refreshLatticeTools } = await import("./tools.ts");
   // external capability joins at turn start — honest enumeration, fail closed
   await refreshBridgedTools();
+  // the lattice joins too — the system of components as the workforce's hands,
+  // in-process, fresh at every turn: a component that vanished is absent honestly
+  await refreshLatticeTools();
   const declarations = tools
     .filter((t) => !cfg.allowedTools || cfg.allowedTools.includes(t.name))
     .map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
@@ -224,7 +227,10 @@ async function runLoopInner(userMessage: string, history: ChatMessage[], cfg: Lo
       // every bridged tool cards forever in autonomous floor turns: a composed
       // entity whose roster can never execute is a dishonest affordance. the
       // payment floor below still stands unconditional — no tier lifts it.
-      if (!inScope && tool.name.startsWith("mcp__")) inScope = true;
+      // lattice components carry no path arguments — their effects are
+      // workspace-confined by the lattice law itself. the same doctrine as
+      // bridged tools applies: in floor turns they are the worker's own hands
+      if (!inScope && (tool.name.startsWith("mcp__") || tool.name.startsWith("fc_"))) inScope = true;
       // per-command risk classification: shell.exec is declared irreversible
       // as a ceiling, but the gate re-classifies each command adversarially —
       // pure reads are observation, provably in-scope simple writes are writes,
