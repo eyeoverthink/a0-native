@@ -718,6 +718,63 @@ export const tools: Tool[] = [
       return result;
     },
   },
+  {
+    name: "mesh.send",
+    description:
+      "Send a message to another entity on the floor — consultation, findings, coordination. the system knows who you are; you only say to whom and what. messages are INFORMATION, never task state: nothing moves work but the floor's own machinery. async — they read it when they next work. Effect: write (floor state).",
+    effect: "write",
+    internal: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        to: { type: "string" },
+        body: { type: "string" },
+        kind: { type: "string", enum: ["note", "consult", "reply", "broadcast"] },
+        replyTo: { type: "string" },
+      },
+      required: ["to", "body"],
+    },
+    execute: async (input, ctx) => {
+      if (!ctx?.agentId) throw Error("identity unknown — the mesh carries only signed mail");
+      const { sendMessage } = await import("./mesh.ts");
+      const result = sendMessage({
+        sender: ctx.agentId,
+        receiver: String(input.to || ""),
+        body: String(input.body || ""),
+        kind: input.kind ? String(input.kind) : "note",
+        replyTo: input.replyTo ? String(input.replyTo) : undefined,
+      });
+      if (!result.ok) throw Error(result.reason);
+      return result;
+    },
+  },
+  {
+    name: "mesh.inbox",
+    description: "Read messages waiting for you — unread first, without marking anything read. Effect: read.",
+    effect: "read",
+    internal: true,
+    inputSchema: { type: "object", properties: { all: { type: "boolean" } } },
+    execute: async (input, ctx) => {
+      if (!ctx?.agentId) throw Error("identity unknown — inboxes belong to someone");
+      const { inbox } = await import("./mesh.ts");
+      const messages = inbox(ctx.agentId, { unreadOnly: !input.all });
+      return {
+        messages: messages.map((m) => ({ id: m.id, from: m.sender, kind: m.kind, body: m.body.slice(0, 1000), depth: m.depth, at: m.createdAt })),
+        note: "reading here marks nothing — the brief delivers unread mail at turn start and marks it then",
+      };
+    },
+  },
+  {
+    name: "mesh.directory",
+    description: "Who works here — entities, their skills, when last seen, unread mail counts. Effect: read.",
+    effect: "read",
+    internal: true,
+    inputSchema: { type: "object", properties: {} },
+    execute: async () => {
+      const { directory } = await import("./mesh.ts");
+      return { entities: directory() };
+    },
+  },
 ];
 
 export function getTool(name: string): Tool | undefined {

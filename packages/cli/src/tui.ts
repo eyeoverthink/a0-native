@@ -413,7 +413,7 @@ async function main() {
   } catch {
     console.log(paint("red", "  ○ daemon unreachable") + paint("dim", " — start it: node packages/daemon/src/server.ts"));
   }
-  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /teach · /usage · /crystal · /chain · /seed · /company · /archetypes · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
+  console.log(paint("dim", "  /board · /dev · /assign <title> | <acceptance> · /letter /letters · /+ /- react · /teach · /usage · /crystal · /chain · /seed · /company · /mesh · /archetypes · /yes /no /snooze <n> · /answer <n> <words> · /quit"));
   console.log();
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
@@ -580,6 +580,35 @@ async function main() {
         if (caps?.capabilities?.length) {
           const avail = caps.capabilities.filter((c: any) => c.status === "available");
           console.log(paint("dim", `  the registry: ${avail.length} available capabilities across ${new Set(avail.map((c: any) => c.domain)).size} domains`));
+        }
+      }
+      rl.prompt();
+      return;
+    }
+    // the mesh: who talks to whom. the person sees all traffic — the
+    // hierarchy of visibility does not stop at the mesh. mail is information;
+    // the floor moves work, never words
+    if (text === "/mesh") {
+      const r: any = await api("/factory/mesh");
+      if (!r?.ok) {
+        console.log(paint("red", "  the mesh failed to answer"));
+      } else {
+        const dir = r.directory || [];
+        console.log(paint("bold", "  the mesh") + paint("dim", ` — ${dir.length} entities in the directory`));
+        for (const d of dir) {
+          const unread = d.unread ? paint("yellow", ` · ${d.unread} unread`) : "";
+          const seen = d.lastSeen ? d.lastSeen.slice(5, 16) : "never seen";
+          console.log(`  ${paint("bold", d.name)}${unread}${paint("dim", ` · last seen ${seen}`)}`);
+        }
+        const traffic = r.traffic || [];
+        if (!traffic.length) {
+          console.log(paint("dim", "  no mail yet — entities talk when work gives them something to say"));
+        } else {
+          console.log(paint("dim", "  recent traffic:"));
+          for (const m of traffic.slice(0, 12)) {
+            const unreadMark = m.readAt ? " " : paint("yellow", "•");
+            console.log(`  ${unreadMark} ${paint("cyan", m.sender)} → ${paint("cyan", m.receiver)}${m.depth ? paint("dim", ` d${m.depth}`) : ""}: ${m.body.slice(0, 80)}`);
+          }
         }
       }
       rl.prompt();

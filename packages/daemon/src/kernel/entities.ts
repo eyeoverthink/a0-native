@@ -203,7 +203,10 @@ export function deriveTools(entity: Entity): string[] {
 //     artifacts is structurally unverifiable, and unverifiable work is not
 //     work. the jail (kernel/tools.ts) is what makes this a condition
 //     rather than a power: the write never leaves the workspace
-export const WORKING_CONDITIONS = ["task.ask", "task.handback", "task.attach_evidence", "task.request_check", "task.list", "fs.read", "fs.write"];
+// mesh speech unions in too — a worker that cannot talk to the others is a
+// script, not a colleague. the mesh carries information, never ownership;
+// signing is system-side, so speech here can never be forgery either
+export const WORKING_CONDITIONS = ["task.ask", "task.handback", "task.attach_evidence", "task.request_check", "task.list", "fs.read", "fs.write", "mesh.send", "mesh.inbox", "mesh.directory"];
 
 export function resolveEntityTools(ownerId: string): { entity: Entity | null; tools: string[] | null } {
   const entity = getEntity(ownerId);

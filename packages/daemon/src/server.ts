@@ -352,6 +352,22 @@ export function createDaemon() {
         const { orgMap } = await import("./kernel/entities.ts");
         return sendJson(res, 200, { ok: true, ...orgMap() });
       }
+      // the mesh surface — the person sees ALL traffic: the hierarchy of
+      // visibility does not stop at the mesh. sending is floor-speech only,
+      // entity-to-entity; the person is above the mesh, never inside it
+      if (url.pathname === "/factory/mesh" && req.method === "GET") {
+        const { meshTraffic, directory } = await import("./kernel/mesh.ts");
+        return sendJson(res, 200, { ok: true, traffic: meshTraffic(100), directory: directory() });
+      }
+      if (url.pathname === "/factory/mesh/directory" && req.method === "GET") {
+        const { directory } = await import("./kernel/mesh.ts");
+        return sendJson(res, 200, { ok: true, directory: directory() });
+      }
+      const meshVerifyMatch = url.pathname.match(/^\/factory\/mesh\/outbox\/([^/]+)\/verify$/);
+      if (meshVerifyMatch && req.method === "GET") {
+        const { verifyOutbox } = await import("./kernel/mesh.ts");
+        return sendJson(res, 200, { ok: true, entity: decodeURIComponent(meshVerifyMatch[1]), ...verifyOutbox(decodeURIComponent(meshVerifyMatch[1])) });
+      }
       if (url.pathname === "/factory/entities" && req.method === "POST") {
         const body = JSON.parse((await readBody(req)) || "{}");
         if (!body.name || !body.role) return sendJson(res, 400, { ok: false, error: "name and role required" });
