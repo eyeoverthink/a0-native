@@ -800,3 +800,38 @@ test("FORGE DETERMINISM LAW: same grid, same geometry — manufacturing cannot d
   const compile = () => executeComponent({ schema: "factory.component/1", input: "object", output: "string", operation: "forge-vinyl-svg", description: "" }, { grid, w: 3, h: 3, tones: 2 });
   assert.equal(JSON.stringify(compile()), JSON.stringify(compile()), "geometry is arithmetic");
 });
+
+// ——— the ascii storyboard editor — chain-chained cutting truth ———
+
+test("ASCII CHAIN LAW: every edit recomputes the root — tamper-evidence is arithmetic", () => {
+  const slots = Array.from({ length: 9 }, (_, i) => ({ slot: i + 1, status: "active", clip_sha256: "ab" + i }));
+  const chained = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "ascii-sha-chain", description: "" }, { slots }) as any;
+  const board = { board_id: "b1", slots: chained.slots, fps: 24, chain_root: chained.chain_root };
+  const cut = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "ascii-slot-edit", description: "" }, { board, action: "cut", slot: 3 }) as any;
+  assert.notEqual(cut.chain_root, chained.chain_root, "the cut changes the root — the chain witnesses every edit");
+  assert.equal(cut.slots[2].status, "cut");
+});
+
+test("ASCII GRID LAW: cut squares render X, inserted render starred — the board shows truth", () => {
+  const slots = [
+    { slot: 1, status: "active", clip_sha256: "a" },
+    { slot: 2, status: "cut", clip_sha256: "b" },
+    { slot: 3, status: "inserted", clip_sha256: "c" },
+  ];
+  const grid = executeComponent({ schema: "factory.component/1", input: "object", output: "string", operation: "ascii-render-grid", description: "" }, { slots }) as string;
+  assert.ok(grid.includes("X"), "the cut square is X");
+  assert.ok(grid.includes("3*"), "the inserted square stars");
+});
+
+test("ASCII VALIDATION LAW: slots outside 1..9 refuse — the board is exactly nine squares", () => {
+  const board = { board_id: "b", slots: [{ slot: 1, status: "active" }] };
+  assert.throws(() => executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "ascii-slot-edit", description: "" }, { board, action: "cut", slot: 10 }), /Invalid slot/, "slot 10 does not exist");
+  assert.throws(() => executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "ascii-slot-edit", description: "" }, { board, action: "insert", slot: 1 }), /never invents media/, "insert without clip facts refuses — the lattice never invents media");
+});
+
+test("ASCII DETECT LAW: media classification is the extension table, verbatim", () => {
+  const detect = (p: string) => executeComponent({ schema: "factory.component/1", input: "string", output: "string", operation: "ascii-detect-media", description: "" }, p) as string;
+  assert.equal(detect("a.mp4"), "video");
+  assert.equal(detect("b.PNG"), "image");
+  assert.equal(detect("c.flac"), "audio");
+});

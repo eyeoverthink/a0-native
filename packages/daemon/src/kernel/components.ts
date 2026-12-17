@@ -31,6 +31,7 @@ import { compileMusicVideoBlueprint, compileCartoonShowBible } from "./blueprint
 import { auditCacheStability, cleanRulesFile, estimateCachePrefix } from "./cachedoctor.ts";
 import { auditTokenDoc, turnCacheMetrics } from "./tokendoctor.ts";
 import { vinylCutSvg, reliefStl } from "./forgegeom.ts";
+import { asciiRenderGrid, asciiShaChain, asciiBuildOtio, asciiSlotEdit, asciiDetectMedia } from "./asciieditor.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -175,6 +176,12 @@ const OPERATIONS = new Set([
   // manufacturing geometry — raster to plotter/printer truth ———
   "forge-vinyl-svg", // grid → closed contour vector paths per tone
   "forge-relief-stl", // grid → ASCII STL heightfield relief mesh
+  // the ascii storyboard editor — SHA-chained 9-square cutting truth ———
+  "ascii-render-grid", // slots → the |1,2,3| visual board
+  "ascii-sha-chain", // slots → the 9-link SHA-256 chain + root
+  "ascii-build-otio", // board → the OTIO timeline with chain metadata
+  "ascii-slot-edit", // board + action + slot → the chained state transition
+  "ascii-detect-media", // path → video|image|audio classification
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -893,6 +900,26 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = reliefStl(input);
       break;
     }
+    case "ascii-render-grid": {
+      output = asciiRenderGrid(input);
+      break;
+    }
+    case "ascii-sha-chain": {
+      output = asciiShaChain(input);
+      break;
+    }
+    case "ascii-build-otio": {
+      output = asciiBuildOtio(input);
+      break;
+    }
+    case "ascii-slot-edit": {
+      output = asciiSlotEdit(input);
+      break;
+    }
+    case "ascii-detect-media": {
+      output = asciiDetectMedia(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1397,6 +1424,11 @@ export function seedComponents(): { seeded: number } {
     ["cache.turn-metrics", { schema: "factory.component/1", input: "object", output: "object", operation: "token-turn-metrics", description: "per-turn cache economics — what caching saves, arithmetically" }],
     ["forge.vinyl-svg", { schema: "factory.component/1", input: "object", output: "string", operation: "forge-vinyl-svg", description: "raster to closed contour vector paths — plotter-ready vinyl cutting geometry, zero pixel-rect cheating" }],
     ["forge.relief-stl", { schema: "factory.component/1", input: "object", output: "string", operation: "forge-relief-stl", description: "raster to ASCII STL heightfield — printable relief mesh geometry" }],
+    ["ascii.render-grid", { schema: "factory.component/1", input: "object", output: "string", operation: "ascii-render-grid", description: "the 9-square storyboard visual — X for cut, n* for inserted" }],
+    ["ascii.sha-chain", { schema: "factory.component/1", input: "object", output: "object", operation: "ascii-sha-chain", description: "the 9-link SHA-256 chain — every edit recomputes, tamper-evident" }],
+    ["ascii.build-otio", { schema: "factory.component/1", input: "object", output: "object", operation: "ascii-build-otio", description: "OTIO compilation with chain metadata per clip" }],
+    ["ascii.slot-edit", { schema: "factory.component/1", input: "object", output: "object", operation: "ascii-slot-edit", description: "cut/restore/insert state machine — media facts caller-supplied, io exogenous" }],
+    ["ascii.detect-media", { schema: "factory.component/1", input: "string", output: "string", operation: "ascii-detect-media", description: "media type classification by extension" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
