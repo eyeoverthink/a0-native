@@ -339,6 +339,41 @@ export function createDaemon() {
           tools: bridged.filter((t) => t.server === s.name).length,
         }));
         const lattice = listComponents().map((c) => ({ name: c.name, version: c.version, description: c.description }));
+        // the organism layer — a system that can only list its parts is an
+        // inventory; a system that can say what it is doing, what it can
+        // produce, and how its economy runs is a factory. every figure here
+        // is derived live from the tables of record — the mirror cannot
+        // flatter itself because it cannot remember anything but the truth.
+        const { factoryDb, board } = await import("./kernel/factory.ts");
+        const selfDb = factoryDb();
+        const b = board();
+        // derive-or-absent: a home whose cover machinery has never fired has
+        // no class_covers table yet — the honest mirror shows empty product
+        // lines, never a 500. a mirror that crashes on absence is a mirror
+        // that required the truth to be a particular shape.
+        let covers: any[] = [];
+        try {
+          covers = selfDb.prepare("SELECT task_class, workflow_id, approved_by FROM class_covers").all() as any[];
+        } catch { /* absence is a valid answer */ }
+        const workflows = (selfDb.prepare("SELECT id, name FROM workflows").all() as any[]);
+        const wfName = new Map(workflows.map((w) => [w.id, w.name]));
+        const verifiedByClass = new Map<string, number>();
+        for (const row of selfDb.prepare("SELECT task_class, COUNT(*) c FROM tasks WHERE state = 'verified' GROUP BY task_class").all() as any[]) {
+          verifiedByClass.set(row.task_class, row.c);
+        }
+        const productLines = covers.map((cov) => ({
+          class: cov.task_class,
+          line: wfName.get(cov.workflow_id) || cov.workflow_id,
+          approvedBy: cov.approved_by,
+          verifiedLoops: verifiedByClass.get(cov.task_class) || 0,
+        }));
+        const divisions = (selfDb.prepare("SELECT name, executive, goal FROM divisions ORDER BY name").all() as any[])
+          .map((d) => ({ name: d.name, helm: d.executive, goal: d.goal }));
+        const missionsByStatus: Record<string, number> = {};
+        for (const row of selfDb.prepare("SELECT status, COUNT(*) c FROM missions GROUP BY status").all() as any[]) {
+          missionsByStatus[row.status] = row.c;
+        }
+        const pendingQuestions = (selfDb.prepare("SELECT COUNT(*) c FROM questions WHERE status = 'open'").get() as any)?.c || 0;
         return sendJson(res, 200, {
           ok: true,
           format: "a0-self/1",
@@ -348,6 +383,19 @@ export function createDaemon() {
           fleet,
           chain: chainStatus(),
           floorSpeech: ["task.ask", "task.handback", "task.attach_evidence", "task.request_check", "task.list"],
+          organism: {
+            productLines,
+            operations: {
+              tasksByState: b.counts,
+              verified: b.verified,
+              cost: b.cost,
+              pendingQuestions,
+            },
+            organization: {
+              divisions,
+              missionsByStatus,
+            },
+          },
         });
       }
       if (url.pathname === "/factory/entities" && req.method === "GET") {

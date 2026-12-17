@@ -405,3 +405,41 @@ the user's standing correction — "this is a system of components" — answered
 **the skills.** the last uncomposted category: seedance grammar, converging cinema, gauntlet measurement, phi verification planted as operator skills — born enabled, in every worker prompt, each pointing at its lattice machinery of record.
 
 verification: 918/918 definitive sweep, zero failures. confinement proven through the wire. the film crew answers as arithmetic: parse 4 beats, director/camera/grade in seconds.
+
+## the lattice-hands experiment — first empirical reading (2026-12-17)
+
+task 3a599c8b was posted deliberately uncovered: "compile the viral-shorts
+beat grid with the lattice compiler and write beats.txt" — the test of
+whether inference hands can reach lattice machinery when work demands it.
+
+what the machinery did: everything right. the worker's tool list carried
+fc_studio_cartridge-compile; the doctrine named it; the contract named it.
+what the model did: asked the person whether the tool exists (answered:
+yes — an override), asked what parameters it needs (answered: the exact
+shape), then — hand-rolled `{"bpm":120,"count":30,"beatGrid":[]}` through
+fs.write anyway. an empty grid. the lattice never called.
+
+three honest lessons:
+
+1. **the composition gaps were real and are now closed.** the questions
+   exposed that object-typed tools carried no property documentation.
+   now every component whose chain-leading workflow carries a proven
+   sample has that sample in its tool description — documentation by
+   execution-proven example, derived mechanically at all three surfaces.
+
+2. **the spec weakness is the author's, not the floor's.** file_exists
+   on beats.txt verifies existence, not correctness — an empty grid
+   passes it. the floor executes the spec it is given; verification
+   with teeth requires teeth in the spec (file_contains, file_sha256,
+   peer_review). garbage-spec in, garbage-verdict out — correct design,
+   weak authoring.
+
+3. **model discipline is the remaining bottleneck.** gpt-oss:20b on cpu
+   had every signal — contract, doctrine, two direct answers — and
+   hallucinated arithmetic anyway. the factory's design answer stands:
+   covered classes run deterministically with zero inference; inference
+   is for novel work. but when inference must reach machinery, small
+   models need either stronger enforcement or stronger weights. the
+   enforcement question (require lattice calls when acceptance names
+   them) is noted as a design option, deliberately not taken: the
+   economy's honest answer is verification, not paternalism.
