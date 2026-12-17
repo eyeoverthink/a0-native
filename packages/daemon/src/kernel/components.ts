@@ -43,6 +43,7 @@ import { antiAiVocabulary, background3Layer, microPauses, chunkScript } from "./
 import { visemeTimeline, hyperframesGenerate, hyperframesValidate, hyperframesRepair } from "./lipsyncframes.ts";
 import { compileAdBlueprint, sanitizeStyleBlock, compileRealismSpec } from "./commercialcraft.ts";
 import { compileTimelinePrompt, auditParts, scanFactualDrift } from "./productionverify.ts";
+import { glyphEncode, glyphDecode } from "./glyphsmith.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -236,6 +237,9 @@ const OPERATIONS = new Set([
   "compile-timeline-prompt", // gaze choreography + use cases → timeline prompt
   "audit-parts-spec", // blender parts → triangle budget + findings
   "scan-factual-drift",
+  // the glyph codec — variation-selector steganography ———
+  "glyph-encode", // emoji + payload → invisible carrier
+  "glyph-decode",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1110,6 +1114,14 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = scanFactualDrift(input);
       break;
     }
+    case "glyph-encode": {
+      output = glyphEncode(input);
+      break;
+    }
+    case "glyph-decode": {
+      output = glyphDecode(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1653,6 +1665,8 @@ export function seedComponents(): { seeded: number } {
     ["production.compile-timeline-prompt", { schema: "factory.component/1", input: "object", output: "object", operation: "compile-timeline-prompt", description: "gaze choreography + use cases compiled to timeline prompts" }],
     ["production.audit-parts", { schema: "factory.component/1", input: "object", output: "object", operation: "audit-parts-spec", description: "triangle-budget estimation + spec findings — manufacturing verification" }],
     ["production.scan-drift", { schema: "factory.component/1", input: "object", output: "object", operation: "scan-factual-drift", description: "ledger-vs-artifact term grounding — factual drift made visible" }],
+    ["glyph.encode", { schema: "factory.component/1", input: "object", output: "object", operation: "glyph-encode", description: "variation-selector steganography — hidden payloads in visible glyphs" }],
+    ["glyph.decode", { schema: "factory.component/1", input: "object", output: "object", operation: "glyph-decode", description: "the decoder — payload extraction, carrier separation" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

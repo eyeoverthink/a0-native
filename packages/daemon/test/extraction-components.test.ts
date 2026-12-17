@@ -1074,3 +1074,19 @@ test("TIMELINE PROMPT LAW: duration clamps to the 4-13s band — the cap binds c
   const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "compile-timeline-prompt", description: "" }, { duration_sec: 60 }) as any;
   assert.ok(out.duration_sec <= 13, "sixty seconds becomes thirteen — the cap is law");
 });
+
+// ——— the glyph codec — variation-selector steganography ———
+
+test("GLYPH ROUNDTRIP LAW: hidden payloads recover exactly — the carrier is lossless", () => {
+  const enc = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "glyph-encode", description: "" }, { emoji: "🎬", payload: "provenance-claim-v1" }) as any;
+  const dec = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "glyph-decode", description: "" }, { text: enc.encoded }) as any;
+  assert.equal(dec.payload_text, "provenance-claim-v1", "the hidden payload survives exactly");
+  assert.equal(dec.visible_carrier, "🎬", "the visible glyph is untouched");
+});
+
+test("GLYPH INVISIBILITY LAW: the encoded carrier renders as one glyph — selectors never show", () => {
+  const enc = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "glyph-encode", description: "" }, { emoji: "🎬", payload: "hidden" }) as any;
+  const cps = [...enc.encoded].map((c: string) => c.codePointAt(0));
+  assert.equal(cps[0], 0x1f3ac, "the visible emoji leads");
+  assert.ok(cps.slice(1).every((cp: number) => (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0100 && cp <= 0xe01ef)), "everything after the carrier is an invisible variation selector");
+});
