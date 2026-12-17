@@ -244,7 +244,7 @@ The factory builds employees: the Skill Foundry is the training pipeline, Flight
 
 *so no session re-litigates what is already harvested. status as of the capstone batch (617/617 laws).*
 
-*capstone-earned since: the coherence law (checks the contract never names are traps — incoherent plans get one bounded correction pass, then refuse), workspace physics in the executive brief, the step budget made visible to workers (floor rope 2× conversational, stated at turn start, warned at three-remaining), terminal handbacks, context bounded by construction.*
+*capstone-earned since: the coherence law (checks the contract never names are traps — incoherent plans get one bounded correction pass, then refuse), workspace physics in the executive brief, the step budget made visible to workers (floor rope 2× conversational, stated at turn start, warned at three-remaining), terminal handbacks, context bounded by construction.* the worker system prompt (THE root cause — floor workers given the conversational front-end prompt drowned in a role contradiction; proven by controlled experiment: same task, same model, same machinery, only the prompt changed, drift.txt written in one clean turn). infrastructure honesty (engine death never masquerades as verification failure). the question budget (3/task — the ask-loop bounded).
 
 | source | what it held | status |
 |---|---|---|
