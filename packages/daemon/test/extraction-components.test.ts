@@ -1629,13 +1629,16 @@ test("think loop — the regression gate: zero prior goals may break", () => {
   assert.equal(honest.committed, true, "an honest candidate commits");
   const phases = honest.trace.map((t: any) => t.status);
   assert.deepEqual(phases, ["MISS", "PROPOSED", "ALL_PASS", "COMMITTED"]);
-  // saboteur: a candidate whose rewrite would break the zero-width-stego goal
+  // saboteur: candidate fixes the target (spaces→underscores) but breaks G3,
+  // which expects "sovereign studio" with a real single space
   const saboteur = executeComponent(c(), {
-    target_goal_name: "X", target_input: "hello​world x", expect_includes: "x",
-    candidate_pattern: "\u200B", candidate_replacement: " ",
+    target_goal_name: "Underscore Joiner", target_input: "fix me now", expect_includes: "fix_me",
+    candidate_pattern: " +", candidate_replacement: "_",
   }) as any;
   assert.equal(saboteur.committed, false, "regression-causing rewrites roll back — memory cannot regress");
   assert.equal(saboteur.trace[saboteur.trace.length - 1].status, "ROLLED_BACK");
+  const replay = saboteur.replay_results.find((r: any) => r.id === "G3");
+  assert.equal(replay.passed, false, "G3 verifiably broken by the saboteur candidate — the gate saw it");
 });
 
 test("think operators — invalid regex never crashes the table", () => {
