@@ -251,6 +251,7 @@ export function seedCapabilities(): { seeded: number } {
     // ——— THE MEDIA CRAFT REMAINDER: cinema, blueprints, film ———
     { id: "cap.cinema-craft", name: "CinemaCraft", domain: "media", traits: ["media", "spatial"], provides: [], binds: "kernel/cinema.ts", description: "the 46-move cinematography dictionary as compilation" },
     { id: "cap.production-blueprints", name: "ProductionBlueprints", domain: "media", traits: ["media"], provides: [], binds: "kernel/blueprints.ts", description: "music video + cartoon bible compilation" },
+    { id: "cap.seedance-grammar", name: "SeedanceGrammar", domain: "media", traits: ["media", "execution"], provides: [], binds: "kernel/seedancecomposer.ts", description: "the 9-section multi-shot prompt grammar — the user's own skill as a compiler: ordering laws, audio laws, endpoint chaining" },
     { id: "cap.showbiz-machinery", name: "ShowbizMachinery", domain: "media", traits: ["media", "agency"], provides: [], binds: "kernel/showbiz.ts", description: "the showrunner production algebra" },
     { id: "cap.production-verify", name: "ProductionVerify", domain: "media", traits: ["media", "truth"], provides: [], binds: "kernel/productionverify.ts", description: "gaze choreography, triangle budgets, factual drift scanning" },
     { id: "cap.rights-audit", name: "RightsAudit", domain: "governance", traits: ["truth", "governance"], provides: [], binds: "kernel/rights.ts", description: "the rights clearance arithmetic" },

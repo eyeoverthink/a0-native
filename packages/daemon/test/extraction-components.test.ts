@@ -1723,3 +1723,54 @@ test("pkcs8-derive — the asn.1 scaffolding prefix exact, seed appended verbati
   const bad = executeComponent(c(), { seed_hex: "tooshort" }) as any;
   assert.equal(bad.ok, false, "malformed seeds refuse honestly");
 });
+
+
+test("seedance — the nine sections in fixed order, shot blocks repeat", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "seedance-compile", description: "" }) as any;
+  const scene = {
+    goal: "test goal", references: ["@video1 = A"], continuity: "A left",
+    shots: [
+      { index: 1, start_s: 0, end_s: 4, cut: "HARD CUT", framing_action_endpose: "wide" },
+      { index: 2, start_s: 4, end_s: 8, cut: "HARD CUT", framing_action_endpose: "close" },
+    ],
+    visual_style: "style verbatim", camera_performance: "35mm",
+    audio_cues: ["room tone"], speaker_lines: [{ speaker: "A", ref: "@video1", line: "hello" }],
+    exclusions: ["no swaps"], consistency_constants: "constants",
+  };
+  const out = executeComponent(c(), scene) as any;
+  assert.equal(out.ok, true);
+  const order = ["[GOAL]", "[REFERENCES]", "[CONTINUITY]", "[SHOT 1", "[SHOT 2", "[VISUAL STYLE]", "[CAMERA AND PERFORMANCE]", "[AUDIO]", "[EXCLUSIONS]", "[MAINTAIN CONSISTENCY]"];
+  let last = -1;
+  for (const sec of order) {
+    const idx = out.prompt.indexOf(sec);
+    assert.ok(idx > last, `${sec} must follow the fixed order`);
+    last = idx;
+  }
+  assert.equal(out.shot_count, 2, "shot blocks repeat per cut");
+  assert.equal(out.total_s, 8);
+});
+
+test("seedance — the audio law: no music, cues in angle brackets, speech in braces", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "seedance-compile", description: "" }) as any;
+  const out = executeComponent(c(), {
+    goal: "g", references: [], continuity: "c",
+    shots: [{ index: 1, start_s: 0, end_s: 2, cut: "HARD CUT", framing_action_endpose: "x" }],
+    visual_style: "v", camera_performance: "c",
+    audio_cues: ["shoe scuff"], speaker_lines: [{ speaker: "Actor A", ref: "@video1", line: "I found it." }],
+    exclusions: [], consistency_constants: "k",
+  }) as any;
+  assert.ok(out.prompt.includes("No music"), "the no-music instruction compiles");
+  assert.ok(out.prompt.includes("<shoe scuff>"), "diegetic cues in angle brackets");
+  assert.ok(out.prompt.includes("Actor A @video1: {I found it.}"), "speaker-attributed words in braces");
+});
+
+test("seedance — broken endpoint chains refuse with the arithmetic shown", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "seedance-validate", description: "" }) as any;
+  const broken = executeComponent(c(), { shots: [{ index: 1, start_s: 0, end_s: 4 }, { index: 2, start_s: 5, end_s: 8 }] }) as any;
+  assert.equal(broken.ok, false);
+  assert.ok(broken.violations[0].includes("gap 1"), "the violation names the gap arithmetic");
+  const reversed = executeComponent(c(), { shots: [{ index: 1, start_s: 4, end_s: 2 }] }) as any;
+  assert.equal(reversed.ok, false, "a shot is duration or it is nothing");
+  const good = executeComponent(c(), { shots: [{ index: 1, start_s: 0, end_s: 4 }, { index: 2, start_s: 4, end_s: 8 }] }) as any;
+  assert.equal(good.ok, true, "shared endpoints validate");
+});
