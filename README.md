@@ -33,6 +33,20 @@ Node ≥ 24 runs the TypeScript directly (type-stripping). **No build step anywh
 5. **Network binding is doctrine, not accident.** Loopback only, by construction.
 6. **Honest degradation.** If the model endpoint is dead, the loop says so. If the step limit hits, it says so. It would rather report failure than improvise success.
 
+## The factory — what this system actually is now
+
+Above the kernel stands the factory: a component-based company of composed entities, from bare-metal machinery to C-level employees. The full doctrine, extraction ledger, and live evidence are in [docs/FACTORY.md](docs/FACTORY.md). The load-bearing pieces:
+
+- **the floor** — tasks with contracts, claims with leases, verification by execution (checks run; nobody's word is evidence), the person sovereign over all of it
+- **entities** — composed workers with rosters, covers, and per-entity models; FIRMX divisions per the user's archetype index. fit assigns work by measured capability, never inference alone
+- **the mesh** — signed hash-chained mail between entities; messages are information, never ownership
+- **the dream** — offline memory consolidation when the floor is quiet; decayed memory reads, retirement, witnessed proposals the person decides
+- **the gauntlet** — seeded deterministic capability measurement through the real floor; ground truth before the question, verdict arithmetic, never judgment
+- **the pulse** — the nervous system: `/factory/stream` pushes every ledger-witnessed beat live; the TUI rides it ambiently
+- **the lattice** — typed components composed into execution-verified workflows; a composition that cannot run is refused with the reason intact
+
+Law tests: **693/693** as of 2026-12-17. The live production lessons are in the ledger — fit blindness, dishonest affordances, lease liveness (motion, not clock, measures life), the workspace doctrine (floor work never writes in the factory's body).
+
 ## Measured evidence (live, this machine, fraymus-genesis through Ollama)
 
 | evidence | result |
