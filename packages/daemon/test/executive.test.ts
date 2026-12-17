@@ -160,6 +160,29 @@ test("the vocabulary law — a check kind the floor cannot execute is incoherenc
   assert.equal(coherenceFailures(lawful as any).length, 0, "the whole lawful vocabulary passes");
 });
 
+test("the workforce law — an assignee who does not exist is incoherence, named with the real roster", async () => {
+  const { coherenceFailures } = await import("../src/kernel/executive.ts");
+  // earned live: the production executive planned film-line-executor and
+  // cinema-line-executor — workers who exist nowhere in the entity registry.
+  // a plan that assigns to phantoms dooms its tasks to fallback roulette
+  const phantom = [
+    { title: "scan", acceptance: "write out.txt with results", assignee: "film-line-executor", checks: [{ kind: "file_exists", spec: { path: "out.txt" } }] },
+  ];
+  const roster = ["production-operations-lead", "media-lead"];
+  const failures = coherenceFailures(phantom as any, roster);
+  assert.equal(failures.length, 1, "the phantom assignee is named");
+  assert.match(failures[0], /film-line-executor/);
+  assert.match(failures[0], /production-operations-lead/, "the refusal names the real roster so correction can assign honestly");
+  // real assignees pass; omitted assignees pass (measured fit decides)
+  const real = [
+    { title: "scan", acceptance: "write out.txt", assignee: "media-lead", checks: [{ kind: "file_exists", spec: { path: "out.txt" } }] },
+    { title: "scan2", acceptance: "write out.txt", checks: [{ kind: "file_exists", spec: { path: "out.txt" } }] },
+  ];
+  assert.equal(coherenceFailures(real as any, roster).length, 0, "the real roster and omitted assignees pass");
+  // backward compatibility: no roster given, no workforce validation
+  assert.equal(coherenceFailures(phantom as any).length, 0, "without a roster the law does not fire");
+});
+
 test("incoherent plans get ONE correction pass with the incoherence named — never silent acceptance", async () => {
   const divId = createDivision("coherence-correction", "test correction", "exec-coh");
   let calls = 0;

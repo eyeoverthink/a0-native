@@ -132,9 +132,15 @@ export function parsePlan(raw: string): { tasks: PlannedTask[]; error?: string }
 // and the contract are one instrument, written in two places; when they
 // disagree the plan is incoherent, and incoherence is not a risk to accept —
 // it is the certain failure of honest work verified against a secret.
-export function coherenceFailures(tasks: PlannedTask[]): string[] {
+export function coherenceFailures(tasks: PlannedTask[], workers?: string[]): string[] {
   const failures: string[] = [];
   for (const t of tasks) {
+    // the workforce law: an assignee who exists nowhere is a phantom — the
+    // task would fall to roulette at pick time. earned live: the production
+    // executive invented film-line-executor and cinema-line-executor wholesale
+    if (workers && typeof (t as any).assignee === "string" && (t as any).assignee && !workers.includes((t as any).assignee)) {
+      failures.push(`"${t.title}" assigns to "${(t as any).assignee}" — no such worker. the real roster: ${workers.join(", ")} — or omit assignee and let measured fit decide`);
+    }
     for (const c of t.checks ?? []) {
       // the vocabulary law: a kind the floor cannot execute is incoherence —
       // it belongs here, in the correction loop, never crashing materialization
@@ -189,7 +195,7 @@ export function executivePrompt(division: { name: string; goal: string }, truth:
     `Plan the next mission as a JSON array of tasks. Each task MUST have:`,
     `- "title": what the work is`,
     `- "acceptance": what done means — it will be CHECKED by execution, never believed`,
-    `- "assignee": which worker (assign by measured trust — or omit if nobody earned it)`,
+    `- "assignee": which worker — ONLY a name from the available workers list above, verbatim. an invented worker is a phantom assignment and the plan is refused as incoherent. omit assignee entirely if nobody earned it — measured fit decides`,
     `- "taskClass": the class of work (affects trust measurement)`,
     `- "checks": array of executable checks, e.g. {"kind": "file_exists", "spec": {"path": "output.txt"}}`,
     `- CHECK KINDS ARE A CLOSED VOCABULARY: ${EXECUTABLE_CHECK_KINDS.join(", ")} — the floor executes exactly these and nothing else. an invented kind is not creativity, it is a plan that cannot materialize, and such plans are refused as incoherent`,
@@ -238,19 +244,19 @@ export async function runExecutiveCycle(divisionId: string, execute: LoopExecuto
   // feed back ONCE with their incoherence named — bounded self-correction,
   // never hallucinated continuation. a plan still incoherent after being
   // told exactly why is refused, because shipping it dooms honest workers.
-  let incoherent = coherenceFailures(tasks);
+  let incoherent = coherenceFailures(tasks, workers);
   if (incoherent.length) {
     try {
       const feedback = await execute(
         prompt +
           `\n\nYOUR PREVIOUS PLAN WAS INCOHERENT — the contract and its checks disagreed:\n` +
           incoherent.map((f) => `- ${f}`).join("\n") +
-          `\nRewrite the whole plan. every file a check verifies must be named, with its required contents, in that task's acceptance text. reply with ONLY the JSON array.`,
+          `\nRewrite the whole plan. every file a check verifies must be named, with its required contents, in that task's acceptance text; every assignee must come from the available workers list or be omitted. reply with ONLY the JSON array.`,
         process.cwd(),
       );
       const replanned = parsePlan(feedback.reply);
       if (!replanned.error) {
-        const stillIncoherent = coherenceFailures(replanned.tasks);
+        const stillIncoherent = coherenceFailures(replanned.tasks, workers);
         if (!stillIncoherent.length) {
           tasks = replanned.tasks;
           incoherent = [];
