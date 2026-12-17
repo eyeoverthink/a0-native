@@ -25,7 +25,7 @@ import { createHash, createPublicKey, verify as cryptoVerify } from "node:crypto
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, normalize, dirname } from "node:path";
 import { factoryDb } from "./factory.ts";
-import { compileConvergingCinema, compileTrailerSequence } from "./cinema.ts";
+import { compileConvergingCinema, compileTrailerSequence, compileDirectorCraftPack } from "./cinema.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -143,6 +143,9 @@ const OPERATIONS = new Set([
   // supplied or omitted — a deterministic component never invents time ———
   "rights-rewrite-prompt", // {prompt, ...} → the rights-safe rewrite bundle
   "rights-audit-clearance", // production facts → BLOCK/WARN/ALLOW verdict
+  // the director craft pack — typed reference isolation, look grammars,
+  // cut continuity vectors with frame-handoff contracts ———
+  "craft-pack-compile", // {title, prompt, references, looks, cuts} → spec
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -801,6 +804,10 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = auditRightsClearance(input);
       break;
     }
+    case "craft-pack-compile": {
+      output = compileDirectorCraftPack(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1290,6 +1297,7 @@ export function seedComponents(): { seeded: number } {
     ["cinema.trailer-compile", { schema: "factory.component/1", input: "object", output: "object", operation: "trailer-compile", description: "the seedance 9-block sequence compiler — UE5 pipeline prompts, speaker-locked dialogue, diegetic audio doctrine. verbatim mechanical extraction from trailerArchitect.js" }],
     ["rights.rewrite-prompt", { schema: "factory.component/1", input: "object", output: "object", operation: "rights-rewrite-prompt", description: "the IP-clearing rewriter — public-domain preserved, post-1912 substituted, unverified references flagged honestly. FIRMX-01 core, verbatim" }],
     ["rights.audit-clearance", { schema: "factory.component/1", input: "object", output: "object", operation: "rights-audit-clearance", description: "production facts → BLOCK/WARN/ALLOW with blockers and warnings — the compliance audit arithmetic, db-signing exogenous" }],
+    ["cinema.craft-pack-compile", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-pack-compile", description: "the director craft spec — reference isolation, look grammar, continuity-vector handoff contracts. verbatim from directorCraftCompiler.js" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

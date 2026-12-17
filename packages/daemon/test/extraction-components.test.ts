@@ -621,3 +621,38 @@ test("CLEARANCE DETERMINISM LAW: no timestamp unless the caller supplies one —
   // and same input, same hash — determinism
   assert.equal(auditClearance({ title: "T" }).clearance_hash, auditClearance({ title: "T" }).clearance_hash);
 });
+
+// ——— the director craft pack — continuity as compilation ———
+
+const craftCompile = (input: object) => executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "craft-pack-compile", description: "" }, input) as any;
+
+test("CRAFT CONTINUITY LAW: every cut carries the handoff contract — vector in, vector out, state preserved", () => {
+  const out = craftCompile({ prompt: "a chase" });
+  assert.ok(out.cuts.length >= 2, "the default two-cut structure");
+  for (const cut of out.cuts) {
+    assert.ok(cut.outgoing_frame_handoff.handoff_directive.includes("Match incoming vector"), `cut ${cut.cut_index} contracts the handoff`);
+    assert.ok(cut.incoming_vector_lock, "the vector lock is never absent");
+  }
+});
+
+test("CRAFT LOOK LAW: look assignment alternates by default and honors the explicit contract", () => {
+  const out = craftCompile({ cuts: [
+    { title: "One", look: "LOOK_B" },
+    { title: "Two" },
+  ]});
+  assert.equal(out.cuts[0].look_id, "LOOK_B", "explicit look honored");
+  assert.equal(out.cuts[1].look_id, "LOOK_B", "odd index defaults to B — the alternation is arithmetic");
+});
+
+test("CRAFT LINT LAW: the disambiguation pass rides inside the compilation — homonyms never hijack silently", () => {
+  const out = craftCompile({ prompt: "mercury lighting over the harbor" });
+  assert.ok(out.lint !== undefined, "the lint report rides the compilation");
+});
+
+test("CRAFT DIGEST LAW: the spec hashes deterministically — same input, same digest", () => {
+  const a = craftCompile({ title: "X", prompt: "y" });
+  const b = craftCompile({ title: "X", prompt: "y" });
+  assert.equal(a.craft_digest, b.craft_digest, "the digest is the content's identity");
+  const c = craftCompile({ title: "X2", prompt: "y" });
+  assert.notEqual(a.craft_digest, c.craft_digest, "different spec, different digest");
+});
