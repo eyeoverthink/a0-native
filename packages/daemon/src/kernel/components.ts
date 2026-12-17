@@ -21,6 +21,7 @@
 // agentic-os-v1 and are NOT ported here yet — they need their own evidence
 // bundle migration. what is here is the complete contract machinery.
 
+import { provenSampleFromWorkflows } from "./toolsurface.ts";
 import { createHash, createPublicKey, verify as cryptoVerify } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -2053,6 +2054,17 @@ export function registerComponent(name: string, manifest: unknown, version = "1.
     hash,
   );
   return { name, version, hash };
+}
+
+// the truest usage documentation in existence: the sample input of an
+// execution-proven workflow whose chain begins with this component. derived
+// mechanically from the registry — never hand-written, never able to drift.
+export function provenSampleForComponent(name: string): unknown | null {
+  try {
+    const rows = db().prepare("SELECT sample_input, chain FROM workflows").all() as any[];
+    return provenSampleFromWorkflows(name, rows as any);
+  } catch { /* absent table or unreadable db means no examples — honest absence */ }
+  return null;
 }
 
 export function getComponent(name: string, version = ""): { name: string; version: string; manifest: ComponentManifest; hash: string } | null {

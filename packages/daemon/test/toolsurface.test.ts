@@ -40,3 +40,24 @@ test("generated tools route mechanically to the canonical component", async () =
   assert.match(route.path, /\/factory\/components\/studio\.look\/execute|\/factory\/components\/studio%2Elook\/execute/, "the canonical name travels in the path, dotted or encoded");
   assert.deepEqual(route.body, { input: { id: "neon-rain-anamorphic" } });
 });
+
+test("proven input examples enrich descriptions — a worker never asks what shape to pass", async () => {
+  const { generateComponentTools, provenSampleFromWorkflows } = await import("../src/kernel/toolsurface.ts");
+  const workflows = [
+    { chain: JSON.stringify([{ use: "studio.cartridge-compile" }, "json.stringify"]), sample_input: JSON.stringify({ cartridgeId: "neon-noir-trailer", durationSec: 30 }) },
+    { chain: JSON.stringify(["film.parse", "film.direct"]), sample_input: JSON.stringify({ script: "a scene" }) },
+  ];
+  // derivation is mechanical: both chain shapes resolve, first step only
+  assert.deepEqual(provenSampleFromWorkflows("studio.cartridge-compile", workflows), { cartridgeId: "neon-noir-trailer", durationSec: 30 });
+  assert.deepEqual(provenSampleFromWorkflows("film.parse", workflows), { script: "a scene" });
+  // a component no workflow leads with carries no example — honest absence
+  assert.equal(provenSampleFromWorkflows("json.stringify", workflows), null);
+  // corrupt rows deny one example, never the lookup
+  assert.equal(provenSampleFromWorkflows("studio.cartridge-compile", [{ chain: "not json", sample_input: "{}" }, ...workflows]) !== null, true);
+  // the example lands in the generated description
+  const { tools } = generateComponentTools([{ name: "studio.cartridge-compile", input: "object", description: "compiles" }], workflows);
+  assert.match(tools[0].description, /proven input example: \{"cartridgeId":"neon-noir-trailer"/, "the execution-proven shape is in the worker's face");
+  // without workflows the description stands bare — enrichment is never a gate
+  const bare = generateComponentTools([{ name: "studio.cartridge-compile", input: "object", description: "compiles" }]);
+  assert.ok(!bare.tools[0].description.includes("proven input example"));
+});

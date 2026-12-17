@@ -28,7 +28,25 @@ export function inputSchemaForComponent(inputType: string): object {
   };
 }
 
-export function generateComponentTools(components: { name: string; input?: string; description?: string }[]): { tools: any[]; collisions: string[] } {
+// the truest usage documentation in existence: the sample input of an
+// execution-proven workflow whose chain begins with the component. pure —
+// rows in, example out; the db shape is the caller's concern.
+export function provenSampleFromWorkflows(name: string, workflows: { chain?: string; sample_input?: string }[]): unknown | null {
+  for (const row of workflows || []) {
+    try {
+      const chain = JSON.parse(row.chain || "[]");
+      const first = chain?.[0];
+      const firstName = typeof first === "string" ? first : (first?.use || first?.component);
+      if (firstName === name) {
+        const sample = JSON.parse(row.sample_input || "null");
+        if (sample !== null && sample !== undefined) return sample;
+      }
+    } catch { /* a corrupt workflow row denies one example, never the lookup */ }
+  }
+  return null;
+}
+
+export function generateComponentTools(components: { name: string; input?: string; description?: string }[], workflows: { chain?: string; sample_input?: string }[] = []): { tools: any[]; collisions: string[] } {
   const seen = new Map<string, string>();
   const collisions: string[] = [];
   const tools: any[] = [];
@@ -42,7 +60,11 @@ export function generateComponentTools(components: { name: string; input?: strin
     const canonical = c.name;
     tools.push({
       name: toolName,
-      description: `[component] ${c.description || canonical}`,
+      description: (() => {
+        const sample = provenSampleFromWorkflows(canonical, workflows);
+        const example = sample !== null && sample !== undefined ? ` — proven input example: ${JSON.stringify(sample)}` : "";
+        return `[component] ${c.description || canonical}${example}`;
+      })(),
       inputSchema: inputSchemaForComponent(String(c.input || "any")),
       annotations: { readOnlyHint: true, destructiveHint: false, title: `Execute ${canonical}` },
       route: (input: any) => ({

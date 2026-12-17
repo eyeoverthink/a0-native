@@ -167,7 +167,7 @@ async function handle(msg: any): Promise<void> {
     // the governance surface alone, and the absence is the truth
     const inventory = await callDaemon("/factory/components", "GET");
     const components = inventory.ok ? inventory.data?.components || [] : [];
-    const generated = generateComponentTools(components);
+    const generated = generateComponentTools(components, inventory.data?.workflows || []);
     return result(id, {
       tools: [...SURFACE, ...generated.tools].map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations })),
     });
@@ -182,7 +182,7 @@ async function handle(msg: any): Promise<void> {
       // call is absent honestly, never executed stale
       const inventory = await callDaemon("/factory/components", "GET");
       const components = inventory.ok ? inventory.data?.components || [] : [];
-      const generated = generateComponentTools(components);
+      const generated = generateComponentTools(components, inventory.data?.workflows || []);
       tool = generated.tools.find((t: any) => t.name === name);
     }
     if (!tool) {

@@ -798,7 +798,8 @@ export async function refreshLatticeTools(): Promise<number> {
     if (tools[i].name.startsWith("fc_")) tools.splice(i, 1);
   }
   try {
-    const { listComponents, getComponent, executeComponent } = await import("./components.ts");
+    const comps_mod = await import("./components.ts");
+    const { listComponents, getComponent, executeComponent } = comps_mod;
     const { toolNameForComponent, inputSchemaForComponent } = await import("./toolsurface.ts");
     const comps = listComponents();
     let count = 0;
@@ -812,9 +813,18 @@ export async function refreshLatticeTools(): Promise<number> {
         continue; // a manifest that fails verification provides nothing — honest absence
       }
       const canonical = c.name;
+      // documentation by execution-proven example: a workflow whose chain begins
+      // with this component carries a sample input that verifiably executes —
+      // a worker should never have to ask what shape to pass when the lattice
+      // already proved one.
+      let usageExample = "";
+      try {
+        const sample = (comps_mod as any).provenSampleForComponent?.(canonical);
+        if (sample !== null && sample !== undefined) usageExample = ` — proven input example: ${JSON.stringify(sample)}`;
+      } catch { /* the example is enrichment, never a gate */ }
       tools.push({
         name: toolNameForComponent(canonical),
-        description: `[lattice component] ${c.description || canonical} — deterministic arithmetic, zero inference, execution-verified`,
+        description: `[lattice component] ${c.description || canonical} — deterministic arithmetic, zero inference, execution-verified${usageExample}`,
         effect: "write",
         inputSchema: inputSchemaForComponent(inputType) as Record<string, unknown>,
         execute: async (input, ctx) => {
