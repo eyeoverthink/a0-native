@@ -586,7 +586,13 @@ function buildRetroHudAss({ plan, timings, durationSec, width, height, includeHu
 export function pixelChiptune(opts: unknown): unknown {
   const o = (opts && typeof opts === "object" ? opts : {}) as any;
   const buf = generateChiptuneBedWav(Number(o?.durationSec ?? 20), Number(o?.tempoBpm ?? 128));
-  return { ok: true, wavBase64: Buffer.from(buf).toString("base64"), bytes: buf.length };
+  // forward the package: everything this stage received plus its own synthesis —
+  // the chain terminates in a complete production manifest
+  const forward: any = { ok: true, wavBase64: Buffer.from(buf).toString("base64"), bytes: buf.length };
+  if (o?.plan) forward.plan = o.plan;
+  if (o?.ass) forward.ass = o.ass;
+  if (o?.durationSec) forward.durationSec = o.durationSec;
+  return forward;
 }
 export function pixelAnchorFilter(opts: unknown): unknown {
   const o = (opts && typeof opts === "object" ? opts : {}) as any;
@@ -596,13 +602,19 @@ export function pixelAnchorFilter(opts: unknown): unknown {
 }
 export function pixelProductionPlan(opts: unknown): unknown {
   const o = (opts && typeof opts === "object" ? opts : {}) as any;
-  return { ok: true, plan: compileProductionPlanCore({ idea: o?.idea, duration_sec: Number(o?.durationSec ?? 20), aspect: String(o?.aspect ?? "9:16"), palette_id: String(o?.paletteId ?? "nes-arcade") }) };
+  const durationSec = Number(o?.durationSec ?? 20);
+  const plan = compileProductionPlanCore({ idea: o?.idea, duration_sec: durationSec, aspect: String(o?.aspect ?? "9:16"), palette_id: String(o?.paletteId ?? "nes-arcade") });
+  // chain composition: inputs forward so downstream stages inherit the configuration
+  return { ok: true, plan, durationSec, aspect: String(o?.aspect ?? "9:16"), width: o?.width, height: o?.height };
 }
 export function pixelHudAss(opts: unknown): unknown {
   const o = (opts && typeof opts === "object" ? opts : {}) as any;
   // the plan arrives as input or compiles from the idea — composition inside the surface
   const plan = o?.plan && typeof o.plan === "object" ? o.plan : compileProductionPlanCore({ idea: o?.idea, duration_sec: Number(o?.durationSec ?? 20), aspect: String(o?.aspect ?? "9:16"), palette_id: String(o?.paletteId ?? "nes-arcade") });
-  return { ok: true, ass: buildRetroHudAss({ plan, timings: Array.isArray(o?.timings) ? o.timings : [], durationSec: Number(o?.durationSec ?? 20), width: Number(o?.width ?? 720), height: Number(o?.height ?? 1280), includeHud: o?.includeHud !== false } as any) };
+  const durationSec = Number(o?.durationSec ?? (plan as any)?.duration_sec ?? 20);
+  const ass = buildRetroHudAss({ plan, timings: Array.isArray(o?.timings) ? o.timings : [], durationSec, width: Number(o?.width ?? 720), height: Number(o?.height ?? 1280), includeHud: o?.includeHud !== false } as any);
+  // forward everything downstream needs — the chain is the composition
+  return { ok: true, ass, plan, durationSec };
 }
 export function pixelTables(opts: unknown): unknown {
   return { ok: true, ideas: (CURATED_EXPLAINER_IDEAS as any[]).map((x) => x.id), palettes: (RETRO_PALETTES as any[]).map((p) => p.id) };

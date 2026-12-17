@@ -2451,6 +2451,28 @@ const WORKFLOW_SEEDS: { name: string; chain: ChainStep[]; sampleInput: unknown }
     sampleInput: { script: "@Echo: We have four seconds to get airborne.\nA scarlet race car accelerates down the circuit.\nA dragon sweeps over the valley at sunrise." },
   },
   {
+    // the 8-bit explainer line — the pixel explainer product as a composition:
+    // the plan compiles with its guardrails, the hud captions assemble, the
+    // chiptune synthesizes — the chain terminates in the complete production
+    // package: plan + captions + audio, one deterministic artifact
+    name: "pixel.explainer-line",
+    chain: ["pixel.production-plan", "pixel.hud-ass", "pixel.chiptune", "json.stringify", "file.write-output"],
+    sampleInput: { durationSec: 6, aspect: "9:16" },
+  },
+  {
+    // the dubbing caption line — timings become distribution-ready captions
+    // in both formats: the assembly arithmetic, centisecond-exact
+    name: "dub.caption-line",
+    chain: ["dub.ass", "json.stringify", "file.write-output"],
+    sampleInput: { timings: [{ word: "hello", start: 0, end: 0.5 }], durationSec: 4, width: 1920, height: 1080 },
+  },
+  {
+    // the reaction caption line — the split-screen product's caption stage
+    name: "reaction.caption-line",
+    chain: ["reaction.ass", "json.stringify", "file.write-output"],
+    sampleInput: { title: "the reaction", timings: [{ word: "wow", start: 0, end: 0.5 }], durationSec: 4, layoutId: "wireframe-tutorial" },
+  },
+  {
     // the oversight memory job: content screened, then the regression-gated
     // loop evaluates whether the operator table holds — memory that cannot
     // regress, chained to the membrane that feeds it
