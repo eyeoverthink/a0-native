@@ -349,3 +349,18 @@ test("the cycle never submits what the worker no longer owns — no false crash,
   const crashes = fdb().prepare("SELECT COUNT(*) c FROM failures WHERE task_id = ? AND source = 'worker_crash'").get(task.id) as any;
   assert.equal(crashes.c, 0, "no false crash record — a hand-back is not a crash");
 });
+
+test("the class word is the task's declared shape — covers meet it even when the text never repeats it", async () => {
+  // earned live: the mesh live-fire posted a class-'scan' task whose text
+  // said only 'mesh transmission probe' — the scan-covering specialist
+  // scored zero and the pool took work shaped exactly like its nature
+  const { composeEntity } = await import("../src/kernel/entities.ts");
+  composeEntity({ name: "class-scan-specialist", role: "worker", roster: [], covers: ["scan"], createdBy: "person" });
+  const hit = scoreEntity("mesh transmission probe — deliver a note", "scan", { name: "class-scan-specialist", covers: ["scan"] } as any);
+  assert.ok(hit.fit >= 0.4, `the class word must reach the covers — got fit ${hit.fit}`);
+  assert.ok(hit.reasons.some((r) => r.includes("scan")), "the basis names the meeting");
+  // and 'general' is no class at all — it contributes nothing, never noise-matches
+  composeEntity({ name: "general-cover-trap", role: "worker", roster: [], covers: ["general"], createdBy: "person" });
+  const trap = scoreEntity("any work at all", "general", { name: "general-cover-trap", covers: ["general"] } as any);
+  assert.equal(trap.fit, 0, "'general' is the ABSENCE of a class — it must never match");
+});

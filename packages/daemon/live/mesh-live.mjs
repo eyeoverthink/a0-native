@@ -49,9 +49,24 @@ function check(name, ok, detail = "") {
   console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` — ${detail}` : ""}`);
 }
 
+let answeredCount = 0;
+async function answerOperator() {
+  // the operator ANSWERS � a worker that asks is doctrine working, and an
+  // operator who never replies is the failure, never the asking
+  try {
+    const qs = await api("/factory/questions");
+    for (const q of (qs.questions || []).slice(0, 3)) {
+      const answer = "Follow the contract literally � every tool it names exists in your means. mesh.send takes 'to' and 'body'; the system knows who you are. Do the steps in order and submit; do not ask what the brief already says.";
+      const r = await api("/factory/questions/" + q.id + "/answer", "POST", { answer });
+      if (r && r.ok !== false) answeredCount++;
+    }
+  } catch {}
+}
+
 async function poll(fn, timeoutMs, everyMs = 4000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    await answerOperator();
     const v = await fn();
     if (v) return v;
     await new Promise((r) => setTimeout(r, everyMs));
@@ -84,7 +99,7 @@ try {
     name: "mesh-lead",
     role: "lead",
     roster: ["cap.fs-write", "cap.fs-read"],
-    covers: ["verdict"],
+    covers: ["verdict", "report"],
   });
   check("scout composed", scout.ok === true);
   check("lead composed", lead.ok === true);
@@ -96,8 +111,8 @@ try {
   // ——— act 2: the scout works a contract that requires mesh mail ———
   console.log("act 2 — the scout's contract requires mesh mail to the lead");
   const mission = await api("/factory/tasks", "POST", {
-    title: "mesh transmission probe",
-    acceptance: "use mesh.send to send mesh-lead a one-line note containing the phrase ENTROPY-SHAPE-NOMINAL, then write transmit.txt containing the word sent, then submit",
+    title: "scan the floor and report by mesh",
+    acceptance: "scan your means for mesh.send, then use mesh.send to report to mesh-lead a one-line note containing the phrase ENTROPY-SHAPE-NOMINAL, then write transmit.txt containing the word sent, then submit",
     createdBy: "person",
     taskClass: "scan",
   });
@@ -129,9 +144,10 @@ try {
 
   // ——— act 4: delivery — the mail rides the lead's next brief ———
   console.log("act 4 — the lead works; delivery marks the mail read system-side");
+  if (answeredCount) console.log(`    operator answered ${answeredCount} question(s) � asking is doctrine working, answering is the operator's half`);
   const mission2 = await api("/factory/tasks", "POST", {
-    title: "lead verdict probe",
-    acceptance: "write verdict.txt containing the word noted, then submit",
+    title: "the lead verdict on the scan report",
+    acceptance: "write verdict.txt containing the word noted � if mail arrived about the scan, mention its sender in the file � then submit",
     createdBy: "person",
     taskClass: "verdict",
   });

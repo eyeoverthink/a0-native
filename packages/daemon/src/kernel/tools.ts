@@ -721,7 +721,7 @@ export const tools: Tool[] = [
   {
     name: "mesh.send",
     description:
-      "Send a message to another entity on the floor — consultation, findings, coordination. the system knows who you are; you only say to whom and what. messages are INFORMATION, never task state: nothing moves work but the floor's own machinery. async — they read it when they next work. Effect: write (floor state).",
+      "Send a message to another entity on the floor — consultation, findings, coordination. the system knows who you are; you only say to whom and what. to '*' broadcasts to every colleague. messages are INFORMATION, never task state: nothing moves work but the floor's own machinery. async — they read it when they next work. Effect: write (floor state).",
     effect: "write",
     internal: true,
     inputSchema: {

@@ -93,6 +93,17 @@ export interface MeshMessage {
   createdAt: string;
 }
 
+// the floor's built-in generalist is REAL LABOR with system-side identity:
+// it claims tasks, writes events, owns work — and earned-live, a pool worker
+// handed mesh speech it could never use because the directory did not carry
+// it. a tool that always refuses is a dishonest affordance. the pool is not
+// composed — it is marked exactly as what it is
+export const POOL_WORKER = "runner";
+
+function isWorker(name: string): boolean {
+  return name === POOL_WORKER || !!getEntity(name);
+}
+
 // ———————————————————————————— the directory (C031) ————————————————————————————
 
 export function directory(): { name: string; role: string; skills: string[]; lastSeen: string | null; unread: number }[] {
@@ -100,7 +111,7 @@ export function directory(): { name: string; role: string; skills: string[]; las
   const d = db();
   // last-seen derives from the floor's own records — the last time the entity
   // DID anything. a directory that invents presence is worse than none
-  return listEntities().map((e) => {
+  const rows = listEntities().map((e) => {
     const last = d.prepare("SELECT MAX(created_at) AS t FROM task_events WHERE actor = ?").get(e.name) as any;
     const unread = d.prepare("SELECT COUNT(*) AS n FROM mesh_messages WHERE receiver = ? AND read_at IS NULL").get(e.name) as any;
     return {
@@ -111,19 +122,40 @@ export function directory(): { name: string; role: string; skills: string[]; las
       unread: unread.n,
     };
   });
+  // the pool worker is always on the floor — not composed, not specialized,
+  // never absent. empty roster IS the honest statement: unrestricted labor
+  // with no declared nature
+  const lastPool = d.prepare("SELECT MAX(created_at) AS t FROM task_events WHERE actor = ?").get(POOL_WORKER) as any;
+  const unreadPool = d.prepare("SELECT COUNT(*) AS n FROM mesh_messages WHERE receiver = ? AND read_at IS NULL").get(POOL_WORKER) as any;
+  rows.push({ name: POOL_WORKER, role: "pool", skills: [], lastSeen: lastPool?.t || null, unread: unreadPool.n });
+  return rows;
 }
 
 // ———————————————————————————— send (C032/C033/C034) ————————————————————————————
 
-export function sendMessage(input: { sender: string; receiver: string; body: string; kind?: string; replyTo?: string }): { ok: boolean; reason: string; id?: string } {
+export function sendMessage(input: { sender: string; receiver: string; body: string; kind?: string; replyTo?: string }): { ok: boolean; reason: string; id?: string; ids?: string[] } {
   ensureMeshSchema();
   const d = db();
   // law 2 is enforced by the CALLER never accepting sender from model input —
   // here we verify both ends exist in the directory honestly
   const sender = getEntity(input.sender);
-  if (!sender) return { ok: false, reason: `no such sender in the directory: ${input.sender} — identity is composition, not assertion` };
-  const receiver = getEntity(input.receiver);
-  if (!receiver) return { ok: false, reason: `no such entity: ${input.receiver} — addresses are entities or nobody. the person is reached through task.ask, not the mesh` };
+  if (!sender && input.sender !== POOL_WORKER) return { ok: false, reason: `no such sender in the directory: ${input.sender} — identity is composition or the pool, never assertion` };
+  // broadcast is FAN-OUT, not magic addressing: one copy per colleague, each
+  // its own chained row, each read or unread on its own. the person watching
+  // the traffic sees exactly who received what — a broadcast that cannot be
+  // accounted per-receiver is a rumor, not a transmission
+  if (input.receiver === "*" || input.kind === "broadcast") {
+    const room = directory().map((r) => r.name).filter((n) => n !== input.sender);
+    if (!room.length) return { ok: false, reason: "nobody else exists — a broadcast to an empty room is silence with extra steps" };
+    const ids: string[] = [];
+    for (const name of room) {
+      const r = sendMessage({ sender: input.sender, receiver: name, body: input.body, kind: "note", replyTo: input.replyTo });
+      if (r.ok && r.id) ids.push(r.id);
+    }
+    if (!ids.length) return { ok: false, reason: "the fan-out failed for every colleague — the room is unreachable" };
+    return { ok: true, reason: `broadcast fanned out to ${ids.length} colleagues — each copy its own signed transmission`, id: ids[0], ids };
+  }
+  if (!isWorker(input.receiver)) return { ok: false, reason: `no such entity: ${input.receiver} — addresses are entities or nobody. the person is reached through task.ask, not the mesh. broadcast to everyone: to '*'` };
   if (input.sender === input.receiver) return { ok: false, reason: "an entity talking to itself is thinking, not messaging — no postage due" };
   const body = String(input.body || "").trim().slice(0, 4000);
   if (!body) return { ok: false, reason: "silence needs no postage — empty messages do not send" };

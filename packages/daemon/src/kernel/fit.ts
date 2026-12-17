@@ -85,7 +85,13 @@ export interface FitScore {
 // every contribution leaves its reason in the open
 export function scoreEntity(taskText: string, taskClass: string, entity: Entity & { covers?: string[]; avoids?: string[] }): FitScore {
   const reasons: string[] = [];
-  const taskWords = strongWords(taskText);
+  // the class is part of the task's declared shape — the person's own word
+  // for what this work IS. earned live: a task classed 'scan' whose text
+  // never repeated the word matched nothing, and work shaped exactly like
+  // a specialist's covers fell to the pool. the class word is not noise —
+  // 'general' is no class at all, and contributes nothing, as before
+  const cls = taskClass && taskClass !== "general" ? ` ${taskClass}` : "";
+  const taskWords = strongWords(taskText + cls);
   const covers = (entity as any).covers || [];
   const avoids = (entity as any).avoids || [];
   // avoids veto first — the declared nature outranks everything

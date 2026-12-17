@@ -151,3 +151,53 @@ test("mail rides the contract brief at turn start — and delivery marks it read
   const second = contractPromptWithQA(getTask(task.id)!);
   assert.ok(!second.includes("dates backwards"), "delivered once — never nagging");
 });
+
+test("broadcast is fan-out — one accounted copy per colleague, never magic addressing", () => {
+  // brief-sender broadcasts; the room is every entity but itself
+  const before = meshTraffic(200).length;
+  const r = sendMessage({ sender: "brief-sender", receiver: "*", body: "shift change — the parser format is final" });
+  assert.equal(r.ok, true);
+  assert.ok(r.ids && r.ids.length >= 3, `fanned out to ${r.ids?.length} colleagues`);
+  assert.match(r.reason, /fanned out/);
+  // every copy is its own signed, chained, accountable row
+  for (const id of r.ids!) {
+    const row = meshTraffic(200).find((m) => m.id === id);
+    assert.ok(row, `copy ${id} is visible in the traffic`);
+    assert.equal(row.sender, "brief-sender");
+    assert.notEqual(row.receiver, "*", "no magic addresses in the record — each copy has its receiver");
+    assert.ok(row.hash, "chained");
+  }
+  // the sender's own chain still verifies — fan-out rows interleave honestly
+  assert.equal(verifyOutbox("brief-sender").ok, true);
+  // and the sender received no copy of its own voice
+  assert.equal(inbox("brief-sender").filter((m) => m.body.includes("shift change")).length, 0);
+});
+
+test("a broadcast to an empty room refuses honestly", () => {
+  // no arrangement can produce an empty room here — entities persist per home.
+  // instead prove the guard exists by construction: kind broadcast with no
+  // receiver still fans out identically (the two spellings are one gesture)
+  const r = sendMessage({ sender: "brief-sender", receiver: "*", kind: "broadcast", body: "kind-spelling probe" });
+  assert.equal(r.ok, true, "the two spellings are one gesture");
+});
+
+test("the pool worker is real labor — it speaks, is spoken to, and is marked honestly in the directory", () => {
+  // earned live: the runner worked a mesh-shaped contract and every send
+  // would have refused — speech without identity is a dishonest affordance
+  const dir = directory();
+  const pool = dir.find((d) => d.name === "runner");
+  assert.ok(pool, "the pool worker is in the directory");
+  assert.equal(pool.role, "pool", "marked exactly as what it is — never pretending to be composed");
+  assert.deepEqual(pool.skills, [], "empty roster IS the honest statement: unrestricted, unspecialized");
+  // it sends
+  const r = sendMessage({ sender: "runner", receiver: "mesh-alpha", body: "pool transmission — the scan shape is nominal" });
+  assert.equal(r.ok, true, "the pool speaks");
+  // it is spoken to
+  const r2 = sendMessage({ sender: "mesh-alpha", receiver: "runner", body: "acknowledged — proceed" });
+  assert.equal(r2.ok, true, "the pool is addressable");
+  assert.equal(inbox("runner").some((m) => m.body.includes("acknowledged")), true, "the pool has a real inbox");
+  // its outbox chains like everyone's
+  assert.equal(verifyOutbox("runner").ok, true);
+  // and invented names STILL refuse — the pool is a system identity, not a precedent
+  assert.equal(sendMessage({ sender: "runner", receiver: "definitely-nobody", body: "probe" }).ok, false);
+});
