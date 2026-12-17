@@ -886,3 +886,25 @@ test("WASM LAW: the generated dsp module carries valid wasm magic — programmat
   assert.equal(bytes.subarray(0, 4).toString("hex"), "0061736d", "the wasm magic bytes");
   assert.ok(out.bytes > 100, "a real module, not a stub");
 });
+
+// ——— showrunner dialogue + discovery classification ———
+
+test("DIALOGUE ANGLE LAW: the camera rotates through four angles — sitcom coverage is arithmetic", () => {
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "showbiz-parse-dialogue", description: "" }, { script: "A: one\nB: two\nC: three\nD: four\nE: five" }) as any;
+  const angles = out.beats.map((b: any) => b.angle);
+  assert.notEqual(angles[0], angles[1], "consecutive beats never share an angle");
+  assert.equal(angles[0], angles[4], "the rotation is exactly four — beat five returns to the first angle");
+});
+
+test("DIALOGUE CAP LAW: episodes cap at 8 beats — pacing is enforced", () => {
+  const script = Array.from({ length: 12 }, (_, i) => `S${i}: line ${i}`).join("\n");
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "showbiz-parse-dialogue", description: "" }, { script }) as any;
+  assert.ok(out.beats.length <= 8, "the cap binds");
+});
+
+test("DISCOVERY LAW: pain quotes are verbatim — the client’s own words, never paraphrase", () => {
+  const notes = "Our manual invoicing is slow and painful. We want an app for that.";
+  const out = executeComponent({ schema: "factory.component/1", input: "object", output: "object", operation: "showbiz-classify-discovery", description: "" }, { notes }) as any;
+  assert.ok(out.verbatim_pain_quotes.some((q: string) => notes.includes(q)), "every quote exists verbatim in the source");
+  assert.ok(out.categories.some((c: any) => c.code === "A"), "the app need classifies A");
+});

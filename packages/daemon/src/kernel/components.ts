@@ -35,6 +35,7 @@ import { asciiRenderGrid, asciiShaChain, asciiBuildOtio, asciiSlotEdit, asciiDet
 import { bandResolveSkill, bandResolveMember, bandRosterData } from "./bandroster.ts";
 import { vectorTrace, gridPlacement, scrapeAsciiGrid, rdpSimplifySurface, alphaComposite } from "./vectorgrid.ts";
 import { wavEncode, wasmDspBytes } from "./audiowasm.ts";
+import { parseDialogue, classifyDiscovery } from "./showbiz.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -198,6 +199,9 @@ const OPERATIONS = new Set([
   // the audio serialization layer — wav headers + generated wasm ———
   "wav-encode", // pcm → canonical RIFF wav bytes
   "wasm-dsp-bytes",
+  // showrunner parsing + discovery classification — c-level business machinery ———
+  "showbiz-parse-dialogue", // script text → speaker/angle rotating beats
+  "showbiz-classify-discovery",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -976,6 +980,14 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = wasmDspBytes();
       break;
     }
+    case "showbiz-parse-dialogue": {
+      output = parseDialogue(input);
+      break;
+    }
+    case "showbiz-classify-discovery": {
+      output = classifyDiscovery(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1495,6 +1507,8 @@ export function seedComponents(): { seeded: number } {
     ["vector.alpha-composite", { schema: "factory.component/1", input: "object", output: "object", operation: "alpha-composite", description: "source-over alpha compositing arithmetic" }],
     ["audio.wav-encode", { schema: "factory.component/1", input: "object", output: "object", operation: "wav-encode", description: "canonical RIFF wav construction — byte-exact PCM-16 serialization" }],
     ["audio.wasm-dsp", { schema: "factory.component/1", input: "object", output: "object", operation: "wasm-dsp-bytes", description: "the generated stereo-splitting dsp module — programmatic wasm bytecode, instantiates in fact" }],
+    ["showbiz.parse-dialogue", { schema: "factory.component/1", input: "object", output: "object", operation: "showbiz-parse-dialogue", description: "speaker/angle rotating beat parser — the showrunner's script algebra" }],
+    ["showbiz.classify-discovery", { schema: "factory.component/1", input: "object", output: "object", operation: "showbiz-classify-discovery", description: "discovery classification — verbatim pain quotes, category arithmetic, c-level business development" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
