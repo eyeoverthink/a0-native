@@ -44,8 +44,9 @@ Above the kernel stands the factory: a component-based company of composed entit
 - **the gauntlet** — seeded deterministic capability measurement through the real floor; ground truth before the question, verdict arithmetic, never judgment
 - **the pulse** — the nervous system: `/factory/stream` pushes every ledger-witnessed beat live; the TUI rides it ambiently
 - **the lattice** — typed components composed into execution-verified workflows; a composition that cannot run is refused with the reason intact
+- **the extraction inventory** — the user's own applications as lattice components, every one equivalence-proven against its source: the film production line (filmmakers.js), the camera compiler + depth codec (director.js/reference.js), the converging-cinema + trailer + craft-pack compilers, the cinema craft library whole (46-move dictionary, multi-angle editor, SFX, acting realism), the music-video + cartoon blueprint compilers, the rights machinery (IP rewriter + clearance audit), OTIO/FCPXML timeline export, RFC 6962 merkle trees, ed25519 receipt verification, byte-level PKZIP, crc32 — bare metal to C-level, deterministic, composing through the real floor
 
-Law tests: **693/693** as of 2026-12-17. The live production lessons are in the ledger — fit blindness, dishonest affordances, lease liveness (motion, not clock, measures life), the workspace doctrine (floor work never writes in the factory's body).
+Law tests: **749/749 definitive serial** as of 2026-12-17. The live production lessons are in the ledger — fit blindness, dishonest affordances, lease liveness (motion, not clock, measures life), the workspace doctrine (floor work never writes in the factory's body).
 
 ## Measured evidence (live, this machine, fraymus-genesis through Ollama)
 
