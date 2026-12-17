@@ -167,6 +167,13 @@ function describeCron(expr) {
   return `Cron: ${clean}`;
 }
 
+// ———————————————————————————— the kernel surface ————————————————————————————
+// the scheduler consumes the algebra directly — the kernel operating through
+// its own extracted machinery, never a parallel implementation. the machinery
+// above is verbatim; these exports only name what already exists
+export const kernelMatchesCron: (expr: string, date: Date, timeZone?: string) => boolean = matchesCron as any;
+export const kernelParseCron: (expr: string) => unknown = parseCron as any;
+
 // ———————————————————————————— the lattice surfaces ————————————————————————————
 export function cronParse(opts: unknown): unknown {
   const o = (opts && typeof opts === "object" ? opts : {}) as any;

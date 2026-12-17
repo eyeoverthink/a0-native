@@ -7,11 +7,15 @@
 // ~/.agent/cron-runs/<job>/<timestamp>.json. what the daemon did while
 // nobody watched is files on disk, inspectable forever.
 //
-// schedule honesty: v1 is interval-based (every N minutes, optional start
-// delay). full cron syntax is a parser rabbit hole admitted honestly —
-// intervals cover the real use cases; the shape leaves room to grow.
+// schedule honesty: v1 was interval-based; the composition arc wired the
+// extracted 5-field cron algebra (kernel/cronengine.ts — the dom/dow
+// or-semantics law, sunday-7 normalization, iana timezones) into the
+// scheduler itself. the kernel does not reimplement time arithmetic —
+// it consumes the system's own machinery. that is what a system of
+// components means: the parts are not beside the system, they ARE it.
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
+import { kernelMatchesCron, kernelParseCron } from "./cronengine.ts";
 import { join } from "node:path";
 import { homedir } from "node:os";
 
@@ -23,6 +27,12 @@ export interface CronJob {
   id: string;
   task: string;
   intervalMinutes: number;
+  // the composition: full 5-field cron expressions, evaluated through the
+  // extracted algebra (kernel/cronengine.ts) — the scheduler consuming the
+  // system's own machinery instead of a parallel implementation. when present,
+  // cronExpr governs WHEN and intervalMinutes is ignored
+  cronExpr?: string;
+  cronTimezone?: string;
   profile?: string;
   tier?: "ask" | "project_auto" | "full_agency";
   projectRoot?: string;
@@ -59,8 +69,36 @@ export function saveJobs(jobs: CronJob[]): void {
 
 export function isDue(job: CronJob, nowMs: number): boolean {
   if (!job.enabled) return false;
+  if (job.cronExpr) {
+    // cron semantics: fire when the CURRENT minute matches the expression —
+    // and never twice within the same minute. lastRunAt inside the matching
+    // minute means this minute's firing already happened
+    let matches = false;
+    try {
+      matches = kernelMatchesCron(job.cronExpr, new Date(nowMs), job.cronTimezone || undefined);
+    } catch {
+      return false; // an expression that does not parse never fires — fail closed
+    }
+    if (!matches) return false;
+    if (job.lastRunAt) {
+      const lastMs = Date.parse(job.lastRunAt);
+      if (Math.floor(lastMs / 60_000) === Math.floor(nowMs / 60_000)) return false;
+    }
+    return true;
+  }
   if (!job.lastRunAt) return true; // never ran — due immediately
   return nowMs - Date.parse(job.lastRunAt) >= job.intervalMinutes * 60_000;
+}
+
+// validation is write-time, never fire-time: an invalid expression refuses
+// when the job is written, with the algebra's own error as the reason
+export function validateCronExpr(expr: string): { ok: boolean; error?: string } {
+  try {
+    kernelParseCron(expr);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e as Error).message).slice(0, 200) };
+  }
 }
 
 export function dueJobs(nowMs = Date.now()): CronJob[] {

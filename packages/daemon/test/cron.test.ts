@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { loadJobs, saveJobs, isDue, dueJobs, recordRun, listRuns, tick, type CronJob } from "../src/kernel/cron.ts";
+import { loadJobs, saveJobs, isDue, dueJobs, recordRun, listRuns, tick, validateCronExpr, type CronJob } from "../src/kernel/cron.ts";
 
 const HOME = process.env.A0_AGENT_HOME!;
 
@@ -98,4 +98,41 @@ test("a full loop through the mock model: cron fires real agent work", async (t)
   const runs = listRuns("loop-job");
   const evidence = JSON.parse(readFileSync(join(HOME, "cron-runs", "loop-job", runs[0]), "utf8"));
   assert.equal(evidence.result.reply, "autonomous work complete", "the loop's real reply is witnessed");
+});
+
+
+test("the composition: cron expressions fire through the extracted algebra", () => {
+  // 2026-12-18 is a friday — 14:30 UTC
+  const matchMs = new Date("2026-12-18T14:30:30Z").getTime();
+  const j = job({ cronExpr: "30 14 * * *", cronTimezone: "UTC", intervalMinutes: 999999 });
+  assert.equal(isDue(j, matchMs), true, "the expression governs when cronExpr is present, not the interval");
+  assert.equal(isDue(j, matchMs + 60_000), false, "one minute later the expression no longer matches");
+  assert.equal(isDue(job({ cronExpr: "30 14 * * 5", cronTimezone: "UTC" }), matchMs), true, "friday matches the dow field");
+  assert.equal(isDue(job({ cronExpr: "30 14 * * 1", cronTimezone: "UTC" }), matchMs), false, "monday does not — the algebra decides, not the scheduler");
+});
+
+test("the composition: a cron job never double-fires within its minute", () => {
+  const matchMs = new Date("2026-12-18T14:30:30Z").getTime();
+  const j = job({ cronExpr: "30 14 * * *", cronTimezone: "UTC" });
+  j.lastRunAt = new Date(matchMs - 10_000).toISOString();
+  assert.equal(isDue(j, matchMs), false, "fired ten seconds ago — same minute, no refire");
+  const nextExpr = job({ cronExpr: "31 14 * * *", cronTimezone: "UTC" });
+  nextExpr.lastRunAt = new Date(matchMs - 10_000).toISOString();
+  assert.equal(isDue(nextExpr, matchMs + 60_000), true, "the next minute fires fresh");
+});
+
+test("the composition: invalid expressions refuse at validation, never fire", () => {
+  assert.equal(validateCronExpr("bogus").ok, false, "garbage refuses");
+  assert.equal(validateCronExpr("0 9 * * 1-5").ok, true, "weekday mornings validate");
+  assert.ok(validateCronExpr("bogus").error, "the refusal carries the algebra's own reason");
+  const matchMs = new Date("2026-12-18T14:30:30Z").getTime();
+  assert.equal(isDue(job({ cronExpr: "not a cron at all", cronTimezone: "UTC" }), matchMs), false, "an unparseable expression never fires — fail closed");
+});
+
+test("the composition: the dom/dow or-semantics law holds in the scheduler", () => {
+  // the 18th is friday — dom 18 matches, dow 5 (friday) matches. the subtle case:
+  // dom 19 (wrong) but dow 5 (right) — classic cron says EITHER restricted match suffices
+  const matchMs = new Date("2026-12-18T14:30:30Z").getTime();
+  assert.equal(isDue(job({ cronExpr: "30 14 19 * 5", cronTimezone: "UTC" }), matchMs), true, "dow alone suffices when both are restricted — the or-semantics law");
+  assert.equal(isDue(job({ cronExpr: "30 14 19 * 1", cronTimezone: "UTC" }), matchMs), false, "neither matching means no fire");
 });
