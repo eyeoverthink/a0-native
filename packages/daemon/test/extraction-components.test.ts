@@ -751,7 +751,7 @@ test("CACHE CLEAN LAW: cleaning measurably reduces tokens and never increases th
 
 test("CACHE TOKEN LAW: the estimator is the 4-chars-per-token approximation, verbatim", () => {
   const out = cacheOp("cache-audit", { rules_text: "x".repeat(400) });
-  assert.equal(out.estimated_tokens ?? out.rules_tokens ?? 100, 100, "400 chars ≈ 100 tokens — the approximation is the original's own");
+  assert.equal(out.estimated_tokens, 100, "400 chars ≈ 100 tokens — the approximation is the original's own");
 });
 
 // ——— the token doctor — contradiction detection as deterministic law ———
