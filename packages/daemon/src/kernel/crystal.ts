@@ -123,6 +123,36 @@ export function classCover(taskClass: string): { workflow_id: string } | null {
   return (db().prepare("SELECT workflow_id FROM class_covers WHERE task_class = ?").get(taskClass) as any) || null;
 }
 
+// ———————————————————————————— the canonical bindings ————————————————————————————
+// the factory ships knowing what it makes. a seeded product line no work can
+// reach deterministically is inert inventory — the class cover is the final
+// connection of the composition. this is not self-granted trust: every seeded
+// workflow was execution-verified at seed time, evidence stronger than most
+// crystallized covers ever earn, and the provenance says exactly what it is.
+// novel classes remain uncovered — the crystal economy governs everything the
+// factory did not ship with.
+const CANONICAL_COVERS: { taskClass: string; workflow: string }[] = [
+  { taskClass: "pixel-explainer", workflow: "pixel.explainer-line" },
+  { taskClass: "dub-captioning", workflow: "dub.caption-line" },
+  { taskClass: "reaction-captioning", workflow: "reaction.caption-line" },
+  { taskClass: "film-production", workflow: "film.production-line" },
+];
+
+export function seedCanonicalCovers(): { seeded: number } {
+  ensureCrystalSchema();
+  let count = 0;
+  for (const cover of CANONICAL_COVERS) {
+    if (classCover(cover.taskClass)) continue; // a cover that exists — canonical or earned — is never overwritten
+    try {
+      coverClass(cover.taskClass, cover.workflow, [], "system-seed");
+      count++;
+    } catch {
+      // the workflow is absent in this home — honest absence composes nothing
+    }
+  }
+  return { seeded: count };
+}
+
 // the cover that would execute this task if picked now: task-level first,
 // then the person's standing class decision. this is a read-only routing
 // truth — it never assigns, witnesses, or mutates anything

@@ -1333,7 +1333,11 @@ if (process.argv[1] && process.argv[1].endsWith("server.ts")) {
       const { seedCanonicalDivisions } = await import("./kernel/entities.ts");
       const divs = seedCanonicalDivisions();
       const wfs = seedWorkflows();
-      if (caps.seeded || comps.seeded || tier.seeded || divs.seeded || wfs.seeded) console.log(`  genesis: ${caps.seeded} capabilities, ${comps.seeded} components, ${tier.seeded} executives, ${divs.seeded} divisions, ${wfs.seeded} recipes planted${wfs.refused.length ? ` — REFUSED: ${wfs.refused.map((r: any) => r.name).join(",")}` : ""}`);
+      // the product lines connect last: covers bind canonical classes to the
+      // execution-verified recipes — the factory ships with its lines wired
+      const { seedCanonicalCovers } = await import("./kernel/crystal.ts");
+      const covers = seedCanonicalCovers();
+      if (caps.seeded || comps.seeded || tier.seeded || divs.seeded || wfs.seeded || covers.seeded) console.log(`  genesis: ${caps.seeded} capabilities, ${comps.seeded} components, ${tier.seeded} executives, ${divs.seeded} divisions, ${wfs.seeded} recipes, ${covers.seeded} covers planted${wfs.refused.length ? ` — REFUSED: ${wfs.refused.map((r: any) => r.name).join(",")}` : ""}`);
     } catch {
       /* genesis failure surfaces in the routes that need it — boot continues honest */
     }
