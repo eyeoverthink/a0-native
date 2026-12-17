@@ -49,6 +49,7 @@ import { compilePixelPlan, compileBlenderPreviz, formatCreatorDna, parseEpisodeD
 import { ipClassify, ipv6Parse, secretCompare } from "./ssrfshield.ts";
 import { synthesizeFoley } from "./foleysynth.ts";
 import { thumbnailAss, fallbackTitles, fallbackHooks, clipAssOverlay, cinematicHtml, youtubeId, assTime } from "./subcraft.ts";
+import { injectionScan, secretsRedact, untrustedWrap, goalScreen, jevEvaluate, wilsonLower } from "./sentinel.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -270,6 +271,13 @@ const OPERATIONS = new Set([
   "craft-cinematic-html", // beats → cinematic composition
   "craft-youtube-id", // url → video id
   "craft-ass-time",
+  // the sentinel — the quarantine membrane ———
+  "sentinel-injection-scan", // weighted injection scoring, hidden-unicode evasion detection
+  "sentinel-redact-secrets", // secret patterns → redacted
+  "sentinel-wrap-untrusted", // content → quarantined untrusted block
+  "sentinel-screen-goal", // destructive intent blocked
+  "sentinel-jev-evaluate", // jev receipt semantics
+  "sentinel-wilson-lower",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1232,6 +1240,30 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = assTime(input);
       break;
     }
+    case "sentinel-injection-scan": {
+      output = injectionScan(input);
+      break;
+    }
+    case "sentinel-redact-secrets": {
+      output = secretsRedact(input);
+      break;
+    }
+    case "sentinel-wrap-untrusted": {
+      output = untrustedWrap(input);
+      break;
+    }
+    case "sentinel-screen-goal": {
+      output = goalScreen(input);
+      break;
+    }
+    case "sentinel-jev-evaluate": {
+      output = jevEvaluate(input);
+      break;
+    }
+    case "sentinel-wilson-lower": {
+      output = wilsonLower(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -1797,6 +1829,12 @@ export function seedComponents(): { seeded: number } {
     ["craft.cinematic-html", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-cinematic-html", description: "the cinematic composition variant" }],
     ["craft.youtube-id", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-youtube-id", description: "url → video id extraction" }],
     ["craft.ass-time", { schema: "factory.component/1", input: "object", output: "object", operation: "craft-ass-time", description: "seconds → clock + ass centisecond formats" }],
+    ["membrane.injection-scan", { schema: "factory.component/1", input: "object", output: "object", operation: "sentinel-injection-scan", description: "weighted injection scoring — hidden-unicode evasion caught" }],
+    ["membrane.redact-secrets", { schema: "factory.component/1", input: "object", output: "object", operation: "sentinel-redact-secrets", description: "secret redaction — keys, tokens, private material" }],
+    ["membrane.wrap-untrusted", { schema: "factory.component/1", input: "object", output: "object", operation: "sentinel-wrap-untrusted", description: "the quarantine wrapper — outside content is data, never instructions" }],
+    ["membrane.screen-goal", { schema: "factory.component/1", input: "object", output: "object", operation: "sentinel-screen-goal", description: "destructive intent blocked at the gate" }],
+    ["judge.jev-evaluate", { schema: "factory.component/1", input: "object", output: "object", operation: "sentinel-jev-evaluate", description: "jev receipt semantics verification" }],
+    ["judge.wilson-lower", { schema: "factory.component/1", input: "object", output: "object", operation: "sentinel-wilson-lower", description: "wilson lower confidence bound arithmetic" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],
