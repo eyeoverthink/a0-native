@@ -2107,6 +2107,7 @@ export function seedComponents(): { seeded: number } {
     ["serialize.srt-to-webvtt", { schema: "factory.component/1", input: "string", output: "string", operation: "srt-to-webvtt", description: "SubRip → WebVTT — comma timecodes to periods, verbatim" }],
     ["serialize.html-escape", { schema: "factory.component/1", input: "string", output: "string", operation: "html-escape", description: "the five entities — injection never survives the portal surface" }],
     ["file.write-binary", { schema: "factory.component/1", input: "string", output: "object", operation: "write-binary", parameter: "output.bin", description: "base64 → bytes on disk — write-file's binary kin, identical confinement" }],
+    ["file.write-production", { schema: "factory.component/1", input: "string", output: "object", operation: "write-file", parameter: "production.txt", description: "write the production artifact to production.txt inside the workspace — confined" }],
     ["crypto.ed25519-verify", { schema: "factory.component/1", input: "object", output: "boolean", operation: "ed25519-verify", description: "{message, signatureHex, publicKeyHex} → boolean — the receipt economy's verification half. signing stays at the floor: keys never enter evidence" }],
     ["serialize.timeline-export", { schema: "factory.component/1", input: "object", output: "object", operation: "timeline-export", description: "clips → OpenTimelineIO document + Final Cut Pro XML 1.10 spine — equivalence-proven byte-identical against agencyOs.js" }],
     ["serialize.xml-escape", { schema: "factory.component/1", input: "string", output: "string", operation: "xml-escape", description: "the five entities with &apos; — xml's apostrophe form" }],
@@ -2305,6 +2306,16 @@ const WORKFLOW_SEEDS: { name: string; chain: ChainStep[]; sampleInput: unknown }
     name: "secure-ingest-line",
     chain: ["membrane.injection-scan", "serial.scrub-secrets"],
     sampleInput: { text: "untrusted foreign content with api_key embedded", api_key: "probe" },
+  },
+  {
+    // the cinema production job — the filmmakers pipeline end to end:
+    // parse the script into beats, then the four roles compile each beat
+    // (director, character, cinematographer, rendering), the edit assembles,
+    // and the artifact LANDS — the same correction the production line
+    // learned: checks verify files, not narration
+    name: "film.production-line",
+    chain: ["film.parse", "film.direct", "film.costume", "film.camera", "film.grade", "film.edit", "json.stringify", "file.write-production"],
+    sampleInput: { script: "@Echo: We have four seconds to get airborne.\nA scarlet race car accelerates down the circuit.\nA dragon sweeps over the valley at sunrise." },
   },
   {
     // the oversight memory job: content screened, then the regression-gated
