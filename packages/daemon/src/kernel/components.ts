@@ -57,6 +57,7 @@ import { cronParse, cronMatches, cronDescribe } from "./cronengine.ts";
 import { reviewEvaluate, reviewVerifyReceipt, reviewRuleMatches, reviewCanonicalizeUrl } from "./reviewengine.ts";
 import { orchSplitQuestion, orchExtractAuthorizedUrls, orchToolLabel, orchToolDefinitions, orchHtmlToText } from "./orchestratorcore.ts";
 import { chainConsensus, chainDedupLedger, chainExtractKeywords, chainOverlapScore } from "./chainmachinery.ts";
+import { reaDetectFormat, reaParseBinary, reaExtractStrings, reaShannonEntropy, reaAnalyzeJs, reaCompareArtifacts, reaScrubSecrets } from "./reaengine.ts";
 import { rewriteRightsSafePrompt, auditRightsClearance } from "./rights.ts";
 import { classifyShell } from "./shellrisk.ts";
 import { execFileSync } from "node:child_process";
@@ -315,6 +316,14 @@ const OPERATIONS = new Set([
   "chain-dedup-ledger", // the never-drop warning lock
   "chain-extract-keywords", // memory recall keyword extraction
   "chain-overlap-score",
+  // the rea brain — reverse engineering as arithmetic ———
+  "rea-detect-format", // magic-byte detection across every family
+  "rea-parse-binary", // pe/elf/wasm/zip/asar metadata parsers
+  "rea-extract-strings", // printable strings with secret redaction
+  "rea-shannon-entropy", // entropy arithmetic
+  "rea-analyze-js", // javascript source analysis, scrubbed
+  "rea-compare-artifacts", // evidence comparison
+  "rea-scrub-secrets",
   // ——— the film production line: fraymus-studio filmmakers.js, the user's
   // own multi-agent crew, its draft pipeline pure deterministic local rules.
   // each role is a component; the chain IS the production line. state
@@ -1405,6 +1414,34 @@ export function executeComponent(manifest: unknown, input: unknown, workspace?: 
       output = chainOverlapScore(input);
       break;
     }
+    case "rea-detect-format": {
+      output = reaDetectFormat(input);
+      break;
+    }
+    case "rea-parse-binary": {
+      output = reaParseBinary(input);
+      break;
+    }
+    case "rea-extract-strings": {
+      output = reaExtractStrings(input);
+      break;
+    }
+    case "rea-shannon-entropy": {
+      output = reaShannonEntropy(input);
+      break;
+    }
+    case "rea-analyze-js": {
+      output = reaAnalyzeJs(input);
+      break;
+    }
+    case "rea-compare-artifacts": {
+      output = reaCompareArtifacts(input);
+      break;
+    }
+    case "rea-scrub-secrets": {
+      output = reaScrubSecrets(input);
+      break;
+    }
     case "xml-escape": {
       output = String(input ?? "")
         .replace(/&/g, "&amp;")
@@ -2002,6 +2039,13 @@ export function seedComponents(): { seeded: number } {
     ["chain.dedup-ledger", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-dedup-ledger", description: "the never-drop warning lock — evidence merges, warnings never downgrade" }],
     ["chain.extract-keywords", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-extract-keywords", description: "memory recall keyword extraction with stop-word tables" }],
     ["chain.overlap-score", { schema: "factory.component/1", input: "object", output: "object", operation: "chain-overlap-score", description: "recall overlap arithmetic" }],
+    ["rea.detect-format", { schema: "factory.component/1", input: "object", output: "object", operation: "rea-detect-format", description: "magic-byte artifact detection — pe/elf/mach-o/wasm/zip/asar/sqlite/pdf/media" }],
+    ["rea.parse-binary", { schema: "factory.component/1", input: "object", output: "object", operation: "rea-parse-binary", description: "binary metadata parsers — read-only static inspection as arithmetic" }],
+    ["rea.extract-strings", { schema: "factory.component/1", input: "object", output: "object", operation: "rea-extract-strings", description: "printable strings with credential redaction inside the extraction" }],
+    ["rea.shannon-entropy", { schema: "factory.component/1", input: "object", output: "object", operation: "rea-shannon-entropy", description: "shannon entropy arithmetic" }],
+    ["rea.analyze-js", { schema: "factory.component/1", input: "object", output: "object", operation: "rea-analyze-js", description: "javascript application analysis — imports, exports, ipc, secrets scrubbed" }],
+    ["rea.compare-artifacts", { schema: "factory.component/1", input: "object", output: "object", operation: "rea-compare-artifacts", description: "evidence-vs-evidence comparison — added/removed imports, ipc drift" }],
+    ["rea.scrub-secrets", { schema: "factory.component/1", input: "object", output: "object", operation: "rea-scrub-secrets", description: "credential patterns never survive extraction" }],
     ["codec.base64-encode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-encode", description: "utf8 → base64" }],
     ["codec.base64-decode", { schema: "factory.component/1", input: "string", output: "string", operation: "base64-decode", description: "base64 → utf8 — invalid input throws honestly" }],
     ["object.pluck", { schema: "factory.component/1", input: "object", output: "string", operation: "object-pluck", parameter: "markdown_script", description: "object + field → the field. the socket adapter. instances type precisely: this one plucks markdown_script, a string by the cinema contract — and the runtime output check enforces the promise honestly" }],

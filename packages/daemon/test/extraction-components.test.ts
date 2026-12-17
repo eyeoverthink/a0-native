@@ -1454,3 +1454,39 @@ test("keyword extraction — stop words never surface", () => {
   assert.ok(!out.keywords.includes("with"), "stop word removed");
   assert.ok(out.keywords.includes("creators"), "content words survive");
 });
+
+
+test("rea format detection — magic bytes exact across families", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "rea-detect-format", description: "" }) as any;
+  const wasm = executeComponent(c(), { hex: "0061736d01000000" + "00".repeat(24) }) as any;
+  assert.equal(wasm.format, "wasm");
+  assert.equal(wasm.family, "bytecode");
+  const pe = executeComponent(c(), { hex: "4d5a" + "00".repeat(62) }) as any;
+  assert.equal(pe.format, "pe");
+  assert.equal(pe.family, "native");
+  const elf = executeComponent(c(), { hex: "7f454c46" + "00".repeat(60) }) as any;
+  assert.equal(elf.format, "elf");
+  const empty = executeComponent(c(), { hex: "" }) as any;
+  assert.equal(empty.format, "empty");
+});
+
+test("rea entropy — uniform bytes zero, distinct bytes positive", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "rea-shannon-entropy", description: "" }) as any;
+  const zeros = executeComponent(c(), { hex: "00".repeat(256) }) as any;
+  assert.equal(zeros.entropy, 0, "perfectly uniform data has zero entropy");
+  const varied = executeComponent(c(), { hex: "000102030405060708090a0b0c0d0e0f" }) as any;
+  assert.equal(varied.entropy, 4, "16 distinct bytes in 16 slots = exactly 4 bits");
+});
+
+test("rea string extraction — credentials never survive", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "rea-extract-strings", description: "" }) as any;
+  const out = executeComponent(c(), { text: "visible text sk-abc123456789012345678901 trailing" }) as any;
+  assert.ok(!JSON.stringify(out.strings).includes("sk-abc123456789012345678901"), "the secret is scrubbed inside the extraction itself");
+});
+
+test("rea js analysis — imports extracted, secrets scrubbed", () => {
+  const c = () => ({ schema: "factory.component/1", input: "object", output: "object", operation: "rea-analyze-js", description: "" }) as any;
+  const out = executeComponent(c(), { source: "import x from \"mymod\"; export const y = 1; const k = \"sk-abc123456789012345678901\";" }) as any;
+  assert.ok(out.imports.includes("mymod"), "imports extracted");
+  assert.ok(!JSON.stringify(out).includes("sk-abc123456789012345678901"), "credential scrubbed from the analysis");
+});
